@@ -3,7 +3,7 @@ import { REFRESH_COOKIE, SESSION_HINT_COOKIE } from "@/lib/auth-token";
 
 const THIRTY_DAYS = 30 * 24 * 60 * 60;
 const isProd = process.env.NODE_ENV === "production";
-const API = (process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1").replace(/\/$/, "");
+const API = (process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1").replace(/\/$/, "");
 
 export function setSessionCookies(res: NextResponse, refreshToken: string) {
   res.cookies.set(REFRESH_COOKIE, refreshToken, { httpOnly: true, secure: isProd, sameSite: "lax", path: "/", maxAge: THIRTY_DAYS });

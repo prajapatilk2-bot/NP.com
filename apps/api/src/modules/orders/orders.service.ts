@@ -257,8 +257,10 @@ export class OrdersService {
     if (dto.status === OrderStatus.CANCELLED) {
       await this.cancel(id, { type: "admin", id: adminId }, dto.note ?? "Cancelled by admin");
     } else {
-      if (dto.status === OrderStatus.CONFIRMED && order.paymentStatus !== PaymentStatus.PAID) {
-        throw new ConflictException("Only paid orders can be confirmed manually"); // TODO: COD / manual-payment confirmation flow
+      // Unpaid orders (COD, bank transfer, payment gateway not configured) can still be confirmed by an admin, but only with a
+      // written reason, which is stored in the status history and the audit log. TODO: dedicated COD / manual-payment flow.
+      if (dto.status === OrderStatus.CONFIRMED && order.paymentStatus !== PaymentStatus.PAID && !dto.note?.trim()) {
+        throw new ConflictException("This order is not paid. Add a note explaining why it is being confirmed (e.g. cash on delivery, bank transfer).");
       }
       await this.prisma.$transaction(async (tx) => {
         const moved = await tx.order.updateMany({

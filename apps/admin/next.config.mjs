@@ -1,3 +1,9 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import nextEnv from "@next/env";
+
+// Load the monorepo-root .env (Next only reads the app directory by default). App-level .env files still win.
+nextEnv.loadEnvConfig(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."));
 // Next 14 does not read next.config.ts (that arrives in Next 15); the admin port (3002) is set in the dev/start scripts.
 /** @type {import('next').NextConfig} */
 const nextConfig = {

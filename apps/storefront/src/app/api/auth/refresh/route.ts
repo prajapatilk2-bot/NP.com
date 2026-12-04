@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
   }
 
   // The API doesn't return the user on refresh, so fetch the profile with the new access token.
-  const api = (process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1").replace(/\/$/, "");
+  const api = (process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1").replace(/\/$/, "");
   const me = await fetch(`${api}/customers/me`, { cache: "no-store", headers: { Authorization: `Bearer ${json.accessToken}` } })
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);

@@ -1,10 +1,10 @@
 import { getAccessToken, hasSessionHint, setAccessToken } from "@/lib/auth-token";
 import type { AuthSession } from "@/types/api";
 
-const PUBLIC_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1").replace(/\/$/, "");
+const PUBLIC_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1").replace(/\/$/, "");
 const isBrowser = () => typeof window !== "undefined";
 // On the server prefer an internal URL (e.g. Docker network) when provided.
-const baseUrl = () => (isBrowser() ? PUBLIC_BASE : (process.env.API_INTERNAL_URL ?? PUBLIC_BASE).replace(/\/$/, ""));
+const baseUrl = () => (isBrowser() ? PUBLIC_BASE : (process.env.API_INTERNAL_URL || PUBLIC_BASE).replace(/\/$/, ""));
 
 export const GUEST_TOKEN_KEY = "np_guest_token";
 
@@ -129,6 +129,7 @@ export async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}, retr
     return ok(json as T);
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") return fail(0, "Request cancelled", { code: "ABORTED" });
+    if (!isBrowser()) console.warn(`[api] ${path} failed:`, (e as Error).message, (e as { cause?: unknown }).cause ?? "");
     return fail(0, "Network error. Please check your connection and try again.", { code: "NETWORK" });
   }
 }

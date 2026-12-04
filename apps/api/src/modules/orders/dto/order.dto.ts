@@ -8,7 +8,7 @@ import { PaginationDto } from "../../../common/dto/pagination.dto";
 const lower = ({ value }: { value: unknown }) => (typeof value === "string" ? value.trim().toLowerCase() : value);
 
 export class CreateOrderDto {
-  @ApiProperty() @IsString() @IsNotEmpty() cartId!: string;
+  @ApiPropertyOptional({ description: "Defaults to the caller's own cart (customer JWT or X-Guest-Token)" }) @IsOptional() @IsString() @IsNotEmpty() cartId?: string;
 
   @ApiPropertyOptional({ description: "Saved address id (logged-in customers). Provide this OR shippingAddress." }) @IsOptional() @IsString() shippingAddressId?: string;
   @ApiPropertyOptional({ type: AddressDto }) @IsOptional() @ValidateNested() @Type(() => AddressDto) shippingAddress?: AddressDto;

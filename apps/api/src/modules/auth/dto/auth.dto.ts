@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
-import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsEmail, ValidateIf, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { PHONE_REGEX } from "../../../common/dto/address.dto";
 
 const lower = ({ value }: { value: unknown }) => (typeof value === "string" ? value.trim().toLowerCase() : value);
@@ -15,8 +15,15 @@ export const PASSWORD_RULES = {
 };
 
 export class RegisterDto {
-  @ApiProperty({ example: "Aarav Sharma" }) @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(150)
-  name!: string;
+  @ApiPropertyOptional({ example: "Aarav Sharma", description: "Full name. Alternatively send firstName (+ lastName)." })
+  @ValidateIf((o: RegisterDto) => o.firstName === undefined) @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(150)
+  name?: string;
+
+  @ApiPropertyOptional({ example: "Aarav" }) @IsOptional() @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(100)
+  firstName?: string;
+
+  @ApiPropertyOptional({ example: "Sharma" }) @IsOptional() @Transform(trim) @IsString() @MaxLength(100)
+  lastName?: string;
 
   @ApiProperty() @Transform(lower) @IsEmail() @MaxLength(254)
   email!: string;

@@ -36,11 +36,13 @@ export class AuthService {
   // ── customer ────────────────────────────────────────────────────────────
 
   async register(dto: RegisterDto, ctx: ClientContext) {
-    const [firstName, ...rest] = dto.name.trim().split(/\s+/);
+    const [first, ...rest] = (dto.name ?? "").trim().split(/\s+/);
+    const firstName = dto.firstName ?? first;
+    const lastName = dto.firstName !== undefined ? (dto.lastName ?? "") : rest.join(" ");
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     // Unique violations on email/phone surface as 409 through the Prisma filter.
     const customer = await this.prisma.customer.create({
-      data: { email: dto.email, phone: dto.phone, firstName: firstName ?? dto.name, lastName: rest.join(" "), passwordHash, marketingConsent: dto.marketingConsent === true, whatsappConsent: dto.whatsappConsent === true },
+      data: { email: dto.email, phone: dto.phone, firstName: firstName || "Customer", lastName, passwordHash, marketingConsent: dto.marketingConsent === true, whatsappConsent: dto.whatsappConsent === true },
       select: CUSTOMER_PUBLIC_SELECT,
     });
     const tokens = await this.issueTokens({ id: customer.id, email: customer.email }, ctx);
@@ -130,7 +132,34 @@ export class AuthService {
     // TODO(Phase 2): enforce TOTP when admin.twoFaEnabled (schema supports it; flow not built yet).
     await this.prisma.adminUser.update({ where: { id: admin.id }, data: { lastLoginAt: new Date() } });
     const accessToken = this.signAccess({ sub: admin.id, email: admin.email, type: "admin", role: admin.role });
-    return { accessToken, user: this.publicAdmin(admin) };
+    return { accessToken, refreshToken: this.signAdminRefresh(admin.id), user: this.publicAdmin(admin) };
+  }
+
+  /**
+   * Admin refresh tokens are stateless signed JWTs (7 days, signed with the refresh secret). Role and active flag are
+   * re-read from the database on every refresh, so demotion/disable takes effect at the next refresh.
+   * TODO(Phase 2): store/rotate/revoke admin sessions like customer sessions (needs a schema change).
+   */
+  async adminRefresh(refreshToken: string) {
+    let sub: string;
+    try {
+      const p = this.jwt.verify<{ sub: string; type: string }>(refreshToken, { secret: this.config.getOrThrow<string>("jwt.refreshSecret"), algorithms: ["HS256"] });
+      if (p.type !== "admin-refresh") throw new Error("wrong token type");
+      sub = p.sub;
+    } catch {
+      throw new UnauthorizedException("Invalid or expired refresh token");
+    }
+    const admin = await this.prisma.adminUser.findUnique({ where: { id: sub } });
+    if (!admin || !admin.isActive) throw new UnauthorizedException("Invalid or expired refresh token");
+    return {
+      accessToken: this.signAccess({ sub: admin.id, email: admin.email, type: "admin", role: admin.role }),
+      refreshToken: this.signAdminRefresh(admin.id),
+      user: this.publicAdmin(admin),
+    };
+  }
+
+  private signAdminRefresh(adminId: string): string {
+    return this.jwt.sign({ sub: adminId, type: "admin-refresh" }, { secret: this.config.getOrThrow<string>("jwt.refreshSecret"), expiresIn: 7 * 86_400, algorithm: "HS256" });
   }
 
   async adminMe(user: AuthUser) {
