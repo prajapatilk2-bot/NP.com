@@ -13,6 +13,7 @@ import { envValidationSchema } from "./config/env.validation";
 import jwtConfig from "./config/jwt.config";
 import razorpayConfig from "./config/razorpay.config";
 import redisConfig, { parseRedisUrl } from "./config/redis.config";
+import { CacheModule } from "./common/cache/cache.module";
 import { DatabaseModule } from "./database/database.module";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { AuthModule } from "./modules/auth/auth.module";
@@ -25,6 +26,7 @@ import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { ProductsModule } from "./modules/products/products.module";
+import { SegmentsModule } from "./modules/segments/segments.module";
 import { SettingsModule } from "./modules/settings/settings.module";
 
 @Module({
@@ -38,6 +40,7 @@ import { SettingsModule } from "./modules/settings/settings.module";
       envFilePath: [".env", "../../.env"],
     }),
     DatabaseModule,
+    CacheModule,
     BullModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
@@ -56,6 +59,7 @@ import { SettingsModule } from "./modules/settings/settings.module";
     CmsModule,
     AnalyticsModule,
     SettingsModule,
+    SegmentsModule,
   ],
   providers: [
     // Order matters: rate limit → authenticate → authorise.

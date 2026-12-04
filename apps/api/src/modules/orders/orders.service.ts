@@ -1,3 +1,5 @@
+import { IdentityService } from "../analytics/identity.service";
+import { CacheService, customer360Key } from "../../common/cache/cache.service";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { FulfillmentStatus, OrderStatus, PaymentStatus, PaymentProvider, PaymentTransactionStatus, Prisma, PrismaClient } from "@nutropact/database";
 import { randomUUID } from "node:crypto";
@@ -46,11 +48,13 @@ export class OrdersService {
     private readonly cart: CartService,
     private readonly inventory: InventoryService,
     private readonly coupons: CouponsService,
+    private readonly identity: IdentityService,
+    private readonly cache: CacheService,
   ) {}
 
   // ── create ──────────────────────────────────────────────────────────────
 
-  async create(user: AuthUser | undefined, ref: CartRef, dto: CreateOrderDto) {
+  async create(user: AuthUser | undefined, ref: CartRef, dto: CreateOrderDto, anonymousId?: string) {
     const customerId = user?.type === "customer" ? user.id : undefined;
     if (!customerId && !dto.guestEmail) throw new BadRequestException("guestEmail is required for guest checkout");
     if (!!dto.shippingAddressId === !!dto.shippingAddress) throw new BadRequestException("Provide exactly one of shippingAddressId or shippingAddress");
@@ -135,6 +139,10 @@ export class OrdersService {
       { timeout: 20_000, maxWait: 10_000 },
     );
 
+    if (customerId) {
+      void this.cache.del(customer360Key(customerId));
+      this.identity.linkInBackground(anonymousId, customerId, "checkout");
+    }
     const payment = order.payments[0];
     return {
       orderId: order.id, orderNumber: order.orderNumber, totalAmount: order.totalAmount, currency: order.currency,
@@ -249,7 +257,7 @@ export class OrdersService {
   }
 
   async adminUpdateStatus(id: string, dto: UpdateOrderStatusDto, adminId: string) {
-    const order = await this.prisma.order.findUnique({ where: { id }, select: { status: true, paymentStatus: true } });
+    const order = await this.prisma.order.findUnique({ where: { id }, select: { status: true, paymentStatus: true, customerId: true } });
     if (!order) throw new NotFoundException("Order not found");
     if (!TRANSITIONS[order.status].includes(dto.status)) {
       throw new ConflictException(`Cannot move an order from ${order.status} to ${dto.status}. Allowed: ${TRANSITIONS[order.status].join(", ") || "none"}`);
@@ -272,6 +280,7 @@ export class OrdersService {
         await tx.auditLog.create({ data: { adminUserId: adminId, action: "ORDER_STATUS", entity: "Order", entityId: id, before: toJson({ status: order.status }), after: toJson({ status: dto.status, note: dto.note }) } });
       });
     }
+    if (order.customerId) void this.cache.del(customer360Key(order.customerId));
     return this.adminDetail(id);
   }
 

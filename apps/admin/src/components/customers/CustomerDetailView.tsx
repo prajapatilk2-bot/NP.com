@@ -4,6 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Heart, MapPin } from "lucide-react";
 import Link from "next/link";
 import useSWR from "swr";
+import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -34,7 +35,7 @@ export function CustomerDetailView({ id }: { id: string }) {
   const aov = c.orderSummary.orderCount ? ltv / c.orderSummary.orderCount : 0;
   return (
     <>
-      <PageHeader title={fullName(c) || c.email} subtitle={c.email} actions={<StatusBadge status={c.isActive ? "ACTIVE" : "INACTIVE"} />} />
+      <PageHeader title={fullName(c) || c.email} subtitle={c.email} actions={<><StatusBadge status={c.isActive ? "ACTIVE" : "INACTIVE"} /><Button asChild size="sm"><Link href={`/customers/${id}/360`}>360 View</Link></Button></>} />
       <section className="card grid gap-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div><p className="text-zinc-500">Phone</p><p className="font-medium">{c.phone ?? "—"}</p></div>
         <div><p className="text-zinc-500">Joined</p><p className="font-medium">{formatDate(c.createdAt)}</p></div>

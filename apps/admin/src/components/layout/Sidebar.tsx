@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, Package, ScrollText, Settings, ShoppingCart, Tag, Users, Warehouse, X } from "lucide-react";
+import { Activity, BarChart3, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, Package, ScrollText, Settings, ShoppingCart, Tag, Target, Users, Warehouse, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
@@ -12,12 +12,13 @@ import type { AdminRole } from "@/types/api";
 interface NavItem { href: string; label: string; icon: typeof Package; roles?: AdminRole[] }
 const ADMINS: AdminRole[] = ["SUPER_ADMIN", "ADMIN"];
 export const NAV: { group: string; items: NavItem[] }[] = [
-  { group: "Overview", items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }] },
+  { group: "Overview", items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }, { href: "/visitors", label: "Visitors", icon: Activity }] },
   { group: "Commerce", items: [
     { href: "/products", label: "Products", icon: Package }, { href: "/categories", label: "Categories", icon: FolderTree },
     { href: "/inventory", label: "Inventory", icon: Warehouse }, { href: "/orders", label: "Orders", icon: ShoppingCart },
     { href: "/customers", label: "Customers", icon: Users }, { href: "/coupons", label: "Coupons", icon: Tag },
   ] },
+  { group: "Audiences", items: [{ href: "/segments", label: "Segments", icon: Target }] },
   { group: "Content", items: [{ href: "/cms/pages", label: "CMS Pages", icon: FileText }, { href: "/cms/banners", label: "Banners", icon: ImageIcon }, { href: "/cms/navigation", label: "Navigation", icon: Menu }] },
   { group: "Growth", items: [{ href: "/analytics", label: "Analytics", icon: BarChart3 }] },
   { group: "System", items: [{ href: "/settings", label: "Settings", icon: Settings, roles: ADMINS }, { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, roles: ADMINS }] },

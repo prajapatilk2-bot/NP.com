@@ -21,10 +21,11 @@ const clientIp = (req: NextRequest) => req.headers.get("x-forwarded-for")?.split
 export async function callApi<T>(req: NextRequest, path: string, body: unknown): Promise<{ status: number; json: T | null }> {
   try {
     const ip = clientIp(req);
+    const anon = req.headers.get("x-anonymous-id")?.slice(0, 64);
     const res = await fetch(`${API}${path}`, {
       method: "POST",
       cache: "no-store",
-      headers: { "Content-Type": "application/json", ...(ip ? { "X-Forwarded-For": ip } : {}), "User-Agent": req.headers.get("user-agent") ?? "" },
+      headers: { "Content-Type": "application/json", ...(ip ? { "X-Forwarded-For": ip } : {}), ...(anon ? { "X-Anonymous-ID": anon } : {}), "User-Agent": req.headers.get("user-agent") ?? "" },
       body: JSON.stringify(body),
     });
     return { status: res.status, json: (await res.json().catch(() => null)) as T | null };

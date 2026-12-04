@@ -1,3 +1,4 @@
+import { anonymousIdForHeader } from "@/lib/anon-id";
 import { getAccessToken, hasSessionHint, setAccessToken } from "@/lib/auth-token";
 import type { AuthSession } from "@/types/api";
 
@@ -99,6 +100,8 @@ export async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}, retr
       if (token) headers.Authorization = `Bearer ${token}`;
       const guest = window.localStorage.getItem(GUEST_TOKEN_KEY);
       if (guest) headers["X-Guest-Token"] = guest;
+      const anon = anonymousIdForHeader();
+      if (anon) headers["X-Anonymous-ID"] = anon; // lets the API link this browser's history to the account after login / register / checkout
     }
 
     const init: RequestInit & { next?: { revalidate?: number | false } } = {

@@ -257,6 +257,9 @@ model Customer {
   wishlistItems  WishlistItem[]
   couponUsages   CouponUsage[]
   visitorEvents  VisitorEvent[]
+  visitorSessions    VisitorSession[]
+  identityLinks      IdentityLink[]
+  segmentMemberships CustomerSegmentMembership[]
 
   @@index([email])
   @@index([phone])
@@ -623,6 +626,94 @@ model VisitorEvent {
   @@index([eventType])
   @@index([createdAt])
   @@index([productId])
+}
+
+// ─── DOMAIN: VISITOR INTELLIGENCE (Phase 2) ─────────────────────────────────
+
+model VisitorSession {
+  id                String    @id @default(cuid())
+  sessionId         String    @unique
+  anonymousId       String
+  customerId        String?
+  startedAt         DateTime  @default(now())
+  lastSeenAt        DateTime  @default(now())
+  endedAt           DateTime?
+  pageCount         Int       @default(0)
+  eventCount        Int       @default(0)
+  currentPage       String?
+  referrer          String?
+  utmSource         String?
+  utmMedium         String?
+  utmCampaign       String?
+  utmContent        String?
+  utmTerm           String?
+  deviceType        String? // "mobile" | "tablet" | "desktop"
+  browser           String?
+  country           String?
+  city              String?
+  /// True once any event in the session carried analytics consent. Only consented sessions are ever linked to a customer.
+  consentGiven      Boolean   @default(false)
+  isConverted       Boolean   @default(false)
+  conversionOrderId String?
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([anonymousId])
+  @@index([customerId])
+  @@index([startedAt])
+  @@index([lastSeenAt])
+  @@index([isConverted])
+}
+
+model IdentityLink {
+  id          String   @id @default(cuid())
+  anonymousId String
+  customerId  String
+  linkedAt    DateTime @default(now())
+  linkMethod  String // "login" | "register" | "checkout"
+  sessionId   String?
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([anonymousId, customerId])
+  @@index([anonymousId])
+  @@index([customerId])
+}
+
+model CustomerSegment {
+  id             String    @id @default(cuid())
+  name           String
+  description    String?
+  rules          Json // { operator: "AND"|"OR", conditions: [...] }
+  isActive       Boolean   @default(true)
+  memberCount    Int       @default(0)
+  lastSyncAt     DateTime?
+  /// Progress / result of the latest background evaluation run.
+  lastEvaluation Json?
+  /// Soft delete: hidden from the API, memberships kept for audit.
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  memberships CustomerSegmentMembership[]
+
+  @@index([isActive])
+  @@index([deletedAt])
+}
+
+model CustomerSegmentMembership {
+  customerId String
+  segmentId  String
+  joinedAt   DateTime  @default(now())
+  exitedAt   DateTime?
+  isActive   Boolean   @default(true)
+
+  customer Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  segment  CustomerSegment @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, segmentId])
+  @@index([segmentId, isActive])
+  @@index([customerId])
 }
 
 // ─── DOMAIN: SETTINGS (key/value store, also used for atomic counters) ──────

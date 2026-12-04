@@ -1,3 +1,4 @@
+import { IdentityService } from "../analytics/identity.service";
 import { BadRequestException, ForbiddenException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
@@ -21,6 +22,8 @@ export const CUSTOMER_PUBLIC_SELECT = {
 export interface ClientContext {
   ip?: string;
   userAgent?: string;
+  /** X-Anonymous-ID header (only sent by the storefront once the visitor consented to analytics). */
+  anonymousId?: string;
 }
 
 @Injectable()
@@ -30,6 +33,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly jwt: JwtService,
+    private readonly identity: IdentityService,
     private readonly config: ConfigService,
   ) {}
 
@@ -46,6 +50,7 @@ export class AuthService {
       select: CUSTOMER_PUBLIC_SELECT,
     });
     const tokens = await this.issueTokens({ id: customer.id, email: customer.email }, ctx);
+    this.identity.linkInBackground(ctx.anonymousId, customer.id, "register");
     return { ...tokens, user: customer };
   }
 
@@ -58,6 +63,7 @@ export class AuthService {
     if (!customer || !ok) throw new UnauthorizedException("Invalid credentials");
     if (!customer.isActive) throw new ForbiddenException("Account is disabled");
     const tokens = await this.issueTokens({ id: customer.id, email: customer.email }, ctx);
+    this.identity.linkInBackground(ctx.anonymousId, customer.id, "login");
     const user = await this.prisma.customer.findUniqueOrThrow({ where: { id: customer.id }, select: CUSTOMER_PUBLIC_SELECT });
     return { ...tokens, user };
   }

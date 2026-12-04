@@ -31,7 +31,7 @@ export class PaymentsService {
   // ── create Razorpay order ───────────────────────────────────────────────
 
   async createOrder(dto: CreatePaymentOrderDto, user?: AuthUser) {
-    this.razorpay.assertConfigured();
+    await this.razorpay.assertConfigured();
     const order = await this.prisma.order.findUnique({ where: { id: dto.orderId }, include: { customer: { select: { id: true } } } });
     // Same 404 for "missing" and "not yours" so ids can't be probed.
     if (!order || !this.ownsOrder(order, user, dto.email)) throw new NotFoundException("Order not found");
@@ -51,14 +51,14 @@ export class PaymentsService {
     // A previous failed attempt may have flagged the order; a retry puts it back to PENDING.
     if (order.paymentStatus === PaymentStatus.FAILED) await this.prisma.order.update({ where: { id: order.id }, data: { paymentStatus: PaymentStatus.PENDING } });
 
-    return { razorpayOrderId: providerOrderId, amount, currency: order.currency, keyId: this.razorpay.publicKeyId };
+    return { razorpayOrderId: providerOrderId, amount, currency: order.currency, keyId: await this.razorpay.publicKeyId() };
   }
 
   // ── verify (browser callback) ───────────────────────────────────────────
 
   async verify(dto: VerifyPaymentDto) {
-    this.razorpay.assertConfigured();
-    if (!this.razorpay.verifyCheckoutSignature(dto.razorpayOrderId, dto.razorpayPaymentId, dto.razorpaySignature)) {
+    await this.razorpay.assertConfigured();
+    if (!(await this.razorpay.verifyCheckoutSignature(dto.razorpayOrderId, dto.razorpayPaymentId, dto.razorpaySignature))) {
       this.logger.warn(`Invalid payment signature for order ${dto.orderId}`);
       throw new BadRequestException({ message: "Payment signature verification failed", code: "INVALID_SIGNATURE" });
     }
@@ -108,8 +108,8 @@ export class PaymentsService {
   // ── webhook ─────────────────────────────────────────────────────────────
 
   async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined) {
-    this.razorpay.assertWebhookConfigured();
-    if (!rawBody || !signature || !this.razorpay.verifyWebhookSignature(rawBody, signature)) {
+    await this.razorpay.assertWebhookConfigured();
+    if (!rawBody || !signature || !(await this.razorpay.verifyWebhookSignature(rawBody, signature))) {
       throw new BadRequestException("Invalid webhook signature");
     }
     let event: RzpWebhookEvent;
@@ -163,7 +163,7 @@ export class PaymentsService {
   // ── admin refund ────────────────────────────────────────────────────────
 
   async refund(orderId: string, dto: RefundDto, admin: AuthUser) {
-    this.razorpay.assertConfigured();
+    await this.razorpay.assertConfigured();
     const payment = await this.prisma.payment.findFirst({ where: { orderId, status: { in: [PaymentTransactionStatus.CAPTURED, PaymentTransactionStatus.REFUNDED] }, providerPaymentId: { not: null } }, orderBy: { capturedAt: "desc" } });
     if (!payment?.providerPaymentId) throw new NotFoundException("No captured payment found for this order");
 
