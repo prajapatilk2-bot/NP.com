@@ -15,6 +15,7 @@ import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
 import { useRazorpay } from "@/hooks/useRazorpay";
 import { cn } from "@/lib/cn";
+import { useAdPixels } from "@/hooks/useAdPixels";
 import { track } from "@/lib/analytics";
 import { getAddresses } from "@/lib/api/customers";
 import { createOrder } from "@/lib/api/orders";
@@ -41,9 +42,12 @@ export function CheckoutView() {
   // Once an order exists the cart is consumed server-side: retries must re-pay THIS order, never create another.
   const [order, setOrder] = useState<CreatedOrder | null>(null);
   const started = useRef(false);
+  const pixels = useAdPixels();
 
   useEffect(() => {
-    if (cart && cart.items.length > 0 && !started.current) { started.current = true; track("CHECKOUT_STARTED", { itemCount: cart.itemCount, total: cart.total }); }
+    if (cart && cart.items.length > 0 && !started.current) { started.current = true;
+      const eventId = track("CHECKOUT_STARTED", { itemCount: cart.itemCount, total: cart.total, value: cart.total });
+      pixels.initiateCheckout({ value: cart.total, itemCount: cart.itemCount, items: cart.items.map((i) => ({ id: i.productId, price: i.unitPrice, quantity: i.quantity })), eventId }); }
   }, [cart]);
   useEffect(() => { if (saved && !addressId && !newAddress) { const d = saved.find((a) => a.isDefault) ?? saved[0]; if (d) setAddressId(d.id); else setAdding(true); } }, [saved, addressId, newAddress]);
 

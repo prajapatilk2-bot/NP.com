@@ -8,6 +8,7 @@ import { hmacSha256 } from "../../common/utils/crypto.util";
 import { toJson } from "../../common/utils/json.util";
 import { ANALYTICS_ATTEMPTS, ANALYTICS_QUEUE, AnalyticsJobData } from "./analytics.constants";
 import { CacheService, customer360Key } from "../../common/cache/cache.service";
+import { IntegrationsService } from "../integrations/integrations.service";
 import type { EventsQueryDto, IngestEventDto, SessionsQueryDto } from "./dto/analytics.dto";
 
 const LIVE_WINDOW_MS = 5 * 60_000;
@@ -57,6 +58,7 @@ export class AnalyticsService {
     private readonly config: ConfigService,
     private readonly cache: CacheService,
     @InjectQueue(ANALYTICS_QUEUE) private readonly queue: Queue<AnalyticsJobData>,
+    private readonly integrations: IntegrationsService,
   ) {
     // Queue connection errors must never crash the process or surface to callers.
     let lastLogged = 0;
@@ -71,7 +73,7 @@ export class AnalyticsService {
    * Fire-and-forget. This method is synchronous, never awaits Redis and never throws,
    * so cart/checkout/storefront latency and availability are unaffected by analytics.
    */
-  ingest(dto: IngestEventDto, meta: { ip?: string; userAgent?: string; customerId?: string }): void {
+  ingest(dto: IngestEventDto, meta: { ip?: string; userAgent?: string; customerId?: string; adCookies?: { fbp?: string; fbc?: string; ttclid?: string } | null }): void {
     let job: AnalyticsJobData | undefined;
     try {
       const consent = dto.consentGiven;
@@ -85,6 +87,11 @@ export class AnalyticsService {
         userAgent: consent ? meta.userAgent?.slice(0, 500) ?? null : null,
         occurredAt: new Date().toISOString(),
       };
+      // Ad platforms (Meta / Google / TikTok): consented visitors only, fire-and-forget, never throws; skips unconfigured platforms.
+      this.integrations.fromVisitorEvent({
+        eventType: dto.eventType, eventId: dto.eventId, anonymousId: dto.anonymousId, sessionId: dto.sessionId, pageUrl: dto.pageUrl, productId: dto.productId, orderId: dto.orderId,
+        properties: dto.properties, consentGiven: consent, customerId: job.customerId, ip: meta.ip, userAgent: meta.userAgent, adCookies: meta.adCookies,
+      });
       const status = (this.queue.client as { status?: string } | undefined)?.status;
       if (status && status !== "ready") {
         this.fallbackLog(job, `queue not ready (${status})`);

@@ -5,6 +5,7 @@ import { CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useAdPixels } from "@/hooks/useAdPixels";
 import { takeLastCampaignClick, track } from "@/lib/analytics";
 import { getOrder } from "@/lib/api/orders";
 import { formatINR, statusLabel } from "@/lib/format";
@@ -13,6 +14,7 @@ import type { Order } from "@/types/api";
 export function SuccessView({ orderNumber }: { orderNumber: string }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const pixels = useAdPixels();
   useEffect(() => {
     getOrder(orderNumber).then((r) => {
       if (r.data) {
@@ -23,13 +25,15 @@ export function SuccessView({ orderNumber }: { orderNumber: string }) {
           if (!window.sessionStorage.getItem(flag)) {
             window.sessionStorage.setItem(flag, "1");
             const click = takeLastCampaignClick();
-            track("PURCHASE", { orderId: r.data.id, orderNumber, value: Number(r.data.totalAmount), ...(click ? { campaignId: click.campaignId, creativeId: click.creativeId, platform: click.platform, clickedAt: click.clickedAt } : {}) });
+            // Browser pixels share the id `purchase_<orderNumber>` with the server-side event (sent when the order is confirmed).
+            pixels.purchase({ orderNumber, value: Number(r.data.totalAmount), items: r.data.items.map((i) => ({ id: i.productId ?? i.sku ?? i.name, name: i.name, price: Number(i.price), quantity: i.quantity })) });
+            track("PURCHASE", { eventId: `purchase_${orderNumber}`, orderId: r.data.id, orderNumber, value: Number(r.data.totalAmount), ...(click ? { campaignId: click.campaignId, creativeId: click.creativeId, platform: click.platform, clickedAt: click.clickedAt } : {}) });
           }
         } catch { /* analytics must never affect the page */ }
       }
       setLoaded(true);
     });
-  }, [orderNumber]);
+  }, [orderNumber]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="mx-auto max-w-lg px-4 py-14 text-center">
       <CheckCircle2 className="mx-auto h-16 w-16 text-success" aria-hidden />

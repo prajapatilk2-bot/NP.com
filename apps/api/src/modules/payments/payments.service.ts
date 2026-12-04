@@ -1,4 +1,5 @@
 import { AttributionService } from "../advertising/attribution/attribution.service";
+import { IntegrationsService } from "../integrations/integrations.service";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { OrderStatus, PaymentMethodType, PaymentStatus, PaymentTransactionStatus, Prisma, PrismaClient, RefundStatus } from "@nutropact/database";
 import type { AuthUser } from "../../common/types/auth-user";
@@ -28,6 +29,7 @@ export class PaymentsService {
     private readonly razorpay: RazorpayService,
     private readonly inventory: InventoryService,
     private readonly attribution: AttributionService,
+    private readonly integrations: IntegrationsService,
   ) {}
 
   // ── create Razorpay order ───────────────────────────────────────────────
@@ -108,7 +110,7 @@ export class PaymentsService {
       this.logger.warn(`Payment ${paymentId} captured for non-pending order ${payment.orderId}; refund required`);
     });
     // Attribution runs after the payment is committed; it only records a conversion when a real click/impression exists.
-    if (paidOrderId) this.attribution.attributeInBackground(paidOrderId);
+    if (paidOrderId) { this.attribution.attributeInBackground(paidOrderId); this.integrations.onOrderConfirmedInBackground(paidOrderId); }
   }
 
   // ── webhook ─────────────────────────────────────────────────────────────

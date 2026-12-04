@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@nutropact/database";
 import { paginated, skipTake } from "../../common/dto/pagination.dto";
 import { toJson } from "../../common/utils/json.util";
+import { IntegrationConfigService } from "../integrations/integration-config.service";
 import { AuditLogQueryDto } from "./dto/settings.dto";
 import { SECRET_KEYS, SECRET_MASK, SETTING_KEYS, type SettingKey } from "./settings.constants";
 
@@ -10,7 +11,7 @@ const isSecret = (k: SettingKey) => SECRET_KEYS.includes(k);
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: PrismaClient, private readonly integrationConfig: IntegrationConfigService) {}
 
   /** { key: value } for every known key ("" when unset). Secrets are masked when set, "" when not. */
   async getAll(): Promise<Record<SettingKey, string>> {
@@ -44,6 +45,7 @@ export class SettingsService {
         },
       }),
     ]);
+    if (writes.some(([k]) => k.startsWith("integration."))) this.integrationConfig.invalidate(); // new credentials apply immediately
     return this.getAll();
   }
 

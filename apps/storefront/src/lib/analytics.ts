@@ -8,6 +8,7 @@
  */
 const API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1").replace(/\/$/, "");
 
+import { adCookiesHeader } from "./ad-cookies";
 import { generateAnonymousId, generateSessionId, hasAnalyticsConsent } from "./anon-id";
 
 export { generateAnonymousId, generateSessionId };
@@ -23,14 +24,21 @@ export interface TrackProps {
   [key: string]: unknown;
 }
 
-export function track(eventType: TrackedEventType, props: TrackProps = {}): void {
+/**
+ * Returns the event id (`<TYPE>_<orderId|sessionId>_<unix seconds>[_<productId>]`, or props.eventId when given). The same id is sent to
+ * the API and must be passed to the browser pixels, so Meta / TikTok count the browser + server copies once.
+ */
+export function track(eventType: TrackedEventType, props: TrackProps & { eventId?: string } = {}): string | undefined {
   try {
-    if (typeof window === "undefined") return;
-    const { productId, orderId, ...properties } = props;
+    if (typeof window === "undefined") return undefined;
+    const { productId, orderId, eventId: given, ...properties } = props;
+    const sessionId = generateSessionId();
+    const eventId = given ?? `${eventType}_${orderId ?? sessionId}_${Math.floor(Date.now() / 1000)}${productId ? `_${productId}` : ""}`;
     const body = JSON.stringify({
       anonymousId: generateAnonymousId(),
-      sessionId: generateSessionId(),
+      sessionId,
       eventType,
+      eventId,
       pageUrl: window.location.pathname + window.location.search,
       ...(productId ? { productId } : {}),
       ...(orderId ? { orderId } : {}),
@@ -38,10 +46,15 @@ export function track(eventType: TrackedEventType, props: TrackProps = {}): void
       properties: eventType === "PAGE_VIEW" && document.referrer && !document.referrer.startsWith(window.location.origin) ? { ...properties, referrer: document.referrer } : properties,
       consentGiven: hasAnalyticsConsent(),
     });
-    void fetch(`${API}/analytics/events`, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true })
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const ad = adCookiesHeader(); // only with ad consent: lets the API forward this event server-side to Meta / TikTok / GA4
+    if (ad) headers["X-Ad-Cookies"] = ad;
+    void fetch(`${API}/analytics/events`, { method: "POST", headers, body, keepalive: true })
       .catch((e: unknown) => console.warn("analytics failed", e));
+    return eventId;
   } catch (e) {
     console.warn("analytics failed", e);
+    return undefined;
   }
 }
 

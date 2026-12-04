@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BarChart3, GitMerge, Megaphone, Library, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, Package, ScrollText, Settings, ShoppingCart, Tag, Target, Users, Warehouse, X } from "lucide-react";
+import { Activity, BarChart3, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, Package, ScrollText, Settings, ShoppingCart, Tag, Target, Users, Warehouse, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
@@ -26,7 +26,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   ] },
   { group: "Content", items: [{ href: "/cms/pages", label: "CMS Pages", icon: FileText }, { href: "/cms/banners", label: "Banners", icon: ImageIcon }, { href: "/cms/navigation", label: "Navigation", icon: Menu }] },
   { group: "Growth", items: [{ href: "/analytics", label: "Analytics", icon: BarChart3 }] },
-  { group: "System", items: [{ href: "/settings", label: "Settings", icon: Settings, roles: ADMINS }, { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, roles: ADMINS }] },
+  { group: "Settings", items: [{ href: "/integrations", label: "Integrations", icon: Plug, roles: ADMINS }, { href: "/settings", label: "Settings", icon: Settings, roles: ADMINS }, { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, roles: ADMINS }] },
 ];
 export const TITLES: [string, string][] = NAV.flatMap((g) => g.items.map((i) => [i.href, i.label] as [string, string]));
 

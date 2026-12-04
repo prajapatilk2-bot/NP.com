@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { ADMIN_READ } from "../../common/constants/roles";
@@ -13,6 +13,7 @@ import { AnalyticsReportsService } from "./analytics-reports.service";
 import { AnalyticsService } from "./analytics.service";
 import { Customer360Service } from "./customer360.service";
 import { AnonymousIdParamDto, EventsQueryDto, IngestEventDto, JourneyQueryDto, PeriodQueryDto, RevenueQueryDto, SessionsQueryDto, TopProductsQueryDto, TrafficQueryDto } from "./dto/analytics.dto";
+import { parseAdCookies } from "../integrations/integrations.util";
 import { IdentityService } from "./identity.service";
 
 @ApiTags("Analytics")
@@ -22,8 +23,8 @@ export class AnalyticsController {
 
   @Public() @Post("events") @HttpCode(202)
   @ApiDoc("Ingest a visitor event (async; always 202 for a valid body)", { status: 202, description: "Accepted", errors: [400] })
-  ingest(@Body() dto: IngestEventDto, @Req() req: Request, @OptionalCustomer() user?: AuthUser) {
-    this.analytics.ingest(dto, { ip: req.ip, userAgent: req.get("user-agent"), customerId: user?.id }); // not awaited, cannot throw
+  ingest(@Body() dto: IngestEventDto, @Req() req: Request, @OptionalCustomer() user?: AuthUser, @Headers("x-ad-cookies") adCookies?: string) {
+    this.analytics.ingest(dto, { ip: req.ip, userAgent: req.get("user-agent"), customerId: user?.id, adCookies: parseAdCookies(adCookies) }); // not awaited, cannot throw
     return { accepted: true };
   }
 

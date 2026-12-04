@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsBoolean, IsDate, IsEnum, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Max, MaxLength, Min } from "class-validator";
+import { IsBoolean, IsDate, IsEnum, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
 import { VisitorEventType } from "@nutropact/database";
 import { PaginationDto } from "../../../common/dto/pagination.dto";
 
@@ -11,6 +11,7 @@ export class IngestEventDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(2048) pageUrl!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(64) productId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(64) orderId?: string;
+  @ApiPropertyOptional({ description: "Deduplication id shared with the browser pixels" }) @IsOptional() @IsString() @Matches(/^[\w.:\-]{1,128}$/) eventId?: string;
   @ApiPropertyOptional() @IsOptional() @IsObject() properties?: Record<string, unknown>;
   @ApiProperty({ description: "Visitor's analytics-consent state. When false, no IP hash / user agent / customer link is stored." }) @IsBoolean() consentGiven!: boolean;
 }
