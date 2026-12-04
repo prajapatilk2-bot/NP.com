@@ -1,0 +1,245 @@
+import bcrypt from "bcryptjs";
+import { Prisma, PrismaClient, WeightUnit } from "@prisma/client";
+
+const prisma = new PrismaClient();
+
+/**
+ * Development seed data. Idempotent: safe to re-run (upserts by unique keys).
+ * The default admin credentials are for LOCAL DEVELOPMENT ONLY — override the
+ * password with SEED_ADMIN_PASSWORD and change it immediately outside local dev.
+ */
+const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? "admin@nutropact.com";
+const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? "Admin@123456";
+
+type VariantSeed = {
+  name: string;
+  sku: string;
+  price: number;
+  stock: number;
+  weight: number;
+  weightUnit: WeightUnit;
+  attributes: Prisma.InputJsonValue;
+};
+
+type ProductSeed = {
+  slug: string;
+  name: string;
+  shortDescription: string;
+  description: string;
+  isFeatured: boolean;
+  categorySlug: string;
+  tags: string[];
+  variants: VariantSeed[];
+};
+
+const CATEGORIES = [
+  { slug: "protein-supplements", name: "Protein Supplements", sortOrder: 1, description: "Whey, isolate and plant proteins for muscle recovery and growth." },
+  { slug: "pre-workout", name: "Pre-Workout", sortOrder: 2, description: "Energy and focus formulas to fuel your training." },
+  { slug: "vitamins-health", name: "Vitamins & Health", sortOrder: 3, description: "Daily vitamins and wellness essentials." },
+];
+
+const PRODUCTS: ProductSeed[] = [
+  {
+    slug: "nutropact-whey-protein-gold",
+    name: "NutroPact Whey Protein Gold",
+    shortDescription: "Premium whey protein for lean muscle recovery.",
+    description: "<p>NutroPact Whey Protein Gold delivers high-quality whey protein per serving to support muscle recovery and growth.</p>",
+    isFeatured: true,
+    categorySlug: "protein-supplements",
+    tags: ["whey", "protein", "muscle-recovery"],
+    variants: [
+      { name: "1kg Chocolate", sku: "NP-WPG-1KG-CHOC", price: 2499, stock: 100, weight: 1, weightUnit: "KG", attributes: { size: "1kg", flavor: "Chocolate" } },
+      { name: "1kg Vanilla", sku: "NP-WPG-1KG-VAN", price: 2499, stock: 100, weight: 1, weightUnit: "KG", attributes: { size: "1kg", flavor: "Vanilla" } },
+    ],
+  },
+  {
+    slug: "nutropact-isolate-pro",
+    name: "NutroPact Isolate Pro",
+    shortDescription: "Fast-absorbing whey isolate with minimal carbs and fat.",
+    description: "<p>NutroPact Isolate Pro is a purified whey isolate for athletes who want maximum protein with minimal carbs and fat.</p>",
+    isFeatured: true,
+    categorySlug: "protein-supplements",
+    tags: ["isolate", "protein", "low-carb"],
+    variants: [
+      { name: "1kg Chocolate", sku: "NP-ISO-1KG-CHOC", price: 3499, stock: 50, weight: 1, weightUnit: "KG", attributes: { size: "1kg", flavor: "Chocolate" } },
+      { name: "2kg Chocolate", sku: "NP-ISO-2KG-CHOC", price: 5999, stock: 50, weight: 2, weightUnit: "KG", attributes: { size: "2kg", flavor: "Chocolate" } },
+    ],
+  },
+  {
+    slug: "nutropact-pre-workout-blast",
+    name: "NutroPact Pre-Workout Blast",
+    shortDescription: "Energy, focus and pump for harder training sessions.",
+    description: "<p>NutroPact Pre-Workout Blast is formulated to help you train with more energy and focus.</p>",
+    isFeatured: false,
+    categorySlug: "pre-workout",
+    tags: ["pre-workout", "energy", "focus"],
+    variants: [
+      { name: "300g Blue Raspberry", sku: "NP-PWB-300G-BRASP", price: 1799, stock: 75, weight: 300, weightUnit: "G", attributes: { size: "300g", flavor: "Blue Raspberry" } },
+    ],
+  },
+  {
+    slug: "nutropact-multivitamin-daily",
+    name: "NutroPact Multivitamin Daily",
+    shortDescription: "Daily multivitamin to cover everyday nutritional gaps.",
+    description: "<p>NutroPact Multivitamin Daily supports overall health with essential vitamins and minerals in one tablet.</p>",
+    isFeatured: false,
+    categorySlug: "vitamins-health",
+    tags: ["multivitamin", "daily-health"],
+    variants: [
+      { name: "60 Tablets", sku: "NP-MVD-60TAB", price: 699, stock: 200, weight: 90, weightUnit: "G", attributes: { count: 60, form: "Tablets" } },
+    ],
+  },
+];
+
+async function seedAdmin() {
+  const passwordHash = await bcrypt.hash(ADMIN_PASSWORD, 12);
+  await prisma.adminUser.upsert({
+    where: { email: ADMIN_EMAIL },
+    update: {},
+    create: { email: ADMIN_EMAIL, passwordHash, firstName: "Super", lastName: "Admin", role: "SUPER_ADMIN" },
+  });
+}
+
+async function seedWarehouse() {
+  const name = "NutroPact Main Warehouse";
+  const existing = await prisma.warehouse.findFirst({ where: { name } });
+  if (existing) return existing;
+  return prisma.warehouse.create({ data: { name, address: { city: "Mumbai", country: "IN" } } });
+}
+
+async function seedCategories() {
+  const map = new Map<string, string>();
+  for (const c of CATEGORIES) {
+    const row = await prisma.productCategory.upsert({
+      where: { slug: c.slug },
+      update: {},
+      create: { ...c, metaTitle: `${c.name} | NutroPact`, metaDescription: c.description },
+    });
+    map.set(c.slug, row.id);
+  }
+  return map;
+}
+
+async function seedProducts(warehouseId: string, categoryIds: Map<string, string>) {
+  for (const p of PRODUCTS) {
+    const product = await prisma.product.upsert({
+      where: { slug: p.slug },
+      update: {},
+      create: {
+        slug: p.slug,
+        name: p.name,
+        shortDescription: p.shortDescription,
+        description: p.description,
+        isFeatured: p.isFeatured,
+        tags: p.tags,
+        metaTitle: `${p.name} | NutroPact`,
+        metaDescription: p.shortDescription,
+      },
+    });
+
+    const categoryId = categoryIds.get(p.categorySlug);
+    if (!categoryId) throw new Error(`Seed error: unknown category ${p.categorySlug}`);
+    await prisma.productCategoryMap.upsert({
+      where: { productId_categoryId: { productId: product.id, categoryId } },
+      update: {},
+      create: { productId: product.id, categoryId },
+    });
+
+    for (const v of p.variants) {
+      const variant = await prisma.productVariant.upsert({
+        where: { sku: v.sku },
+        update: {},
+        create: {
+          productId: product.id,
+          name: v.name,
+          sku: v.sku,
+          price: new Prisma.Decimal(v.price),
+          weight: new Prisma.Decimal(v.weight),
+          weightUnit: v.weightUnit,
+          attributes: v.attributes,
+        },
+      });
+      await prisma.inventory.upsert({
+        where: { variantId_warehouseId: { variantId: variant.id, warehouseId } },
+        update: {},
+        create: { variantId: variant.id, warehouseId, quantity: v.stock },
+      });
+    }
+  }
+}
+
+async function seedBanners() {
+  const banners = [
+    { name: "Hero banner", imageUrl: "https://placehold.co/1600x600?text=NutroPact+Hero", mobileImageUrl: "https://placehold.co/800x800?text=NutroPact+Hero", linkUrl: "/products", altText: "Shop NutroPact supplements", sortOrder: 1 },
+    { name: "Sale banner", imageUrl: "https://placehold.co/1600x400?text=NutroPact+Sale", mobileImageUrl: "https://placehold.co/800x500?text=NutroPact+Sale", linkUrl: "/offers", altText: "NutroPact offers", sortOrder: 2 },
+  ];
+  for (const b of banners) {
+    const exists = await prisma.banner.findFirst({ where: { name: b.name } });
+    if (!exists) await prisma.banner.create({ data: b });
+  }
+}
+
+async function seedNavigation() {
+  const menus = [
+    {
+      name: "Header", location: "header",
+      items: [
+        { label: "Shop All", href: "/products" },
+        { label: "Protein", href: "/category/protein-supplements" },
+        { label: "Pre-Workout", href: "/category/pre-workout" },
+        { label: "Vitamins & Health", href: "/category/vitamins-health" },
+        { label: "Offers", href: "/offers" },
+      ],
+    },
+    {
+      name: "Footer", location: "footer",
+      items: [
+        { label: "Shop", children: [{ label: "All Products", href: "/products" }, { label: "Offers", href: "/offers" }] },
+        { label: "Support", children: [{ label: "Track Order", href: "/track-order" }, { label: "My Account", href: "/account/dashboard" }] },
+      ],
+    },
+    {
+      name: "Mobile", location: "mobile",
+      items: [
+        { label: "Home", href: "/" },
+        { label: "Shop All", href: "/products" },
+        { label: "Protein", href: "/category/protein-supplements" },
+        { label: "Pre-Workout", href: "/category/pre-workout" },
+        { label: "Vitamins & Health", href: "/category/vitamins-health" },
+        { label: "Track Order", href: "/track-order" },
+        { label: "My Account", href: "/account/dashboard" },
+      ],
+    },
+  ];
+  for (const m of menus) {
+    await prisma.navigationMenu.upsert({ where: { location: m.location }, update: {}, create: m });
+  }
+}
+
+async function seedCoupons() {
+  const coupons = [
+    { code: "WELCOME10", name: "Welcome 10% off", type: "PERCENTAGE" as const, value: new Prisma.Decimal(10), minimumOrderAmount: new Prisma.Decimal(999), maximumDiscountAmount: new Prisma.Decimal(200) },
+    { code: "FLAT200", name: "Flat ₹200 off", type: "FIXED_AMOUNT" as const, value: new Prisma.Decimal(200), minimumOrderAmount: new Prisma.Decimal(1499) },
+  ];
+  for (const c of coupons) {
+    await prisma.coupon.upsert({ where: { code: c.code }, update: {}, create: { ...c, isActive: true } });
+  }
+}
+
+async function main() {
+  await seedAdmin();
+  const warehouse = await seedWarehouse();
+  const categoryIds = await seedCategories();
+  await seedProducts(warehouse.id, categoryIds);
+  await seedBanners();
+  await seedNavigation();
+  await seedCoupons();
+  console.log("Seed complete.");
+}
+
+main()
+  .catch((err) => {
+    console.error("Seed failed:", err);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());
