@@ -1,0 +1,143 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import useSWR from "swr";
+import { AddressForm } from "@/components/account/AddressForm";
+import { CartSummary } from "@/components/cart/CartSummary";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { SafeImage } from "@/components/ui/SafeImage";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
+import { useToast } from "@/context/ToastContext";
+import { useRazorpay } from "@/hooks/useRazorpay";
+import { cn } from "@/lib/cn";
+import { track } from "@/lib/analytics";
+import { getAddresses } from "@/lib/api/customers";
+import { createOrder } from "@/lib/api/orders";
+import { formatINR } from "@/lib/format";
+import { ShoppingBag } from "lucide-react";
+import type { Address, AddressInput, CreatedOrder } from "@/types/api";
+
+type Step = 0 | 1 | 2;
+const STEPS = ["Address", "Review", "Payment"];
+
+export function CheckoutView() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const { cart, isLoading: cartLoading, refresh } = useCart();
+  const { addToast } = useToast();
+  const { pay, paying } = useRazorpay();
+  const { data: saved, isLoading: addrLoading, mutate } = useSWR<Address[]>("addresses", async () => (await getAddresses()).data ?? []);
+  const [step, setStep] = useState<Step>(0);
+  const [addressId, setAddressId] = useState<string | null>(null);
+  const [newAddress, setNewAddress] = useState<AddressInput | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Once an order exists the cart is consumed server-side: retries must re-pay THIS order, never create another.
+  const [order, setOrder] = useState<CreatedOrder | null>(null);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (cart && cart.items.length > 0 && !started.current) { started.current = true; track("CHECKOUT_STARTED", { itemCount: cart.itemCount, total: cart.total }); }
+  }, [cart]);
+  useEffect(() => { if (saved && !addressId && !newAddress) { const d = saved.find((a) => a.isDefault) ?? saved[0]; if (d) setAddressId(d.id); else setAdding(true); } }, [saved, addressId, newAddress]);
+
+  const goto = (s: Step) => { setStep(s); setError(null); track("CHECKOUT_STEP", { step: STEPS[s] }); };
+  const chosen = saved?.find((a) => a.id === addressId);
+
+  const payNow = async (o: CreatedOrder) => {
+    const r = await pay({ orderId: o.orderId, orderNumber: o.orderNumber }, user);
+    if (r.status === "paid") {
+      track("PURCHASE", { orderId: o.orderId, orderNumber: o.orderNumber, value: Number(o.totalAmount) });
+      await refresh();
+      router.replace(`/checkout/success/${r.orderNumber}`);
+      return;
+    }
+    setError(r.message);
+  };
+
+  const place = async () => {
+    if (placing || paying) return;
+    setError(null);
+    setPlacing(true);
+    try {
+      if (order) { await payNow(order); return; }
+      if (!cart?.id) { setError("Your cart could not be found."); return; }
+      const r = await createOrder({ cartId: cart.id, ...(addressId ? { shippingAddressId: addressId, billingAddressId: addressId } : { shippingAddress: newAddress!, billingAddress: newAddress! }) });
+      if (r.error) { setError(r.error.message); return; }
+      setOrder(r.data);
+      await payNow(r.data);
+    } finally {
+      setPlacing(false);
+    }
+  };
+
+  if (cartLoading || addrLoading) return <div className="mx-auto max-w-5xl space-y-4 px-4 py-10"><Skeleton className="h-10 w-1/3" /><Skeleton className="h-64 w-full rounded-2xl" /></div>;
+  if (!order && (!cart || cart.items.length === 0)) return <EmptyState icon={ShoppingBag} heading="Your cart is empty" cta={{ label: "Continue shopping", href: "/products" }} />;
+
+  const busy = placing || paying;
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <h1 className="font-display text-3xl font-extrabold text-secondary">Checkout</h1>
+      <ol className="my-6 flex items-center gap-2 text-sm font-semibold" aria-label="Checkout steps">
+        {STEPS.map((s, i) => <li key={s} className={cn("flex items-center gap-2", i <= step ? "text-primary" : "text-zinc-400")}><span className={cn("flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs", i <= step ? "border-primary" : "border-zinc-300")}>{i + 1}</span>{s}{i < 2 && <span className="mx-1 h-px w-6 bg-zinc-300" />}</li>)}
+      </ol>
+      <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
+        <section className="min-w-0 space-y-5">
+          {step === 0 && (
+            <>
+              <h2 className="font-display text-xl font-bold">Delivery address</h2>
+              {(saved ?? []).length > 0 && (
+                <ul className="space-y-3">{saved!.map((a) => (
+                  <li key={a.id}><label className={cn("card flex cursor-pointer items-start gap-3 p-4 text-sm", addressId === a.id && "border-primary ring-1 ring-primary")}>
+                    <input type="radio" name="addr" className="mt-1 accent-primary" checked={addressId === a.id} onChange={() => { setAddressId(a.id); setNewAddress(null); setAdding(false); }} />
+                    <span><span className="font-semibold">{a.firstName} {a.lastName}</span><br />{a.addressLine1}{a.addressLine2 ? `, ${a.addressLine2}` : ""}, {a.city}, {a.state} {a.pincode}<br />{a.phone}</span>
+                  </label></li>
+                ))}</ul>
+              )}
+              {adding ? (
+                <div className="card p-5"><AddressForm submitLabel="Use this address" onCancel={(saved ?? []).length ? () => setAdding(false) : undefined} onSubmit={async (v) => {
+                  // Saving to the address book is best-effort; checkout proceeds either way.
+                  const { createAddress } = await import("@/lib/api/customers");
+                  const r = await createAddress(v);
+                  if (r.data) { await mutate(); setAddressId(r.data.id); setNewAddress(null); } else { setAddressId(null); setNewAddress(v); }
+                  setAdding(false);
+                }} /></div>
+              ) : <Button variant="outline" size="sm" onClick={() => setAdding(true)}>+ Add new address</Button>}
+              <Button size="lg" disabled={adding || (!addressId && !newAddress)} onClick={() => goto(1)}>Continue to review</Button>
+            </>
+          )}
+          {step === 1 && cart && (
+            <>
+              <h2 className="font-display text-xl font-bold">Review your order</h2>
+              <ul className="card divide-y divide-zinc-100 p-4">{cart.items.map((i) => (
+                <li key={i.id} className="flex items-center gap-3 py-3 text-sm"><div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-50"><SafeImage src={i.image?.url} alt={i.productName} fill sizes="56px" className="object-cover" /></div><div className="flex-1"><p className="font-semibold text-secondary">{i.productName}</p><p className="text-zinc-500">{i.variantName} × {i.quantity}</p></div><p className="font-bold">{formatINR(i.lineTotal)}</p></li>
+              ))}</ul>
+              <p className="text-sm text-zinc-600">Delivering to: {chosen ? `${chosen.addressLine1}, ${chosen.city} ${chosen.pincode}` : newAddress ? `${newAddress.addressLine1}, ${newAddress.city} ${newAddress.pincode}` : ""}</p>
+              {cart.hasUnavailableItems && <p role="alert" className="text-sm text-error">Some items are unavailable. <Link href="/cart" className="underline">Update your cart</Link>.</p>}
+              <div className="flex gap-3"><Button variant="outline" onClick={() => goto(0)}>Back</Button><Button size="lg" disabled={cart.hasUnavailableItems} onClick={() => goto(2)}>Continue to payment</Button></div>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <h2 className="font-display text-xl font-bold">Payment</h2>
+              <p className="text-sm text-zinc-600">Pay securely with UPI, cards, netbanking or wallets via Razorpay.</p>
+              {error && <p role="alert" className="rounded-xl bg-error/10 p-3 text-sm text-error">{error}</p>}
+              <div className="flex gap-3">
+                {!order && <Button variant="outline" onClick={() => goto(1)} disabled={busy}>Back</Button>}
+                <Button size="lg" loading={busy} disabled={busy} onClick={place}>{order ? "Retry payment" : `Pay ${cart ? formatINR(cart.total) : ""}`}</Button>
+              </div>
+              {order && <p className="text-xs text-zinc-500">Order {order.orderNumber} is created and awaiting payment. You can also find it under <Link href="/account/orders" className="underline">your orders</Link>.</p>}
+            </>
+          )}
+        </section>
+        {cart && !order && <aside className="card h-fit p-5"><h2 className="mb-4 font-display font-bold">Summary</h2><CartSummary cart={cart} /></aside>}
+      </div>
+    </div>
+  );
+}

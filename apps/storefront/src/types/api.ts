@@ -1,0 +1,216 @@
+// API response types (hand-written: @nutropact/shared-types is still an empty package).
+// Prisma Decimal values are serialised as strings by the API; use toNumber() when doing maths.
+
+export type Money = string | number;
+
+export interface Paginated<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface ProductImage { id?: string; url: string; altText: string | null; sortOrder?: number; variantId?: string | null }
+
+export interface ProductVariant {
+  id: string;
+  name: string;
+  sku: string;
+  price: Money;
+  comparePrice: Money | null;
+  attributes: Record<string, unknown>;
+  lowStockThreshold: number;
+  availableQuantity: number;
+  inStock: boolean;
+}
+
+export interface CategoryRef { id: string; slug: string; name: string; parentId?: string | null }
+
+export interface Product {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  shortDescription: string | null;
+  isFeatured: boolean;
+  metaTitle: string | null;
+  metaDescription: string | null;
+  tags: string[];
+  images: ProductImage[];
+  variants: ProductVariant[];
+  categories: CategoryRef[];
+  minPrice: number | null;
+  maxPrice: number | null;
+  inStock: boolean;
+  createdAt: string;
+}
+
+export interface Category {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  parentId: string | null;
+  imageUrl: string | null;
+  metaTitle: string | null;
+  metaDescription: string | null;
+  sortOrder: number;
+  _count?: { productMaps: number };
+  children?: Category[];
+}
+
+export interface CategoryDetail {
+  category: Category;
+  breadcrumbs: { id: string; slug: string; name: string }[];
+  products: Paginated<Product>;
+}
+
+export interface Banner {
+  id: string;
+  name: string;
+  imageUrl: string;
+  mobileImageUrl: string | null;
+  linkUrl: string | null;
+  altText: string | null;
+  sortOrder: number;
+}
+
+export interface HomepageData {
+  banners: Banner[];
+  featuredProducts: { id: string; slug: string; name: string; shortDescription: string | null; images: { url: string; altText: string | null }[]; price: Money | null; comparePrice: Money | null }[];
+  sections: unknown[];
+  page: { title: string; metaTitle: string | null; metaDescription: string | null } | null;
+}
+
+export interface MenuItem { label: string; href?: string; children?: MenuItem[] }
+export interface NavMenu { id: string; name: string; location: string; items: MenuItem[] }
+export interface CmsPage { id: string; slug: string; title: string; metaTitle: string | null; metaDescription: string | null; sections: unknown[] }
+
+export interface CartItem {
+  id: string;
+  productId: string;
+  variantId: string;
+  productName: string;
+  productSlug: string;
+  variantName: string;
+  sku: string;
+  image: { url: string; altText: string | null } | null;
+  quantity: number;
+  unitPrice: number;
+  comparePrice: number | null;
+  priceAtAdd: number;
+  priceChanged: boolean;
+  lineTotal: number;
+  availableQuantity: number;
+  unavailable: boolean;
+  outOfStock: boolean;
+}
+
+export interface CartSummary {
+  id: string | null;
+  guestToken: string | null;
+  items: CartItem[];
+  itemCount: number;
+  subtotal: number;
+  discountAmount: number;
+  total: number;
+  appliedCoupon: { code: string; name: string; type: string; freeShipping: boolean } | null;
+  couponMessage: string | null;
+  hasUnavailableItems: boolean;
+}
+
+export interface Address {
+  id: string;
+  firstName: string;
+  lastName: string;
+  addressLine1: string;
+  addressLine2: string | null;
+  city: string;
+  state: string;
+  pincode: string;
+  country: string;
+  phone: string;
+  isDefault: boolean;
+  label: string | null;
+}
+
+export interface AddressInput {
+  firstName: string;
+  lastName: string;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  state: string;
+  pincode: string;
+  phone: string;
+  country?: string;
+}
+
+export interface Customer {
+  id: string;
+  email: string;
+  phone: string | null;
+  firstName: string;
+  lastName: string;
+  isEmailVerified: boolean;
+  isPhoneVerified: boolean;
+  marketingConsent: boolean;
+  createdAt: string;
+}
+
+export type OrderStatus = "PENDING" | "CONFIRMED" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "REFUNDED" | "PARTIALLY_REFUNDED";
+export type PaymentStatus = "PENDING" | "PAID" | "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED";
+
+export interface OrderItem { id?: string; name: string; sku?: string; imageUrl: string | null; quantity: number; price: Money; totalAmount?: Money }
+
+export interface Order {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  fulfillmentStatus: string;
+  subtotal: Money;
+  discountAmount: Money;
+  shippingAmount: Money;
+  taxAmount: Money;
+  totalAmount: Money;
+  currency: string;
+  createdAt: string;
+  shippingAddress?: AddressInput;
+  billingAddress?: AddressInput;
+  items: OrderItem[];
+  statusHistory?: { toStatus: OrderStatus; note: string | null; createdAt: string }[];
+  payments?: { id: string; status: string; method: string | null; amount: Money }[];
+}
+
+export interface TrackedOrder {
+  orderNumber: string;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  fulfillmentStatus: string;
+  createdAt: string;
+  totalAmount: Money;
+  trackingNumber: string | null;
+  shippingTo: { city: string | null; state: string | null; pincode: string | null };
+  items: OrderItem[];
+  statusHistory: { toStatus: OrderStatus; createdAt: string }[];
+}
+
+export interface CreatedOrder {
+  orderId: string;
+  orderNumber: string;
+  totalAmount: Money;
+  currency: string;
+  paymentDetails: { paymentId?: string; status?: string };
+}
+
+export interface RazorpayOrder { razorpayOrderId: string; amount: number; currency: string; keyId: string }
+
+export interface WishlistEntry {
+  id: string;
+  productId: string;
+  product: { id: string; slug: string; name: string; shortDescription: string | null; images: { url: string; altText: string | null }[]; startingPrice: Money | null };
+}
+
+export interface AuthSession { accessToken: string; user: Customer }
