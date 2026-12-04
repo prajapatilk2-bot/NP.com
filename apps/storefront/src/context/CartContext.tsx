@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as cartApi from "@/lib/api/cart";
 import { GUEST_TOKEN_KEY, type ApiResult } from "@/lib/api/client";
+import { useAdPixels } from "@/hooks/useAdPixels";
 import { track } from "@/lib/analytics";
 import type { CartSummary } from "@/types/api";
 import { useAuth } from "./AuthContext";
@@ -36,6 +37,7 @@ const storeGuestToken = (cart: CartSummary | null) => {
 };
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const pixels = useAdPixels();
   const { user, isLoading: authLoading } = useAuth();
   const { addToast } = useToast();
   const [cart, setCart] = useState<CartSummary | null>(null);
@@ -95,11 +97,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const r = await cartApi.addItem(variantId, quantity);
     const done = apply(r, "Could not add to cart");
     if (done) {
-      track("ADD_TO_CART", { productId: meta?.productId, variantId, quantity });
+      const line = r.data?.items.find((i) => i.variantId === variantId);
+      const productId = meta?.productId ?? line?.productId;
+      const price = line?.unitPrice;
+      const eventId = track("ADD_TO_CART", { productId, variantId, quantity, ...(price != null ? { price } : {}) });
+      if (productId) pixels.addToCart({ productId, price, quantity, eventId });
       if (meta?.openDrawer !== false) setDrawerOpen(true);
     }
     return done;
-  }, [apply]);
+  }, [apply, pixels]);
 
   const removeItem = useCallback<CartContextValue["removeItem"]>(async (itemId) => {
     const item = cart?.items.find((i) => i.id === itemId);

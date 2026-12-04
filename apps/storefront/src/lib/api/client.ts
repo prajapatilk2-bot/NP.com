@@ -1,3 +1,4 @@
+import { adCookiesHeader } from "@/lib/ad-cookies";
 import { anonymousIdForHeader } from "@/lib/anon-id";
 import { getAccessToken, hasSessionHint, setAccessToken } from "@/lib/auth-token";
 import type { AuthSession } from "@/types/api";
@@ -101,6 +102,8 @@ export async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}, retr
       const guest = window.localStorage.getItem(GUEST_TOKEN_KEY);
       if (guest) headers["X-Guest-Token"] = guest;
       const anon = anonymousIdForHeader();
+      const ad = adCookiesHeader(); // { fbp?, fbc?, ttclid? } — only with ad consent; lets the server send higher-match-rate conversion events
+      if (ad) headers["X-Ad-Cookies"] = ad;
       if (anon) headers["X-Anonymous-ID"] = anon; // lets the API link this browser's history to the account after login / register / checkout
     }
 

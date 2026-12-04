@@ -5,7 +5,7 @@ import { CartDrawer } from "@/components/cart/CartDrawer";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { PageViewTracker } from "@/components/layout/PageViewTracker";
-import { ScriptsLoader } from "@/components/layout/ScriptsLoader";
+import { ScriptsLoader } from "@/components/analytics/ScriptsLoader";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
 import { ToastProvider } from "@/context/ToastContext";

@@ -16,6 +16,7 @@ import redisConfig, { parseRedisUrl } from "./config/redis.config";
 import { CacheModule } from "./common/cache/cache.module";
 import { DatabaseModule } from "./database/database.module";
 import { AdvertisingModule } from "./modules/advertising/advertising.module";
+import { IntegrationsModule } from "./modules/integrations/integrations.module";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CartModule } from "./modules/cart/cart.module";
@@ -62,6 +63,7 @@ import { SettingsModule } from "./modules/settings/settings.module";
     SettingsModule,
     SegmentsModule,
     AdvertisingModule,
+    IntegrationsModule,
   ],
   providers: [
     // Order matters: rate limit → authenticate → authorise.

@@ -973,3 +973,32 @@ model AudienceSyncLog {
   @@index([platform])
   @@index([startedAt])
 }
+
+// ── Phase 3 / Step 9: ad platform integrations ───────────────────────────────
+
+enum IntegrationEventStatus {
+  PENDING
+  SENT
+  FAILED
+  RETRYING
+  DEAD
+}
+
+model IntegrationEventLog {
+  id           String                 @id @default(cuid())
+  platform     AdPlatform
+  eventName    String // "PageView", "Purchase", etc.
+  eventId      String // deduplication ID
+  payload      Json // what was sent (hashed PII only, never credentials)
+  status       IntegrationEventStatus @default(PENDING)
+  errorMessage String?
+  attempts     Int                    @default(0)
+  sentAt       DateTime?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  @@index([platform])
+  @@index([status])
+  @@index([eventId])
+  @@index([createdAt])
+}

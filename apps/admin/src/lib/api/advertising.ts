@@ -74,5 +74,5 @@ export const listExclusions = (id: string) => apiFetch<Exclusion[]>(`${B}/campai
 export const excludeCustomer = (id: string, b: { customerId?: string; anonymousId?: string; reason: string }) => apiFetch<Exclusion>(`${B}/campaigns/${id}/exclude-customer`, { method: "POST", body: b });
 
 export const listAttribution = (q: { page?: number; limit?: number; platform?: string; campaignId?: string; dateFrom?: string; dateTo?: string } = {}) => apiFetch<Paginated<Attribution>>(`${B}/attribution${qs({ ...q })}`);
-export const syncSegment = (segmentId: string, platform: AdPlatform) => apiFetch<{ syncLogId: string; status: string; memberCount: number; skippedNoConsent: number }>(`${B}/segments/${segmentId}/sync/${platform}`, { method: "POST" });
+export const syncSegment = (segmentId: string, platform: AdPlatform) => apiFetch<{ syncLogId: string; status: "success" | "failed" | "skipped"; memberCount: number; skippedNoConsent: number; message?: string }>(`${B}/segments/${segmentId}/sync/${platform}`, { method: "POST" });
 export const listSyncLogs = (segmentId: string, q: { page?: number; limit?: number } = {}) => apiFetch<Paginated<SyncLog>>(`${B}/segments/${segmentId}/sync-logs${qs({ ...q })}`);

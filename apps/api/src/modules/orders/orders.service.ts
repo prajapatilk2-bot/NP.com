@@ -1,4 +1,6 @@
 import { AttributionService } from "../advertising/attribution/attribution.service";
+import { IntegrationsService } from "../integrations/integrations.service";
+import type { AdContext } from "../integrations/integrations.types";
 import { IdentityService } from "../analytics/identity.service";
 import { CacheService, customer360Key } from "../../common/cache/cache.service";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
@@ -52,11 +54,12 @@ export class OrdersService {
     private readonly identity: IdentityService,
     private readonly cache: CacheService,
     private readonly attribution: AttributionService,
+    private readonly integrations: IntegrationsService,
   ) {}
 
   // ── create ──────────────────────────────────────────────────────────────
 
-  async create(user: AuthUser | undefined, ref: CartRef, dto: CreateOrderDto, anonymousId?: string) {
+  async create(user: AuthUser | undefined, ref: CartRef, dto: CreateOrderDto, anonymousId?: string, ad?: AdContext) {
     const customerId = user?.type === "customer" ? user.id : undefined;
     if (!customerId && !dto.guestEmail) throw new BadRequestException("guestEmail is required for guest checkout");
     if (!!dto.shippingAddressId === !!dto.shippingAddress) throw new BadRequestException("Provide exactly one of shippingAddressId or shippingAddress");
@@ -116,7 +119,7 @@ export class OrdersService {
             guestEmail: customerId ? null : dto.guestEmail, guestPhone: customerId ? null : dto.guestPhone,
             subtotal, discountAmount, shippingAmount, taxAmount, totalAmount, currency: "INR",
             // Remembered (only when the visitor consented, i.e. the header was sent) so ad attribution can find clicks for guest orders too.
-            ...(anonymousId ? { metadata: toJson({ anonymousId }) } : {}),
+            ...(anonymousId || ad ? { metadata: toJson({ ...(anonymousId ? { anonymousId } : {}), ...(ad ? { adContext: ad } : {}) }) } : {}), // adContext only exists for buyers who consented to ad tracking (the storefront sends X-Ad-Cookies only then)
             notes: dto.notes, shippingAddress: toJson(shippingAddress), billingAddress: toJson(billingAddress),
             items: {
               create: lines.map((l, idx) => ({
@@ -285,7 +288,7 @@ export class OrdersService {
       });
     }
     if (order.customerId) void this.cache.del(customer360Key(order.customerId));
-    if (dto.status === OrderStatus.CONFIRMED) this.attribution.attributeInBackground(id);
+    if (dto.status === OrderStatus.CONFIRMED) { this.attribution.attributeInBackground(id); this.integrations.onOrderConfirmedInBackground(id); }
     return this.adminDetail(id);
   }
 

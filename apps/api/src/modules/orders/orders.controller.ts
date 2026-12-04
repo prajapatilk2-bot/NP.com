@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Query, Req } from "@nestjs/common";
+import type { Request } from "express";
+import { parseAdCookies } from "../integrations/integrations.util";
 import { ApiBearerAuth, ApiHeader, ApiTags } from "@nestjs/swagger";
 import { ADMIN_READ, ADMIN_WRITE } from "../../common/constants/roles";
 import { ApiDoc } from "../../common/decorators/api-doc.decorator";
@@ -22,8 +24,10 @@ export class OrdersController {
   @ApiHeader({ name: "X-Guest-Token", required: false })
   @Post()
   @ApiDoc("Create an order from a cart (guest or customer). Reserves stock immediately.", { status: 201, description: "{ orderId, orderNumber, paymentDetails }", errors: [400, 403, 404, 409] })
-  create(@Body() dto: CreateOrderDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt?: string, @Headers("x-anonymous-id") anonymousId?: string) {
-    return this.orders.create(user, CartService.refFrom(user, gt), dto, anonymousId?.slice(0, 64));
+  create(@Body() dto: CreateOrderDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt?: string, @Headers("x-anonymous-id") anonymousId?: string, @Headers("x-ad-cookies") adCookies?: string, @Req() req?: Request) {
+    const cookies = parseAdCookies(adCookies); // null = no ad consent: nothing about this visitor is remembered for ad platforms
+    const ad = cookies ? { ...cookies, ip: req?.ip, userAgent: req?.get("user-agent")?.slice(0, 500) } : undefined;
+    return this.orders.create(user, CartService.refFrom(user, gt), dto, anonymousId?.slice(0, 64), ad);
   }
 
   @ApiBearerAuth() @Get()

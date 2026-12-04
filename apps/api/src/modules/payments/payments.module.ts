@@ -1,3 +1,4 @@
+import { IntegrationsModule } from "../integrations/integrations.module";
 import { Module } from "@nestjs/common";
 import { AdvertisingModule } from "../advertising/advertising.module";
 import { InventoryModule } from "../inventory/inventory.module";
@@ -5,5 +6,5 @@ import { AdminPaymentsController, PaymentsController } from "./payments.controll
 import { PaymentsService } from "./payments.service";
 import { RazorpayService } from "./razorpay.service";
 
-@Module({ imports: [InventoryModule, AdvertisingModule], controllers: [PaymentsController, AdminPaymentsController], providers: [PaymentsService, RazorpayService], exports: [PaymentsService, RazorpayService] })
+@Module({ imports: [InventoryModule, AdvertisingModule, IntegrationsModule], controllers: [PaymentsController, AdminPaymentsController], providers: [PaymentsService, RazorpayService], exports: [PaymentsService, RazorpayService] })
 export class PaymentsModule {}

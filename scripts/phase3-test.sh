@@ -50,7 +50,7 @@ R=$(req "$API/admin/advertising/campaigns?status=DRAFT&objective=CONVERSIONS&pla
 # ── audience sync (hashed only) ──
 R=$(req -X POST $API/admin/segments/$SEG/evaluate -H "$A"); for i in $(seq 1 30); do ST=$(curl -s $API/admin/segments/$SEG -H "$A" | json lastEvaluation.status); [ "$ST" = completed ] && break; sleep 1; done
 R=$(req -X POST $API/admin/advertising/segments/$SEG/sync/META -H "$A"); LOG=$(body "$R" | json syncLogId)
-check "8 sync segment to META returns syncLogId" $([ -n "$LOG" ] && [ "$(body "$R" | json status)" = success ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
+check "8 sync segment to META returns syncLogId (skipped: Meta is not configured)" $([ -n "$LOG" ] && [ "$(body "$R" | json status)" = skipped ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
 check "8b sync response contains no raw email/phone" $(! grep -qE '@|[0-9]{10}' <<<"$(body "$R")" && echo 0 || echo 1) "$(body "$R")"
 R=$(req "$API/admin/advertising/segments/$SEG/sync-logs" -H "$A"); check "9 sync logs list" $([ "$(body "$R" | json total)" -ge 1 ] && echo 0 || echo 1) "$(body "$R" | head -c 200)"
 R=$(req -X POST $API/admin/advertising/segments/does-not-exist/sync/META -H "$A"); check "9b sync of unknown segment → 404" $(ok "$(code "$R")" 404) "$(code "$R")"

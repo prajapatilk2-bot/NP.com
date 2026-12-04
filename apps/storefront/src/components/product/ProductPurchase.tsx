@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAdPixels } from "@/hooks/useAdPixels";
 import { track } from "@/lib/analytics";
 import { stockState } from "@/lib/product-utils";
 import type { Product } from "@/types/api";
@@ -17,7 +18,12 @@ export function ProductPurchase({ product }: { product: Product }) {
   const variant = product.variants.find((v) => v.id === variantId);
   const stock = stockState(variant);
 
-  useEffect(() => { track("PRODUCT_VIEW", { productId: product.id, name: product.name }); }, [product.id, product.name]);
+  const pixels = useAdPixels();
+  useEffect(() => {
+    const price = product.minPrice ?? (first ? Number(first.price) : null);
+    const eventId = track("PRODUCT_VIEW", { productId: product.id, name: product.name, ...(price != null ? { price } : {}) });
+    pixels.viewContent({ productId: product.id, name: product.name, price, eventId });
+  }, [product.id, product.name]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setQty((q) => Math.min(q, Math.max(1, variant?.availableQuantity ?? 1))); }, [variant]);
 
   return (
