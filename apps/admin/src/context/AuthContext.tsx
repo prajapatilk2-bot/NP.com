@@ -9,7 +9,7 @@ import type { AdminUser } from "@/types/api";
 interface AuthValue {
   admin: AdminUser | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<ApiResult<{ accessToken: string; user: AdminUser }>>;
+  login: (email: string, password: string) => Promise<ApiResult<{ accessToken: string; refreshToken: string; user: AdminUser }>>;
   logout: () => void;
 }
 const Ctx = createContext<AuthValue | null>(null);

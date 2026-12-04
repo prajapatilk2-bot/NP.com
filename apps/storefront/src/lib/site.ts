@@ -1,5 +1,5 @@
 export const SITE_NAME = "NutroPact";
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 export const SITE_DESCRIPTION =
   "India's premium sports nutrition brand. Authentic, lab-tested whey protein, pre-workout and daily vitamins, delivered across India.";
 

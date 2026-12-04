@@ -139,10 +139,10 @@ export class CartService {
 
   // ── used by OrdersService ───────────────────────────────────────────────
 
-  /** Cart for `ref`, verified to be the one with this id. */
-  async findOwned(ref: CartRef, cartId: string): Promise<Cart> {
+  /** Cart for `ref`; when `cartId` is given it must be that cart (callers can only ever reach their own). */
+  async findOwned(ref: CartRef, cartId?: string): Promise<Cart> {
     const cart = await this.findCart(ref);
-    if (!cart || cart.id !== cartId) throw new NotFoundException("Cart not found");
+    if (!cart || (cartId && cart.id !== cartId)) throw new NotFoundException("Cart not found");
     return cart;
   }
 

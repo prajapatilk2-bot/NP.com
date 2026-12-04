@@ -1,6 +1,6 @@
-import { clearToken, getToken } from "@/lib/token";
+import { clearToken, getRefreshToken, getToken, setRefreshToken, setToken } from "@/lib/token";
 
-const BASE = (process.env.NEXT_PUBLIC_ADMIN_API_URL ?? "http://localhost:3001/api/v1").replace(/\/$/, "");
+const BASE = (process.env.NEXT_PUBLIC_ADMIN_API_URL || "http://localhost:3001/api/v1").replace(/\/$/, "");
 
 export interface ApiError { status: number; message: string; code?: string; details?: unknown }
 export type ApiResult<T> = { data: T; error: null } | { data: null; error: ApiError };
@@ -20,10 +20,28 @@ export function qs(params: Record<string, string | number | boolean | Date | und
 
 export interface Paginated<T> { data: T[]; total: number; page: number; limit: number; totalPages: number }
 
+let refreshing: Promise<boolean> | null = null;
+/** Single-flight: swaps the refresh token for a new pair. Resolves false if there is none or it is rejected. */
+function refreshSession(): Promise<boolean> {
+  refreshing ??= (async () => {
+    const rt = getRefreshToken();
+    if (!rt) return false;
+    try {
+      const res = await fetch(`${BASE}/admin/auth/refresh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: rt }), cache: "no-store" });
+      if (!res.ok) return false;
+      const j = (await res.json()) as { accessToken: string; refreshToken: string };
+      setToken(j.accessToken);
+      setRefreshToken(j.refreshToken);
+      return true;
+    } catch { return false; }
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
 interface Opts { method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; body?: unknown; auth?: boolean; signal?: AbortSignal }
 
 /** Never throws. A 401 on an authenticated call clears the token and sends the admin to /login. */
-export async function apiFetch<T>(path: string, opts: Opts = {}): Promise<ApiResult<T>> {
+export async function apiFetch<T>(path: string, opts: Opts = {}, retried = false): Promise<ApiResult<T>> {
   try {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
@@ -32,6 +50,7 @@ export async function apiFetch<T>(path: string, opts: Opts = {}): Promise<ApiRes
     const res = await fetch(`${BASE}${path}`, { method: opts.method ?? "GET", headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body), cache: "no-store", signal: opts.signal });
     const json = (await res.json().catch(() => null)) as unknown;
     if (res.ok) return ok(json as T);
+    if (res.status === 401 && opts.auth !== false && !retried && typeof window !== "undefined" && (await refreshSession())) return apiFetch<T>(path, opts, true);
     if (res.status === 401 && opts.auth !== false && typeof window !== "undefined") {
       clearToken();
       if (!location.pathname.startsWith("/login")) location.assign(`/login?next=${encodeURIComponent(location.pathname)}`);
