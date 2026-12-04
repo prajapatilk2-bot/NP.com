@@ -624,3 +624,14 @@ model VisitorEvent {
   @@index([createdAt])
   @@index([productId])
 }
+
+// ─── DOMAIN: SETTINGS (key/value store, also used for atomic counters) ──────
+
+model Settings {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+}

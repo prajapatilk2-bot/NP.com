@@ -1,0 +1,10 @@
+{
+  "extends": "@nutropact/config/typescript/nestjs.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "noEmit": true,
+    "declaration": false,
+    "types": ["node"]
+  },
+  "include": ["src/**/*"]
+}

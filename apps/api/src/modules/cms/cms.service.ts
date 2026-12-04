@@ -1,0 +1,136 @@
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { Prisma, PrismaClient } from "@nutropact/database";
+import { paginated, skipTake } from "../../common/dto/pagination.dto";
+import { toJson } from "../../common/utils/json.util";
+import type { CmsListQueryDto, CreateBannerDto, CreatePageDto, MenuLocation, UpdateBannerDto, UpdateMenuDto, UpdatePageDto } from "./dto/cms.dto";
+
+export const HOMEPAGE_SLUG = "homepage";
+const HOMEPAGE_FEATURED_COUNT = 8;
+
+@Injectable()
+export class CmsService {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  // ── public ──────────────────────────────────────────────────────────────
+
+  async publicPage(slug: string) {
+    const page = await this.prisma.cmsPage.findFirst({ where: { slug, isPublished: true } });
+    if (!page) throw new NotFoundException("Page not found");
+    return page;
+  }
+
+  private activeBannerWhere(now = new Date()): Prisma.BannerWhereInput {
+    return {
+      isActive: true,
+      AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: now } }] }, { OR: [{ endsAt: null }, { endsAt: { gte: now } }] }],
+    };
+  }
+
+  publicBanners() {
+    return this.prisma.banner.findMany({ where: this.activeBannerWhere(), orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
+  }
+
+  async publicMenu(location: MenuLocation) {
+    const menu = await this.prisma.navigationMenu.findFirst({ where: { location, isActive: true } });
+    if (!menu) throw new NotFoundException("Menu not found");
+    return menu;
+  }
+
+  /** Composite for the storefront home: banners + featured products + the "homepage" page's sections. */
+  async homepage() {
+    const [banners, featured, page] = await Promise.all([
+      this.publicBanners(),
+      this.prisma.product.findMany({
+        where: { isActive: true, isFeatured: true }, orderBy: { createdAt: "desc" }, take: HOMEPAGE_FEATURED_COUNT,
+        select: {
+          id: true, slug: true, name: true, shortDescription: true,
+          images: { orderBy: { sortOrder: "asc" }, take: 2, select: { url: true, altText: true } },
+          variants: { where: { isActive: true }, orderBy: { price: "asc" }, take: 1, select: { price: true, comparePrice: true } },
+        },
+      }),
+      this.prisma.cmsPage.findFirst({ where: { slug: HOMEPAGE_SLUG, isPublished: true } }),
+    ]);
+    return {
+      banners,
+      featuredProducts: featured.map(({ variants, ...p }) => ({ ...p, price: variants[0]?.price ?? null, comparePrice: variants[0]?.comparePrice ?? null })),
+      sections: page?.sections ?? [],
+      page: page ? { title: page.title, metaTitle: page.metaTitle, metaDescription: page.metaDescription } : null,
+    };
+  }
+
+  // ── admin: pages ────────────────────────────────────────────────────────
+
+  async listPages(q: CmsListQueryDto) {
+    const where: Prisma.CmsPageWhereInput = q.search ? { OR: [{ title: { contains: q.search, mode: "insensitive" } }, { slug: { contains: q.search, mode: "insensitive" } }] } : {};
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.cmsPage.findMany({ where, ...skipTake(q), orderBy: { updatedAt: "desc" } }),
+      this.prisma.cmsPage.count({ where }),
+    ]);
+    return paginated(rows, total, q);
+  }
+
+  createPage(dto: CreatePageDto) {
+    const { sections, ...rest } = dto;
+    return this.prisma.cmsPage.create({ data: { ...rest, sections: toJson(sections ?? []), publishedAt: dto.isPublished ? new Date() : null } });
+  }
+
+  async updatePage(id: string, dto: UpdatePageDto) {
+    const current = await this.prisma.cmsPage.findUnique({ where: { id }, select: { isPublished: true, publishedAt: true } });
+    if (!current) throw new NotFoundException("Page not found");
+    const { sections, ...rest } = dto;
+    // publishedAt is set when a page first goes live and cleared when unpublished.
+    const publishedAt = dto.isPublished === undefined ? undefined : dto.isPublished ? current.publishedAt ?? new Date() : null;
+    return this.prisma.cmsPage.update({ where: { id }, data: { ...rest, ...(sections ? { sections: toJson(sections) } : {}), ...(publishedAt !== undefined ? { publishedAt } : {}) } });
+  }
+
+  async deletePage(id: string) {
+    await this.prisma.cmsPage.delete({ where: { id } });
+    return { id, deleted: true };
+  }
+
+  // ── admin: banners ──────────────────────────────────────────────────────
+
+  async listBanners(q: CmsListQueryDto) {
+    const where: Prisma.BannerWhereInput = q.search ? { name: { contains: q.search, mode: "insensitive" } } : {};
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.banner.findMany({ where, ...skipTake(q), orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] }),
+      this.prisma.banner.count({ where }),
+    ]);
+    return paginated(rows, total, q);
+  }
+
+  createBanner(dto: CreateBannerDto) {
+    this.assertSchedule(dto.startsAt, dto.endsAt);
+    return this.prisma.banner.create({ data: dto });
+  }
+
+  async updateBanner(id: string, dto: UpdateBannerDto) {
+    const current = await this.prisma.banner.findUnique({ where: { id }, select: { startsAt: true, endsAt: true } });
+    if (!current) throw new NotFoundException("Banner not found");
+    this.assertSchedule(dto.startsAt ?? current.startsAt ?? undefined, dto.endsAt ?? current.endsAt ?? undefined);
+    return this.prisma.banner.update({ where: { id }, data: dto });
+  }
+
+  async deleteBanner(id: string) {
+    await this.prisma.banner.delete({ where: { id } });
+    return { id, deleted: true };
+  }
+
+  // ── admin: menus ────────────────────────────────────────────────────────
+
+  listMenus() {
+    return this.prisma.navigationMenu.findMany({ orderBy: { location: "asc" } });
+  }
+
+  updateMenu(location: MenuLocation, dto: UpdateMenuDto) {
+    return this.prisma.navigationMenu.upsert({
+      where: { location },
+      update: { items: toJson(dto.items), ...(dto.name ? { name: dto.name } : {}), ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}) },
+      create: { location, name: dto.name ?? location.charAt(0).toUpperCase() + location.slice(1), items: toJson(dto.items), isActive: dto.isActive ?? true },
+    });
+  }
+
+  private assertSchedule(startsAt?: Date, endsAt?: Date) {
+    if (startsAt && endsAt && endsAt <= startsAt) throw new BadRequestException("endsAt must be after startsAt");
+  }
+}
