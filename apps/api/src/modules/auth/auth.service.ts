@@ -40,7 +40,7 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     // Unique violations on email/phone surface as 409 through the Prisma filter.
     const customer = await this.prisma.customer.create({
-      data: { email: dto.email, phone: dto.phone, firstName: firstName ?? dto.name, lastName: rest.join(" "), passwordHash },
+      data: { email: dto.email, phone: dto.phone, firstName: firstName ?? dto.name, lastName: rest.join(" "), passwordHash, marketingConsent: dto.marketingConsent === true, whatsappConsent: dto.whatsappConsent === true },
       select: CUSTOMER_PUBLIC_SELECT,
     });
     const tokens = await this.issueTokens({ id: customer.id, email: customer.email }, ctx);

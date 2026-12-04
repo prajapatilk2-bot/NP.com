@@ -25,6 +25,7 @@ import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { ProductsModule } from "./modules/products/products.module";
+import { SettingsModule } from "./modules/settings/settings.module";
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { ProductsModule } from "./modules/products/products.module";
     CustomersModule,
     CmsModule,
     AnalyticsModule,
+    SettingsModule,
   ],
   providers: [
     // Order matters: rate limit → authenticate → authorise.

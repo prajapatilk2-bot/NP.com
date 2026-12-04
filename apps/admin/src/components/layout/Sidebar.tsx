@@ -1,0 +1,73 @@
+"use client";
+
+import { BarChart3, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, Package, ScrollText, Settings, ShoppingCart, Tag, Users, Warehouse, X } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import { RequireRole } from "@/components/RequireRole";
+import { useAuth } from "@/context/AuthContext";
+import { cn } from "@/lib/cn";
+import type { AdminRole } from "@/types/api";
+
+interface NavItem { href: string; label: string; icon: typeof Package; roles?: AdminRole[] }
+const ADMINS: AdminRole[] = ["SUPER_ADMIN", "ADMIN"];
+export const NAV: { group: string; items: NavItem[] }[] = [
+  { group: "Overview", items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }] },
+  { group: "Commerce", items: [
+    { href: "/products", label: "Products", icon: Package }, { href: "/categories", label: "Categories", icon: FolderTree },
+    { href: "/inventory", label: "Inventory", icon: Warehouse }, { href: "/orders", label: "Orders", icon: ShoppingCart },
+    { href: "/customers", label: "Customers", icon: Users }, { href: "/coupons", label: "Coupons", icon: Tag },
+  ] },
+  { group: "Content", items: [{ href: "/cms/pages", label: "CMS Pages", icon: FileText }, { href: "/cms/banners", label: "Banners", icon: ImageIcon }, { href: "/cms/navigation", label: "Navigation", icon: Menu }] },
+  { group: "Growth", items: [{ href: "/analytics", label: "Analytics", icon: BarChart3 }] },
+  { group: "System", items: [{ href: "/settings", label: "Settings", icon: Settings, roles: ADMINS }, { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, roles: ADMINS }] },
+];
+export const TITLES: [string, string][] = NAV.flatMap((g) => g.items.map((i) => [i.href, i.label] as [string, string]));
+
+/** Desktop: fixed 240px (icons-only at lg… collapses to icons on tablet). Mobile: slide-in drawer. */
+export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const pathname = usePathname();
+  const { admin, logout } = useAuth();
+  useEffect(onClose, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  const active = (href: string) => pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`)) || (href === "/cms/pages" && false);
+  const initials = admin ? `${admin.firstName[0] ?? ""}${admin.lastName[0] ?? ""}`.toUpperCase() : "";
+
+  return (
+    <>
+      {open && <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={onClose} aria-hidden />}
+      <aside className={cn("fixed inset-y-0 left-0 z-40 flex w-60 flex-col bg-secondary text-zinc-300 transition-transform md:w-16 md:translate-x-0 xl:w-60", open ? "translate-x-0 !w-60" : "-translate-x-full")} aria-label="Sidebar">
+        <div className="flex h-16 shrink-0 items-center justify-between px-5 md:px-3 xl:px-5">
+          <Link href="/dashboard" className="flex items-baseline gap-2 font-display text-lg font-extrabold text-white"><span>N<span className="text-primary md:hidden xl:inline">utroPact</span></span><span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-primary md:hidden xl:inline">Admin</span></Link>
+          <button type="button" aria-label="Close menu" className="md:hidden" onClick={onClose}><X className="h-5 w-5" /></button>
+        </div>
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-2" aria-label="Main">
+          {NAV.map((g) => {
+            const items = g.items.map((i) => (
+              <RequireRole key={i.href} role={i.roles ?? ["VIEWER", "MANAGER", "ADMIN", "SUPER_ADMIN"]}>
+                <Link href={i.href} title={i.label} aria-current={active(i.href) ? "page" : undefined} className={cn("flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium hover:bg-white/10 hover:text-white md:justify-center xl:justify-start", open && "!justify-start", active(i.href) && "bg-primary text-white hover:bg-primary")}>
+                  <i.icon className="h-5 w-5 shrink-0" aria-hidden /><span className={cn("md:hidden xl:inline", open && "!inline")}>{i.label}</span>
+                </Link>
+              </RequireRole>
+            ));
+            return (
+              <div key={g.group}>
+                <p className={cn("mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 md:hidden xl:block", open && "!block")}>{g.group}</p>
+                <div className="space-y-0.5">{items}</div>
+              </div>
+            );
+          })}
+        </nav>
+        <div className="border-t border-white/10 p-3">
+          <div className="mb-2 flex items-center gap-3 px-1 md:justify-center xl:justify-start">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-white">{initials}</span>
+            <div className={cn("min-w-0 md:hidden xl:block", open && "!block")}>
+              <p className="truncate text-sm font-semibold text-white">{admin?.firstName} {admin?.lastName}</p>
+              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">{admin?.role?.replace("_", " ")}</span>
+            </div>
+          </div>
+          <button type="button" onClick={logout} title="Log out" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium hover:bg-white/10 hover:text-white md:justify-center xl:justify-start"><LogOut className="h-5 w-5" aria-hidden /><span className={cn("md:hidden xl:inline", open && "!inline")}>Log out</span></button>
+        </div>
+      </aside>
+    </>
+  );
+}

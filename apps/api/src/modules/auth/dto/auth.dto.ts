@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
-import { IsEmail, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { PHONE_REGEX } from "../../../common/dto/address.dto";
 
 const lower = ({ value }: { value: unknown }) => (typeof value === "string" ? value.trim().toLowerCase() : value);
@@ -26,6 +26,12 @@ export class RegisterDto {
 
   @ApiProperty({ minLength: 8 }) @IsString() @MinLength(PASSWORD_RULES.min) @MaxLength(PASSWORD_RULES.max) @Matches(PASSWORD_RULES.regex, { message: PASSWORD_RULES.message })
   password!: string;
+
+  @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean()
+  marketingConsent?: boolean;
+
+  @ApiPropertyOptional({ default: false, description: "Opt-in to WhatsApp messages; nothing may be sent without it" }) @IsOptional() @IsBoolean()
+  whatsappConsent?: boolean;
 }
 
 export class LoginDto {

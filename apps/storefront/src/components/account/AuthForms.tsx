@@ -76,7 +76,6 @@ export function RegisterForm() {
         <Input label="Email" type="email" autoComplete="email" error={errors.email?.message} disabled={isSubmitting} {...register("email")} />
         <Input label="Mobile number" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} error={errors.phone?.message} disabled={isSubmitting} {...register("phone")} />
         <Input label="Password" type="password" autoComplete="new-password" helperText="8+ characters with a letter and a number" error={errors.password?.message} disabled={isSubmitting} {...register("password")} />
-        {/* TODO: consent is not persisted yet (register DTO has no field). No marketing messages may be sent without recorded opt-in. */}
         <label className="flex items-start gap-2 text-sm text-zinc-600"><input type="checkbox" className="mt-1 h-4 w-4 accent-primary" disabled={isSubmitting} {...register("marketingConsent")} /> Send me offers and updates (optional)</label>
         {error && <p role="alert" className="text-sm text-error">{error}</p>}
         <Button type="submit" size="lg" className="w-full" loading={isSubmitting} disabled={isSubmitting}>Create account</Button>
