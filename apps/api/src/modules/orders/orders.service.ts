@@ -1,3 +1,4 @@
+import { AttributionService } from "../advertising/attribution/attribution.service";
 import { IdentityService } from "../analytics/identity.service";
 import { CacheService, customer360Key } from "../../common/cache/cache.service";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
@@ -50,6 +51,7 @@ export class OrdersService {
     private readonly coupons: CouponsService,
     private readonly identity: IdentityService,
     private readonly cache: CacheService,
+    private readonly attribution: AttributionService,
   ) {}
 
   // ── create ──────────────────────────────────────────────────────────────
@@ -113,6 +115,8 @@ export class OrdersService {
             orderNumber, customerId: customerId ?? null,
             guestEmail: customerId ? null : dto.guestEmail, guestPhone: customerId ? null : dto.guestPhone,
             subtotal, discountAmount, shippingAmount, taxAmount, totalAmount, currency: "INR",
+            // Remembered (only when the visitor consented, i.e. the header was sent) so ad attribution can find clicks for guest orders too.
+            ...(anonymousId ? { metadata: toJson({ anonymousId }) } : {}),
             notes: dto.notes, shippingAddress: toJson(shippingAddress), billingAddress: toJson(billingAddress),
             items: {
               create: lines.map((l, idx) => ({
@@ -281,6 +285,7 @@ export class OrdersService {
       });
     }
     if (order.customerId) void this.cache.del(customer360Key(order.customerId));
+    if (dto.status === OrderStatus.CONFIRMED) this.attribution.attributeInBackground(id);
     return this.adminDetail(id);
   }
 

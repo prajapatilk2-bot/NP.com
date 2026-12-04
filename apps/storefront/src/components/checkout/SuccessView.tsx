@@ -5,6 +5,7 @@ import { CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { takeLastCampaignClick, track } from "@/lib/analytics";
 import { getOrder } from "@/lib/api/orders";
 import { formatINR, statusLabel } from "@/lib/format";
 import type { Order } from "@/types/api";
@@ -12,7 +13,23 @@ import type { Order } from "@/types/api";
 export function SuccessView({ orderNumber }: { orderNumber: string }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => { getOrder(orderNumber).then((r) => { if (r.data) setOrder(r.data); setLoaded(true); }); }, [orderNumber]);
+  useEffect(() => {
+    getOrder(orderNumber).then((r) => {
+      if (r.data) {
+        setOrder(r.data);
+        // One PURCHASE event per order per browser session; includes the last ad click (<= 7 days old), which is then cleared.
+        try {
+          const flag = `np_purchase_tracked_${orderNumber}`;
+          if (!window.sessionStorage.getItem(flag)) {
+            window.sessionStorage.setItem(flag, "1");
+            const click = takeLastCampaignClick();
+            track("PURCHASE", { orderId: r.data.id, orderNumber, value: Number(r.data.totalAmount), ...(click ? { campaignId: click.campaignId, creativeId: click.creativeId, platform: click.platform, clickedAt: click.clickedAt } : {}) });
+          }
+        } catch { /* analytics must never affect the page */ }
+      }
+      setLoaded(true);
+    });
+  }, [orderNumber]);
   return (
     <div className="mx-auto max-w-lg px-4 py-14 text-center">
       <CheckCircle2 className="mx-auto h-16 w-16 text-success" aria-hidden />

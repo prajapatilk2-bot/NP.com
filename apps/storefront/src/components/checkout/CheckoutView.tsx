@@ -53,7 +53,7 @@ export function CheckoutView() {
   const payNow = async (o: CreatedOrder) => {
     const r = await pay({ orderId: o.orderId, orderNumber: o.orderNumber }, user);
     if (r.status === "paid") {
-      track("PURCHASE", { orderId: o.orderId, orderNumber: o.orderNumber, value: Number(o.totalAmount) });
+      // PURCHASE is tracked on the success page (it carries the campaign click for attribution).
       await refresh();
       router.replace(`/checkout/success/${r.orderNumber}`);
       return;

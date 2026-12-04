@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BarChart3, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, Package, ScrollText, Settings, ShoppingCart, Tag, Target, Users, Warehouse, X } from "lucide-react";
+import { Activity, BarChart3, GitMerge, Megaphone, Library, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, Package, ScrollText, Settings, ShoppingCart, Tag, Target, Users, Warehouse, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
@@ -11,6 +11,7 @@ import type { AdminRole } from "@/types/api";
 
 interface NavItem { href: string; label: string; icon: typeof Package; roles?: AdminRole[] }
 const ADMINS: AdminRole[] = ["SUPER_ADMIN", "ADMIN"];
+const WRITERS: AdminRole[] = ["SUPER_ADMIN", "ADMIN", "MANAGER"]; // the advertising API requires admin-write
 export const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Overview", items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }, { href: "/visitors", label: "Visitors", icon: Activity }] },
   { group: "Commerce", items: [
@@ -19,6 +20,10 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     { href: "/customers", label: "Customers", icon: Users }, { href: "/coupons", label: "Coupons", icon: Tag },
   ] },
   { group: "Audiences", items: [{ href: "/segments", label: "Segments", icon: Target }] },
+  { group: "Advertising", items: [
+    { href: "/advertising/library", label: "Ad Library", icon: Library, roles: WRITERS }, { href: "/advertising/campaigns", label: "Campaigns", icon: Megaphone, roles: WRITERS },
+    { href: "/advertising/attribution", label: "Attribution", icon: GitMerge, roles: WRITERS },
+  ] },
   { group: "Content", items: [{ href: "/cms/pages", label: "CMS Pages", icon: FileText }, { href: "/cms/banners", label: "Banners", icon: ImageIcon }, { href: "/cms/navigation", label: "Navigation", icon: Menu }] },
   { group: "Growth", items: [{ href: "/analytics", label: "Analytics", icon: BarChart3 }] },
   { group: "System", items: [{ href: "/settings", label: "Settings", icon: Settings, roles: ADMINS }, { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, roles: ADMINS }] },

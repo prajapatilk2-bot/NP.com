@@ -1,7 +1,7 @@
 import { InjectQueue } from "@nestjs/bull";
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { Prisma, PrismaClient, VisitorEventType } from "@nutropact/database";
+import { AdPlatform, Prisma, PrismaClient, VisitorEventType } from "@nutropact/database";
 import type { Queue } from "bull";
 import { paginated, skipTake } from "../../common/dto/pagination.dto";
 import { hmacSha256 } from "../../common/utils/crypto.util";
@@ -176,7 +176,34 @@ export class AnalyticsService {
     }
     // Session roll-up and cache invalidation are best-effort: they never fail (or retry) the event itself.
     await this.upsertSession({ ...job, customerId });
+    await this.recordCampaignEvent(job, customerId);
     if (customerId) await this.cache.del(customer360Key(customerId));
+  }
+
+  /**
+   * Ad tracking: CAMPAIGN_IMPRESSION writes an impression-log row (used for frequency caps and view-through attribution) and
+   * bumps the campaign/creative counters; CAMPAIGN_CLICK bumps the click counters. Only real events move these numbers.
+   * Never throws.
+   */
+  private async recordCampaignEvent(job: AnalyticsJobData, customerId: string | null): Promise<void> {
+    try {
+      const isImpression = job.eventType === VisitorEventType.CAMPAIGN_IMPRESSION;
+      if (!isImpression && job.eventType !== VisitorEventType.CAMPAIGN_CLICK) return;
+      const p = job.properties ?? {};
+      const campaignId = typeof p.campaignId === "string" && p.campaignId.length <= 64 ? p.campaignId : null;
+      if (!campaignId || !(await this.prisma.adCampaign.count({ where: { id: campaignId } }))) return;
+      const rawCreative = typeof p.creativeId === "string" && p.creativeId.length <= 64 ? p.creativeId : null;
+      const creativeId = rawCreative && (await this.prisma.adCreative.count({ where: { id: rawCreative } })) ? rawCreative : null;
+      const platform = typeof p.platform === "string" && (Object.values(AdPlatform) as string[]).includes(p.platform) ? (p.platform as AdPlatform) : AdPlatform.INTERNAL;
+      const field = isImpression ? "impressions" : "clicks";
+      await this.prisma.$transaction([
+        ...(isImpression ? [this.prisma.campaignImpressionLog.create({ data: { campaignId, creativeId, anonymousId: job.anonymousId, customerId, platform, impressedAt: new Date(job.occurredAt) } })] : []),
+        this.prisma.adCampaign.update({ where: { id: campaignId }, data: { [field]: { increment: 1 } } }),
+        ...(creativeId ? [this.prisma.adCreative.update({ where: { id: creativeId }, data: { [field]: { increment: 1 } } })] : []),
+      ]);
+    } catch (e) {
+      this.logger.error(`campaign event tracking failed: ${(e as Error).message}`);
+    }
   }
 
   /**

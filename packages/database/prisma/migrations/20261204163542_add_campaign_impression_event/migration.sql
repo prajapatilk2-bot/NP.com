@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "VisitorEventType" ADD VALUE 'CAMPAIGN_IMPRESSION';
