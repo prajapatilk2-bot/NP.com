@@ -82,7 +82,7 @@ export interface NavMenu { id: string; name: string; location: "header" | "foote
 
 export interface AnalyticsSummary { pageViewsToday: number; ordersToday: number; revenueToday: string; activeVisitorsLast30min: number; sessionsToday: number; newCustomersToday: number; topProducts: { productId: string | null; name: string | null; slug: string | null; events: number }[] }
 export interface VisitorEvent { id: string; eventType: string; pageUrl: string; anonymousId: string; customerId: string | null; createdAt: string }
-export const EVENT_TYPES = ["PAGE_VIEW", "PRODUCT_VIEW", "PRODUCT_IMAGE_CLICK", "SEARCH", "FILTER_APPLIED", "SCROLL_DEPTH", "ADD_TO_CART", "REMOVE_FROM_CART", "WISHLIST_ADD", "WISHLIST_REMOVE", "CHECKOUT_STARTED", "CHECKOUT_STEP", "PURCHASE", "CAMPAIGN_CLICK"];
+export const EVENT_TYPES = ["PAGE_VIEW", "PRODUCT_VIEW", "PRODUCT_IMAGE_CLICK", "SEARCH", "FILTER_APPLIED", "SCROLL_DEPTH", "ADD_TO_CART", "REMOVE_FROM_CART", "WISHLIST_ADD", "WISHLIST_REMOVE", "CHECKOUT_STARTED", "CHECKOUT_STEP", "PURCHASE", "CAMPAIGN_CLICK", "CAMPAIGN_IMPRESSION"];
 
 export interface AuditLog {
   id: string; action: string; entity: string; entityId: string | null; before: unknown; after: unknown; ipAddress: string | null; createdAt: string;

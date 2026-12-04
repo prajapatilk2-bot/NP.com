@@ -15,6 +15,7 @@ import razorpayConfig from "./config/razorpay.config";
 import redisConfig, { parseRedisUrl } from "./config/redis.config";
 import { CacheModule } from "./common/cache/cache.module";
 import { DatabaseModule } from "./database/database.module";
+import { AdvertisingModule } from "./modules/advertising/advertising.module";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CartModule } from "./modules/cart/cart.module";
@@ -60,6 +61,7 @@ import { SettingsModule } from "./modules/settings/settings.module";
     AnalyticsModule,
     SettingsModule,
     SegmentsModule,
+    AdvertisingModule,
   ],
   providers: [
     // Order matters: rate limit → authenticate → authorise.

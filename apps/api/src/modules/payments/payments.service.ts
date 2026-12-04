@@ -1,3 +1,4 @@
+import { AttributionService } from "../advertising/attribution/attribution.service";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { OrderStatus, PaymentMethodType, PaymentStatus, PaymentTransactionStatus, Prisma, PrismaClient, RefundStatus } from "@nutropact/database";
 import type { AuthUser } from "../../common/types/auth-user";
@@ -26,6 +27,7 @@ export class PaymentsService {
     private readonly prisma: PrismaClient,
     private readonly razorpay: RazorpayService,
     private readonly inventory: InventoryService,
+    private readonly attribution: AttributionService,
   ) {}
 
   // ── create Razorpay order ───────────────────────────────────────────────
@@ -75,8 +77,10 @@ export class PaymentsService {
    * only the call that flips the payment to CAPTURED confirms the order and commits stock.
    */
   async markPaid(paymentId: string, p: { providerPaymentId: string; method?: PaymentMethodType }) {
+    let paidOrderId: string | undefined;
     await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
+      paidOrderId = payment.orderId;
       const flipped = await tx.payment.updateMany({
         where: { id: paymentId, status: { not: PaymentTransactionStatus.CAPTURED } },
         data: { status: PaymentTransactionStatus.CAPTURED, providerPaymentId: p.providerPaymentId, method: p.method, capturedAt: new Date(), failureReason: null },
@@ -103,6 +107,8 @@ export class PaymentsService {
       await tx.orderStatusHistory.create({ data: { orderId: payment.orderId, fromStatus: null, toStatus: OrderStatus.CANCELLED, note: "Payment captured after the order was no longer payable — refund required", createdBy: "payment" } });
       this.logger.warn(`Payment ${paymentId} captured for non-pending order ${payment.orderId}; refund required`);
     });
+    // Attribution runs after the payment is committed; it only records a conversion when a real click/impression exists.
+    if (paidOrderId) this.attribution.attributeInBackground(paidOrderId);
   }
 
   // ── webhook ─────────────────────────────────────────────────────────────
