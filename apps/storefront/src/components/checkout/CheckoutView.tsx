@@ -17,6 +17,7 @@ import { useRazorpay } from "@/hooks/useRazorpay";
 import { cn } from "@/lib/cn";
 import { useAdPixels } from "@/hooks/useAdPixels";
 import { track } from "@/lib/analytics";
+import { getConsent, setConsent } from "@/lib/consent";
 import { getAddresses } from "@/lib/api/customers";
 import { createOrder } from "@/lib/api/orders";
 import { formatINR } from "@/lib/format";
@@ -53,6 +54,12 @@ export function CheckoutView() {
 
   const goto = (s: Step) => { setStep(s); setError(null); track("CHECKOUT_STEP", { step: STEPS[s] }); };
   const chosen = saved?.find((a) => a.id === addressId);
+  // WhatsApp opt-in: separate from the cookie banner, optional, only offered when a phone number is on the order.
+  const [waOptIn, setWaOptIn] = useState(false);
+  useEffect(() => { setWaOptIn(getConsent().whatsappMarketing); }, []);
+  const orderPhone = (chosen?.phone ?? newAddress?.phone ?? "").trim();
+  const showWaOptIn = process.env.NEXT_PUBLIC_SHOW_WHATSAPP_OPTIN !== "false" && !!user && orderPhone.length > 0;
+  const saveWaOptIn = () => { if (showWaOptIn && waOptIn !== getConsent().whatsappMarketing) setConsent({ whatsappMarketing: waOptIn }, "checkout"); };
 
   const payNow = async (o: CreatedOrder) => {
     const r = await pay({ orderId: o.orderId, orderNumber: o.orderNumber }, user);
@@ -67,6 +74,7 @@ export function CheckoutView() {
 
   const place = async () => {
     if (placing || paying) return;
+    saveWaOptIn();
     setError(null);
     setPlacing(true);
     try {
@@ -123,6 +131,12 @@ export function CheckoutView() {
                 <li key={i.id} className="flex items-center gap-3 py-3 text-sm"><div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-50"><SafeImage src={i.image?.url} alt={i.productName} fill sizes="56px" className="object-cover" /></div><div className="flex-1"><p className="font-semibold text-secondary">{i.productName}</p><p className="text-zinc-500">{i.variantName} × {i.quantity}</p></div><p className="font-bold">{formatINR(i.lineTotal)}</p></li>
               ))}</ul>
               <p className="text-sm text-zinc-600">Delivering to: {chosen ? `${chosen.addressLine1}, ${chosen.city} ${chosen.pincode}` : newAddress ? `${newAddress.addressLine1}, ${newAddress.city} ${newAddress.pincode}` : ""}</p>
+              {showWaOptIn && (
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 p-3 text-sm">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={waOptIn} onChange={(e) => setWaOptIn(e.target.checked)} />
+                  <span className="text-zinc-700">Send me order updates and offers on WhatsApp <span className="block text-xs text-zinc-500">Optional. Sent to {orderPhone}. You can opt out any time.</span></span>
+                </label>
+              )}
               {cart.hasUnavailableItems && <p role="alert" className="text-sm text-error">Some items are unavailable. <Link href="/cart" className="underline">Update your cart</Link>.</p>}
               <div className="flex gap-3"><Button variant="outline" onClick={() => goto(0)}>Back</Button><Button size="lg" disabled={cart.hasUnavailableItems} onClick={() => goto(2)}>Continue to payment</Button></div>
             </>

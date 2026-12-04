@@ -2,8 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import Script from "next/script";
-import { useEffect, useRef } from "react";
-import { hasAdConsent } from "@/lib/consent";
+import { useEffect, useRef, useState } from "react";
+import { CONSENT_EVENT, getConsent } from "@/lib/consent";
 import { fbqPageView, flushPixelQueue, GA4_ID, GOOGLE_ADS_ID, gtagEvent, META_PIXEL_ID, pixelsStillLoading, TIKTOK_PIXEL_ID, ttqPage } from "@/lib/pixels";
 
 /**
@@ -14,6 +14,13 @@ import { fbqPageView, flushPixelQueue, GA4_ID, GOOGLE_ADS_ID, gtagEvent, META_PI
 export function ScriptsLoader() {
   const pathname = usePathname();
   const first = useRef(true);
+  const [analytics, setAnalytics] = useState(false); // false on the server and first paint; set from localStorage after mount
+  useEffect(() => {
+    setAnalytics(getConsent().analytics);
+    const on = () => setAnalytics(getConsent().analytics);
+    window.addEventListener(CONSENT_EVENT, on);
+    return () => window.removeEventListener(CONSENT_EVENT, on);
+  }, []);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     fbqPageView();
@@ -31,7 +38,7 @@ export function ScriptsLoader() {
     return () => clearInterval(t);
   }, []);
 
-  if (!hasAdConsent()) return null; // TODO(Step 10): consent banner
+  if (!analytics) return null; // pixel scripts only exist once the visitor has accepted Analytics & Performance
   const gtagId = GA4_ID || GOOGLE_ADS_ID;
   return (
     <>

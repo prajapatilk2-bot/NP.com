@@ -19,15 +19,4 @@ function readOrCreate(storage: Storage, key: string): string {
 export const generateAnonymousId = () => readOrCreate(window.localStorage, ANON_KEY);
 export const generateSessionId = () => readOrCreate(window.sessionStorage, SESSION_KEY);
 
-/** Single source of truth for analytics consent. TODO: drive from a consent banner (currently always granted, as before). */
-export const hasAnalyticsConsent = () => true;
-
-/** The ID to send as X-Anonymous-ID: only when the visitor has consented and an ID already exists / can be created. */
-export function anonymousIdForHeader(): string | null {
-  try {
-    if (typeof window === "undefined" || !hasAnalyticsConsent()) return null;
-    return generateAnonymousId();
-  } catch {
-    return null; // storage blocked: simply no header
-  }
-}
+export { hasAnalyticsConsent, anonymousIdForHeader } from "./consent";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BarChart3, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, Package, ScrollText, Settings, ShoppingCart, Tag, Target, Users, Warehouse, X } from "lucide-react";
+import { Activity, BarChart3, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, MessageCircle, Package, ScrollText, Settings, ShoppingCart, Tag, Target, Users, Warehouse, Workflow, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
@@ -24,6 +24,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     { href: "/advertising/library", label: "Ad Library", icon: Library, roles: WRITERS }, { href: "/advertising/campaigns", label: "Campaigns", icon: Megaphone, roles: WRITERS },
     { href: "/advertising/attribution", label: "Attribution", icon: GitMerge, roles: WRITERS },
   ] },
+  { group: "Automation", items: [{ href: "/automation", label: "Workflows", icon: Workflow, roles: WRITERS }, { href: "/automation/whatsapp", label: "WhatsApp", icon: MessageCircle, roles: ADMINS }] },
   { group: "Content", items: [{ href: "/cms/pages", label: "CMS Pages", icon: FileText }, { href: "/cms/banners", label: "Banners", icon: ImageIcon }, { href: "/cms/navigation", label: "Navigation", icon: Menu }] },
   { group: "Growth", items: [{ href: "/analytics", label: "Analytics", icon: BarChart3 }] },
   { group: "Settings", items: [{ href: "/integrations", label: "Integrations", icon: Plug, roles: ADMINS }, { href: "/settings", label: "Settings", icon: Settings, roles: ADMINS }, { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, roles: ADMINS }] },
@@ -35,7 +36,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   const pathname = usePathname();
   const { admin, logout } = useAuth();
   useEffect(onClose, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
-  const active = (href: string) => pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`)) || (href === "/cms/pages" && false);
+  const active = (href: string) => (href === "/automation" ? pathname === href || pathname.startsWith("/automation/workflows") : false) || pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`)) || (href === "/cms/pages" && false);
   const initials = admin ? `${admin.firstName[0] ?? ""}${admin.lastName[0] ?? ""}`.toUpperCase() : "";
 
   return (

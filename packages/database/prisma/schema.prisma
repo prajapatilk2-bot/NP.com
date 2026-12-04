@@ -264,6 +264,9 @@ model Customer {
   segmentMemberships CustomerSegmentMembership[]
   campaignExclusions CampaignExclusion[]
   campaignImpressions CampaignImpressionLog[]
+  consentRecords      ConsentRecord[]
+  whatsappMessages    WhatsAppMessage[]
+  workflowEnrollments WorkflowEnrollment[]
 
   @@index([email])
   @@index([phone])
@@ -1001,4 +1004,181 @@ model IntegrationEventLog {
   @@index([status])
   @@index([eventId])
   @@index([createdAt])
+}
+
+
+// ─── Phase 3 Step 10: consent, WhatsApp, automation ───────────────────────────
+
+enum ConsentType {
+  ANALYTICS
+  MARKETING_EMAIL
+  WHATSAPP_MARKETING
+}
+
+enum WorkflowStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum WorkflowTriggerType {
+  CART_ABANDONED
+  ORDER_PLACED
+  ORDER_DELIVERED
+  CUSTOMER_REGISTERED
+  SEGMENT_ENTRY
+  MANUAL
+  SCHEDULED
+}
+
+enum WorkflowStepType {
+  WAIT
+  SEND_WHATSAPP
+  ADD_TO_SEGMENT
+  REMOVE_FROM_SEGMENT
+  CONDITION
+  END
+}
+
+enum WorkflowEnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  EXITED
+  FAILED
+}
+
+enum MessageStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+model ConsentRecord {
+  id          String      @id @default(cuid())
+  customerId  String?
+  anonymousId String?
+  type        ConsentType
+  granted     Boolean
+  ipAddress   String?
+  userAgent   String?
+  source      String
+  createdAt   DateTime    @default(now())
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+  @@index([anonymousId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model WhatsAppTemplate {
+  id         String   @id @default(cuid())
+  name       String   @unique
+  templateId String
+  language   String   @default("en_US")
+  category   String
+  headerText String?
+  bodyText   String
+  footerText String?
+  paramCount Int      @default(0)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  messages WhatsAppMessage[]
+}
+
+model WhatsAppMessage {
+  id                String        @id @default(cuid())
+  customerId        String
+  templateId        String
+  phone             String
+  params            Json          @default("[]")
+  status            MessageStatus @default(QUEUED)
+  metaMessageId     String?
+  errorMessage      String?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  readAt            DateTime?
+  workflowStepLogId String?
+  createdAt         DateTime      @default(now())
+
+  customer Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  template WhatsAppTemplate @relation(fields: [templateId], references: [id])
+
+  @@index([customerId])
+  @@index([status])
+  @@index([metaMessageId])
+  @@index([createdAt])
+}
+
+model WorkflowDefinition {
+  id            String              @id @default(cuid())
+  name          String
+  description   String?
+  triggerType   WorkflowTriggerType
+  triggerConfig Json                @default("{}")
+  status        WorkflowStatus      @default(DRAFT)
+  isBuiltIn     Boolean             @default(false)
+  goalEventType String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  steps       WorkflowStep[]
+  enrollments WorkflowEnrollment[]
+
+  @@index([status, triggerType])
+}
+
+model WorkflowStep {
+  id         String           @id @default(cuid())
+  workflowId String
+  stepType   WorkflowStepType
+  stepOrder  Int
+  config     Json             @default("{}")
+
+  workflow WorkflowDefinition @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@index([workflowId, stepOrder])
+}
+
+model WorkflowEnrollment {
+  id               String                   @id @default(cuid())
+  workflowId       String
+  customerId       String
+  status           WorkflowEnrollmentStatus @default(ACTIVE)
+  currentStepOrder Int                      @default(0)
+  triggerData      Json?
+  goalAchievedAt   DateTime?
+  startedAt        DateTime                 @default(now())
+  completedAt      DateTime?
+
+  workflow WorkflowDefinition @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  customer Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  stepLogs WorkflowStepLog[]
+
+  // Not unique: customers may legitimately re-enter (e.g. a second abandoned cart).
+  // Duplicate *active* enrollments are prevented in EnrollmentService.
+  @@index([workflowId, customerId, status])
+  @@index([customerId])
+  @@index([startedAt])
+}
+
+model WorkflowStepLog {
+  id           String           @id @default(cuid())
+  enrollmentId String
+  stepOrder    Int
+  stepType     WorkflowStepType
+  status       String
+  result       Json?
+  errorMessage String?
+  executedAt   DateTime         @default(now())
+
+  enrollment WorkflowEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@index([enrollmentId])
 }

@@ -1,3 +1,4 @@
+import { TriggerService } from "../automation/trigger.service";
 import { IdentityService } from "../analytics/identity.service";
 import { BadRequestException, ForbiddenException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -35,6 +36,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly identity: IdentityService,
     private readonly config: ConfigService,
+    private readonly automation: TriggerService,
   ) {}
 
   // ── customer ────────────────────────────────────────────────────────────
@@ -51,6 +53,7 @@ export class AuthService {
     });
     const tokens = await this.issueTokens({ id: customer.id, email: customer.email }, ctx);
     this.identity.linkInBackground(ctx.anonymousId, customer.id, "register");
+    this.automation.fireCustomerRegistered(customer.id);
     return { ...tokens, user: customer };
   }
 

@@ -21,6 +21,9 @@ import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CartModule } from "./modules/cart/cart.module";
 import { CategoriesModule } from "./modules/categories/categories.module";
+import { AutomationModule } from "./modules/automation/automation.module";
+import { ConsentModule } from "./modules/consent/consent.module";
+import { WhatsAppModule } from "./modules/whatsapp/whatsapp.module";
 import { CmsModule } from "./modules/cms/cms.module";
 import { CouponsModule } from "./modules/coupons/coupons.module";
 import { CustomersModule } from "./modules/customers/customers.module";
@@ -64,6 +67,9 @@ import { SettingsModule } from "./modules/settings/settings.module";
     SegmentsModule,
     AdvertisingModule,
     IntegrationsModule,
+    ConsentModule,
+    WhatsAppModule,
+    AutomationModule,
   ],
   providers: [
     // Order matters: rate limit → authenticate → authorise.

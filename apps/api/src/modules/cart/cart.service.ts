@@ -1,3 +1,4 @@
+import { TriggerService } from "../automation/trigger.service";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Cart, Prisma, PrismaClient } from "@nutropact/database";
 import { randomUUID } from "node:crypto";
@@ -33,6 +34,7 @@ export class CartService {
     private readonly prisma: PrismaClient,
     private readonly inventory: InventoryService,
     private readonly coupons: CouponsService,
+    private readonly automation: TriggerService,
   ) {}
 
   /** Customer token wins; otherwise a well-formed X-Guest-Token. Admin tokens are treated as guests. */
@@ -62,6 +64,7 @@ export class CartService {
     } else {
       await this.prisma.cartItem.create({ data: { cartId: cart.id, productId: variant.productId, variantId: variant.id, quantity: wanted, priceAtAdd: variant.price } });
     }
+    this.automation.onCartItemAdded(ref.customerId); // queues an abandoned-cart check; never blocks or throws
     return this.touchAndSummarise(cart.id);
   }
 

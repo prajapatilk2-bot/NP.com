@@ -63,6 +63,7 @@ export interface CustomerRow { id: string; email: string; phone: string | null; 
 export interface CustomerDetail {
   id: string; email: string; phone: string | null; firstName: string; lastName: string; isActive: boolean; createdAt: string;
   marketingConsent: boolean; whatsappConsent: boolean;
+  whatsappOptIn?: { optedIn: boolean; updatedAt: string | null; source: string | null };
   addresses: (Address & { id: string; isDefault: boolean; label: string | null })[];
   orderSummary: { orderCount: number; lifetimeValue: string; lastOrderAt: string | null };
   recentOrders: { id: string; orderNumber: string; status: OrderStatus; paymentStatus: PaymentStatus; totalAmount: Money; createdAt: string }[];
