@@ -1,0 +1,27 @@
+"use client";
+
+import Link from "next/link";
+import { CheckCircle2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { getOrder } from "@/lib/api/orders";
+import { formatINR, statusLabel } from "@/lib/format";
+import type { Order } from "@/types/api";
+
+export function SuccessView({ orderNumber }: { orderNumber: string }) {
+  const [order, setOrder] = useState<Order | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { getOrder(orderNumber).then((r) => { if (r.data) setOrder(r.data); setLoaded(true); }); }, [orderNumber]);
+  return (
+    <div className="mx-auto max-w-lg px-4 py-14 text-center">
+      <CheckCircle2 className="mx-auto h-16 w-16 text-success" aria-hidden />
+      <h1 className="mt-4 font-display text-3xl font-extrabold text-secondary">Thank you for your order!</h1>
+      <p className="mt-2 text-zinc-600">Order <span className="font-semibold">{orderNumber}</span> is confirmed.</p>
+      {!loaded ? <Skeleton className="mx-auto mt-6 h-20 w-full rounded-xl" /> : order && (
+        <div className="card mt-6 space-y-1 p-4 text-sm text-left"><p>Total paid: <b>{formatINR(order.totalAmount)}</b></p><p>Payment: {statusLabel(order.paymentStatus)}</p><p>{order.items.length} item{order.items.length === 1 ? "" : "s"}</p></div>
+      )}
+      <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row"><Button asChild><Link href={`/account/orders/${orderNumber}`}>View order</Link></Button><Button asChild variant="outline"><Link href="/products">Continue shopping</Link></Button></div>
+    </div>
+  );
+}

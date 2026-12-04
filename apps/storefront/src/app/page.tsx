@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { CategoryTiles } from "@/components/home/CategoryTiles";
+import { HeroBanner } from "@/components/home/HeroBanner";
+import { ProductGrid } from "@/components/product/ProductGrid";
+import { getCategories } from "@/lib/api/categories";
+import { getHomepage } from "@/lib/api/cms";
+import { getProducts } from "@/lib/api/products";
+import { toCardProduct, type CardProduct } from "@/lib/product-utils";
+import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
+import { toNumber } from "@/lib/format";
+
+export const revalidate = 60;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { data } = await getHomepage();
+  return {
+    title: { absolute: data?.page?.metaTitle ?? `${SITE_NAME} — Premium Sports Nutrition` },
+    description: data?.page?.metaDescription ?? SITE_DESCRIPTION,
+    alternates: { canonical: "/" },
+  };
+}
+
+export default async function HomePage() {
+  // Each section degrades independently: an API failure just hides that section.
+  const [home, featured, cats] = await Promise.all([getHomepage(), getProducts({ isFeatured: true, limit: 8 }), getCategories()]);
+  let products: CardProduct[] = (featured.data?.data ?? []).map(toCardProduct);
+  if (products.length === 0 && home.data) {
+    products = home.data.featuredProducts.map((f) => ({
+      id: f.id, slug: f.slug, name: f.name,
+      image: f.images[0] ? { url: f.images[0].url, alt: f.images[0].altText ?? f.name } : null,
+      price: f.price === null ? null : toNumber(f.price), comparePrice: f.comparePrice === null ? null : toNumber(f.comparePrice),
+      priceFrom: false, inStock: true, isFeatured: true, isNew: false, singleVariantId: null,
+    }));
+  }
+  const categories = (cats.data ?? []).filter((c) => !c.parentId);
+
+  return (
+    <>
+      <HeroBanner banner={home.data?.banners[0] ?? null} />
+      <CategoryTiles categories={categories} />
+      {products.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6" aria-labelledby="feat-h">
+          <div className="mb-6 flex items-end justify-between">
+            <h2 id="feat-h" className="font-display text-2xl font-bold text-secondary">Featured products</h2>
+            <Link href="/products" className="text-sm font-semibold text-primary hover:underline">View all →</Link>
+          </div>
+          <ProductGrid products={products} />
+        </section>
+      )}
+      {/* TODO: render CMS `sections` (home.data.sections) once the admin panel defines their schema. */}
+    </>
+  );
+}

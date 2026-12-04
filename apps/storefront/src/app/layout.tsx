@@ -1,0 +1,52 @@
+import type { Metadata, Viewport } from "next";
+import { Inter, Syne } from "next/font/google";
+import { Suspense, type ReactNode } from "react";
+import { CartDrawer } from "@/components/cart/CartDrawer";
+import { Footer } from "@/components/layout/Footer";
+import { Header } from "@/components/layout/Header";
+import { PageViewTracker } from "@/components/layout/PageViewTracker";
+import { ScriptsLoader } from "@/components/layout/ScriptsLoader";
+import { AuthProvider } from "@/context/AuthContext";
+import { CartProvider } from "@/context/CartContext";
+import { ToastProvider } from "@/context/ToastContext";
+import { getCategories } from "@/lib/api/categories";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import "./globals.css";
+
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const syne = Syne({ subsets: ["latin"], variable: "--font-syne", display: "swap" });
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: { default: `${SITE_NAME} — Premium Sports Nutrition`, template: `%s | ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  openGraph: { type: "website", siteName: SITE_NAME, title: SITE_NAME, description: SITE_DESCRIPTION, url: SITE_URL, locale: "en_IN" },
+  twitter: { card: "summary_large_image", title: SITE_NAME, description: SITE_DESCRIPTION },
+  robots: { index: true, follow: true },
+};
+
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#FF6B00" };
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Never blocks rendering: if the API is down the menus are simply empty.
+  const { data } = await getCategories();
+  const categories = data ?? [];
+  return (
+    <html lang="en-IN" className={`${inter.variable} ${syne.variable}`}>
+      <body>
+        <ToastProvider>
+          <AuthProvider>
+            <CartProvider>
+              <Header categories={categories} />
+              <main id="main">{children}</main>
+              <Footer categories={categories} />
+              <CartDrawer />
+              <PageViewTracker />
+            </CartProvider>
+          </AuthProvider>
+        </ToastProvider>
+        <Suspense fallback={null}><ScriptsLoader /></Suspense>
+      </body>
+    </html>
+  );
+}
