@@ -130,6 +130,8 @@ export class CustomersService {
       this.prisma.wishlistItem.findMany({ where: { customerId: id }, orderBy: { addedAt: "desc" }, take: 50, select: { addedAt: true, product: { select: { id: true, name: true, slug: true, isActive: true, images: { orderBy: { sortOrder: "asc" }, take: 1, select: { url: true } } } } } }),
     ]);
     const lifetimeValue = new Prisma.Decimal(lifetime._sum.totalAmount ?? 0).minus(refunded._sum.amount ?? 0);
-    return { ...customer, orderSummary: { orderCount, lifetimeValue: lifetimeValue.toFixed(2), lastOrderAt: last?.createdAt ?? null }, recentOrders, wishlist };
+    // Opt-in is defined by the latest WHATSAPP_MARKETING ConsentRecord, not the denormalised Customer flag.
+    const waLatest = await this.prisma.consentRecord.findFirst({ where: { customerId: id, type: "WHATSAPP_MARKETING" }, orderBy: { createdAt: "desc" }, select: { granted: true, createdAt: true, source: true } });
+    return { ...customer, whatsappOptIn: { optedIn: waLatest?.granted === true, updatedAt: waLatest?.createdAt ?? null, source: waLatest?.source ?? null }, orderSummary: { orderCount, lifetimeValue: lifetimeValue.toFixed(2), lastOrderAt: last?.createdAt ?? null }, recentOrders, wishlist };
   }
 }

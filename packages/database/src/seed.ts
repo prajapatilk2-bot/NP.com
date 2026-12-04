@@ -226,6 +226,48 @@ async function seedCoupons() {
   }
 }
 
+const WA_TEMPLATES = [
+  { name: "order_confirmation", templateId: "order_confirmation", category: "TRANSACTIONAL", paramCount: 3,
+    bodyText: "Hi {{1}}, your order #{{2}} has been confirmed! Total: ₹{{3}}. We'll update you when it ships." },
+  { name: "order_shipped", templateId: "order_shipped", category: "TRANSACTIONAL", paramCount: 3,
+    bodyText: "Great news {{1}}! Your order #{{2}} has been shipped. Track it here: {{3}}" },
+  { name: "abandoned_cart_reminder", templateId: "abandoned_cart_reminder", category: "MARKETING", paramCount: 3,
+    bodyText: "Hi {{1}}, you left something behind! Your cart has items worth ₹{{2}}. Complete your order: {{3}}" },
+  { name: "win_back_offer", templateId: "win_back_offer", category: "MARKETING", paramCount: 3,
+    bodyText: "Hi {{1}}, we miss you! Here's a special offer just for you: {{2}}. Shop now: {{3}}" },
+];
+
+type SeedStep = { stepType: "WAIT" | "SEND_WHATSAPP" | "END"; config: Prisma.InputJsonValue };
+const wa = (template: string, params: Record<string, string>): SeedStep => ({ stepType: "SEND_WHATSAPP", config: { templateId: template, params } });
+const BUILT_IN_WORKFLOWS: Array<{ name: string; description: string; triggerType: "CART_ABANDONED" | "CUSTOMER_REGISTERED" | "ORDER_PLACED" | "MANUAL"; triggerConfig: Prisma.InputJsonValue; goalEventType?: string; steps: SeedStep[] }> = [
+  { name: "Abandoned Cart Recovery", description: "Reminds customers who left items in their cart.", triggerType: "CART_ABANDONED", triggerConfig: { delayMinutes: 60 }, goalEventType: "PURCHASE",
+    steps: [{ stepType: "WAIT", config: { amount: 1, unit: "hours" } }, wa("abandoned_cart_reminder", { "1": "{{customer.firstName}}", "2": "{{cart.total}}", "3": "{{cart.url}}" }), { stepType: "END", config: {} }] },
+  { name: "Welcome New Customer", description: "Greets new customers shortly after registration.", triggerType: "CUSTOMER_REGISTERED", triggerConfig: {},
+    steps: [{ stepType: "WAIT", config: { amount: 10, unit: "minutes" } }, wa("order_confirmation", { "1": "{{customer.firstName}}", "2": "{{order.number}}", "3": "{{order.total}}" }), { stepType: "END", config: {} }] },
+  { name: "Order Confirmed", description: "Confirms a newly placed order over WhatsApp.", triggerType: "ORDER_PLACED", triggerConfig: {},
+    steps: [wa("order_confirmation", { "1": "{{customer.firstName}}", "2": "{{order.number}}", "3": "{{order.total}}" }), { stepType: "END", config: {} }] },
+  { name: "Win-Back Campaign", description: "Manually triggered offer for lapsed customers.", triggerType: "MANUAL", triggerConfig: {},
+    steps: [wa("win_back_offer", { "1": "{{customer.firstName}}", "2": "{{coupon.code}}", "3": "{{shopUrl}}" }), { stepType: "END", config: {} }] },
+];
+
+async function seedAutomation() {
+  await prisma.settings.upsert({ where: { key: "general.storefront_url" }, update: {}, create: { key: "general.storefront_url", value: "https://www.nutropact.com" } });
+  for (const t of WA_TEMPLATES) {
+    await prisma.whatsAppTemplate.upsert({ where: { name: t.name }, update: {}, create: { ...t, language: "en_US", isActive: true } });
+  }
+  for (const w of BUILT_IN_WORKFLOWS) {
+    const exists = await prisma.workflowDefinition.findFirst({ where: { name: w.name, isBuiltIn: true } });
+    if (exists) continue;
+    await prisma.workflowDefinition.create({
+      data: {
+        name: w.name, description: w.description, triggerType: w.triggerType, triggerConfig: w.triggerConfig,
+        goalEventType: w.goalEventType ?? null, isBuiltIn: true, status: "DRAFT",
+        steps: { create: w.steps.map((st, i) => ({ stepType: st.stepType, stepOrder: i, config: st.config })) },
+      },
+    });
+  }
+}
+
 async function main() {
   await seedAdmin();
   const warehouse = await seedWarehouse();
@@ -234,6 +276,7 @@ async function main() {
   await seedBanners();
   await seedNavigation();
   await seedCoupons();
+  await seedAutomation();
   console.log("Seed complete.");
 }
 

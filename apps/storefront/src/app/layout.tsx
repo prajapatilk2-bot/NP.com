@@ -5,6 +5,7 @@ import { CartDrawer } from "@/components/cart/CartDrawer";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { PageViewTracker } from "@/components/layout/PageViewTracker";
+import { ConsentBanner } from "@/components/ConsentBanner";
 import { ScriptsLoader } from "@/components/analytics/ScriptsLoader";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
@@ -46,6 +47,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </AuthProvider>
         </ToastProvider>
         <Suspense fallback={null}><ScriptsLoader /></Suspense>
+        <ConsentBanner />
       </body>
     </html>
   );

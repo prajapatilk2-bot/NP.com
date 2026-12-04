@@ -1,0 +1,130 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { Injectable, Logger } from "@nestjs/common";
+import { MessageStatus, PrismaClient } from "@nutropact/database";
+import { toJson } from "../../common/utils/json.util";
+import { ConsentService } from "../consent/consent.service";
+import { postJson, scrub } from "../integrations/integrations.util";
+import { WhatsAppConfigService } from "./whatsapp-config.service";
+
+export interface SendResult { success: boolean; skipped?: boolean; messageId?: string; metaMessageId?: string; error?: string }
+
+/** "+91XXXXXXXXXX" or null. Strips non-digits; leading 0 → 91; a bare 10-digit number is Indian; 12 digits starting 91 as-is. */
+export function formatWhatsAppPhone(raw?: string | null): string | null {
+  let d = (raw ?? "").replace(/\D/g, "");
+  if (!d) return null;
+  if (d.startsWith("0")) d = "91" + d.replace(/^0+/, "");
+  else if (d.length === 10) d = "91" + d;
+  if (d.length < 11 || d.length > 15) return null;
+  return "+" + d;
+}
+
+@Injectable()
+export class WhatsAppService {
+  private readonly logger = new Logger(WhatsAppService.name);
+  constructor(private readonly prisma: PrismaClient, private readonly config: WhatsAppConfigService, private readonly consent: ConsentService) {}
+
+  isConfigured() { return this.config.isConfigured(); }
+
+  private async post(phoneDigits: string, template: { templateId: string; language: string }, params: string[]) {
+    const v = await this.config.all();
+    const body = {
+      messaging_product: "whatsapp", to: phoneDigits, type: "template",
+      template: { name: template.templateId, language: { code: template.language }, ...(params.length ? { components: [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }] } : {}) },
+    };
+    const { json } = await postJson(`https://graph.facebook.com/v18.0/${encodeURIComponent(v["whatsapp.phone_number_id"])}/messages`, body, { Authorization: `Bearer ${v["whatsapp.access_token"]}` });
+    return (json as { messages?: { id?: string }[] } | null)?.messages?.[0]?.id;
+  }
+
+  /**
+   * Sends an approved template to a customer. NEVER throws. Requires: configured, phone on file, active WHATSAPP_MARKETING consent
+   * (latest ConsentRecord granted) — otherwise it logs and does nothing.
+   */
+  async sendTemplate(customerId: string, templateName: string, params: string[], opts: { workflowStepLogId?: string } = {}): Promise<SendResult> {
+    try {
+      if (!(await this.config.isConfigured())) return { success: false, skipped: true, error: "Not configured" };
+      const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { phone: true } });
+      const phone = formatWhatsAppPhone(customer?.phone);
+      if (!phone) return { success: false, skipped: true, error: "No valid phone number" };
+      if (!(await this.consent.hasWhatsAppConsent(customerId))) {
+        this.logger.log(`WhatsApp send skipped — no consent (customer ${customerId}, template ${templateName})`);
+        return { success: false, skipped: true, error: "No consent" };
+      }
+      const template = await this.prisma.whatsAppTemplate.findUnique({ where: { name: templateName } });
+      if (!template || !template.isActive) return { success: false, skipped: true, error: "Template not found or inactive" };
+      const msg = await this.prisma.whatsAppMessage.create({ data: { customerId, templateId: template.id, phone, params: toJson(params), status: MessageStatus.QUEUED, workflowStepLogId: opts.workflowStepLogId ?? null } });
+      try {
+        const metaId = await this.post(phone.slice(1), template, params);
+        await this.prisma.whatsAppMessage.update({ where: { id: msg.id }, data: { status: MessageStatus.SENT, metaMessageId: metaId ?? null, sentAt: new Date() } });
+        return { success: true, messageId: msg.id, metaMessageId: metaId };
+      } catch (e) {
+        const error = scrub((e as Error).message);
+        await this.prisma.whatsAppMessage.update({ where: { id: msg.id }, data: { status: MessageStatus.FAILED, errorMessage: error } });
+        return { success: false, messageId: msg.id, error };
+      }
+    } catch (e) {
+      this.logger.warn(`sendTemplate failed: ${scrub((e as Error).message)}`);
+      return { success: false, error: scrub((e as Error).message) };
+    }
+  }
+
+  /** Admin test send: ignores consent (the admin is sending to their own number) and is not written to the message log. */
+  async sendTest(phone: string, templateName: string): Promise<{ success: boolean; metaMessageId?: string; error?: string }> {
+    try {
+      if (!(await this.config.isConfigured())) return { success: false, error: "Not configured" };
+      const to = formatWhatsAppPhone(phone);
+      if (!to) return { success: false, error: "Invalid phone number" };
+      const template = await this.prisma.whatsAppTemplate.findUnique({ where: { name: templateName } });
+      if (!template) return { success: false, error: "Template not found" };
+      const params = Array.from({ length: template.paramCount }, (_, i) => `Test ${i + 1}`);
+      return { success: true, metaMessageId: await this.post(to.slice(1), template, params) };
+    } catch (e) {
+      return { success: false, error: scrub((e as Error).message) };
+    }
+  }
+
+  /** Meta signs the raw body with the *app secret* (X-Hub-Signature-256). Without an app secret configured, deliveries are rejected. */
+  private async validSignature(rawBody: Buffer | undefined, signature: string | undefined): Promise<boolean> {
+    const secret = (await this.config.all())["whatsapp.app_secret"];
+    if (!secret || !rawBody || !signature?.startsWith("sha256=")) return false;
+    const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
+    const got = signature.slice(7);
+    return got.length === expected.length && timingSafeEqual(Buffer.from(got), Buffer.from(expected));
+  }
+
+  async verifyChallenge(mode?: string, token?: string): Promise<boolean> {
+    const expected = (await this.config.all())["whatsapp.webhook_verify_token"];
+    return mode === "subscribe" && !!expected && !!token && token.length === expected.length && timingSafeEqual(Buffer.from(token), Buffer.from(expected));
+  }
+
+  /** Never throws; the controller always answers 200 so Meta doesn't retry-storm. Returns whether it was processed. */
+  async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined, body: unknown): Promise<boolean> {
+    try {
+      if (!(await this.validSignature(rawBody, signature))) { this.logger.warn("WhatsApp webhook rejected: bad or missing signature"); return false; }
+      type Change = { value?: { statuses?: { id?: string; status?: string; errors?: { title?: string }[] }[]; messages?: { from?: string; type?: string }[] } };
+      const changes = ((body as { entry?: { changes?: Change[] }[] })?.entry ?? []).flatMap((e) => e.changes ?? []);
+      for (const c of changes) {
+        for (const s of c.value?.statuses ?? []) {
+          if (!s.id) continue;
+          const now = new Date();
+          if (s.status === "delivered") await this.prisma.whatsAppMessage.updateMany({ where: { metaMessageId: s.id, status: { in: [MessageStatus.QUEUED, MessageStatus.SENT] } }, data: { status: MessageStatus.DELIVERED, deliveredAt: now } });
+          else if (s.status === "read") await this.prisma.whatsAppMessage.updateMany({ where: { metaMessageId: s.id }, data: { status: MessageStatus.READ, readAt: now } });
+          else if (s.status === "failed") await this.prisma.whatsAppMessage.updateMany({ where: { metaMessageId: s.id }, data: { status: MessageStatus.FAILED, errorMessage: scrub(s.errors?.[0]?.title ?? "delivery failed") } });
+        }
+        for (const m of c.value?.messages ?? []) this.logger.log(`WhatsApp inbound ${m.type ?? "message"} (no auto-reply)`); // sender number deliberately not logged
+      }
+      return true;
+    } catch (e) {
+      this.logger.warn(`webhook handling failed: ${scrub((e as Error).message)}`);
+      return false;
+    }
+  }
+
+  async status() {
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const rows = await this.prisma.whatsAppMessage.groupBy({ by: ["status"], where: { createdAt: { gte: start } }, _count: { _all: true } });
+    const n = (...s: MessageStatus[]) => rows.filter((r) => s.includes(r.status)).reduce((a, r) => a + r._count._all, 0);
+    const sent = n(MessageStatus.SENT, MessageStatus.DELIVERED, MessageStatus.READ);
+    const delivered = n(MessageStatus.DELIVERED, MessageStatus.READ);
+    return { configured: await this.config.isConfigured(), messagesSentToday: sent, failedToday: n(MessageStatus.FAILED), deliveryRate: sent ? Math.round((delivered / sent) * 1000) / 10 : 0 };
+  }
+}

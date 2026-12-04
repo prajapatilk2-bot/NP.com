@@ -35,7 +35,8 @@ export function track(eventType: TrackedEventType, props: TrackProps & { eventId
     const sessionId = generateSessionId();
     const eventId = given ?? `${eventType}_${orderId ?? sessionId}_${Math.floor(Date.now() / 1000)}${productId ? `_${productId}` : ""}`;
     const body = JSON.stringify({
-      anonymousId: generateAnonymousId(),
+      // Before analytics consent nothing is persisted: the per-tab session id stands in, so no cross-visit identifier exists.
+      anonymousId: hasAnalyticsConsent() ? generateAnonymousId() : sessionId,
       sessionId,
       eventType,
       eventId,

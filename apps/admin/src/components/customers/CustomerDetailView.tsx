@@ -3,7 +3,12 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Heart, MapPin } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import useSWR from "swr";
+import { RequireRole } from "@/components/RequireRole";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/context/ToastContext";
+import { removeWhatsAppConsent } from "@/lib/api/whatsapp";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -28,7 +33,9 @@ const Stat = ({ label, value }: { label: string; value: string | number }) => <d
 const Yes = ({ v }: { v: boolean }) => <StatusBadge status={v ? "ACTIVE" : "INACTIVE"} label={v ? "Opted in" : "No"} />;
 
 export function CustomerDetailView({ id }: { id: string }) {
-  const { data: c, error, isLoading } = useSWR(["customer", id], () => unwrap(getCustomer(id)), { revalidateOnFocus: false });
+  const { data: c, error, isLoading, mutate } = useSWR(["customer", id], () => unwrap(getCustomer(id)), { revalidateOnFocus: false });
+  const { addToast } = useToast();
+  const [confirmRemove, setConfirmRemove] = useState(false);
   if (isLoading) return <Skeleton className="h-96" />;
   if (error || !c) return <p role="alert" className="text-error">{(error as Error | undefined)?.message ?? "Customer not found"}</p>;
   const ltv = toNumber(c.orderSummary.lifetimeValue);
@@ -40,7 +47,9 @@ export function CustomerDetailView({ id }: { id: string }) {
         <div><p className="text-zinc-500">Phone</p><p className="font-medium">{c.phone ?? "—"}</p></div>
         <div><p className="text-zinc-500">Joined</p><p className="font-medium">{formatDate(c.createdAt)}</p></div>
         <div><p className="text-zinc-500">Marketing consent</p><Yes v={c.marketingConsent} /></div>
-        <div><p className="text-zinc-500">WhatsApp consent</p><Yes v={c.whatsappConsent} /></div>
+        <div><p className="text-zinc-500">WhatsApp Marketing</p>
+          <div className="flex items-center gap-2"><StatusBadge status={c.whatsappOptIn?.optedIn ? "ACTIVE" : "INACTIVE"} label={c.whatsappOptIn?.optedIn ? "Opted In" : "Not opted in"} />
+            {c.whatsappOptIn?.optedIn && <RequireRole role={["ADMIN", "MANAGER"]}><button type="button" className="text-xs font-semibold text-zinc-500 underline hover:text-error" onClick={() => setConfirmRemove(true)}>Remove consent</button></RequireRole>}</div></div>
       </section>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Total orders" value={c.orderSummary.orderCount} /><Stat label="Lifetime value" value={formatINR(ltv)} />
@@ -56,6 +65,9 @@ export function CustomerDetailView({ id }: { id: string }) {
           {c.wishlist.length === 0 ? <div className="card"><EmptyState icon={Heart} heading="Wishlist is empty" /></div> : <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{c.wishlist.map((w) => <li key={w.product.id} className="card flex items-center gap-3 p-3 text-sm">{w.product.images[0] ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={w.product.images[0].url} alt="" className="h-12 w-12 rounded-lg object-cover" /> : <div className="h-12 w-12 rounded-lg bg-zinc-100" />}<div><Link href={`/products/${w.product.id}/edit`} className="font-semibold text-secondary hover:text-primary">{w.product.name}</Link><p className="text-xs text-zinc-500">Added {formatDate(w.addedAt)}</p></div></li>)}</ul>}
         </TabsContent>
       </Tabs>
+    <ConfirmDialog open={confirmRemove} onOpenChange={setConfirmRemove} destructive title="Remove WhatsApp consent?" confirmLabel="Remove consent"
+        description="This customer will stop receiving WhatsApp marketing messages. The change is recorded, and only the customer can opt in again."
+        onConfirm={async () => { const r = await removeWhatsAppConsent(id); if (r.error) { addToast(r.error.message, "error"); return; } addToast("WhatsApp consent removed", "success"); await mutate(); }} />
     </>
   );
 }
