@@ -36,6 +36,7 @@ export class CreateBannerDto {
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) sortOrder?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() startsAt?: Date;
   @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() endsAt?: Date;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) targetSegmentId?: string | null;
 }
 
 export class UpdateBannerDto {
@@ -48,6 +49,7 @@ export class UpdateBannerDto {
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) sortOrder?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() startsAt?: Date;
   @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() endsAt?: Date;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) targetSegmentId?: string | null;
 }
 
 export const MENU_LOCATIONS = ["header", "footer", "mobile"] as const;

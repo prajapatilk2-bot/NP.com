@@ -9,6 +9,7 @@ import { ConsentBanner } from "@/components/ConsentBanner";
 import { ScriptsLoader } from "@/components/analytics/ScriptsLoader";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
+import { RecoSettingsProvider } from "@/context/RecoSettingsContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { getCategories } from "@/lib/api/categories";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -38,11 +39,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <ToastProvider>
           <AuthProvider>
             <CartProvider>
+            <RecoSettingsProvider>
               <Header categories={categories} />
               <main id="main">{children}</main>
               <Footer categories={categories} />
               <CartDrawer />
               <PageViewTracker />
+            </RecoSettingsProvider>
             </CartProvider>
           </AuthProvider>
         </ToastProvider>

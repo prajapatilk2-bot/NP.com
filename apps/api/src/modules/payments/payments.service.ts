@@ -1,3 +1,4 @@
+import { RecommendationsService } from "../recommendations/recommendations.service";
 import { TriggerService } from "../automation/trigger.service";
 import { AttributionService } from "../advertising/attribution/attribution.service";
 import { IntegrationsService } from "../integrations/integrations.service";
@@ -32,6 +33,7 @@ export class PaymentsService {
     private readonly attribution: AttributionService,
     private readonly integrations: IntegrationsService,
     private readonly automation: TriggerService,
+    private readonly recommendations: RecommendationsService,
   ) {}
 
   // ── create Razorpay order ───────────────────────────────────────────────
@@ -112,7 +114,7 @@ export class PaymentsService {
       this.logger.warn(`Payment ${paymentId} captured for non-pending order ${payment.orderId}; refund required`);
     });
     // Attribution runs after the payment is committed; it only records a conversion when a real click/impression exists.
-    if (paidOrderId) { this.attribution.attributeInBackground(paidOrderId); this.integrations.onOrderConfirmedInBackground(paidOrderId); this.automation.fireOrderPlaced(paidOrderId); }
+    if (paidOrderId) { this.attribution.attributeInBackground(paidOrderId); this.integrations.onOrderConfirmedInBackground(paidOrderId); this.automation.fireOrderPlaced(paidOrderId); this.recommendations.markConvertedInBackground(paidOrderId); }
   }
 
   // ── webhook ─────────────────────────────────────────────────────────────

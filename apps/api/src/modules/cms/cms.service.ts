@@ -26,8 +26,19 @@ export class CmsService {
     };
   }
 
-  publicBanners() {
-    return this.prisma.banner.findMany({ where: this.activeBannerWhere(), orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
+  /**
+   * Anonymous visitors only see untargeted banners. A signed-in customer also sees banners aimed at segments they belong to,
+   * and those come first (then by sortOrder).
+   */
+  async publicBanners(customerId?: string) {
+    const segmentIds = customerId
+      ? (await this.prisma.customerSegmentMembership.findMany({ where: { customerId, isActive: true }, select: { segmentId: true } })).map((m) => m.segmentId)
+      : [];
+    const rows = await this.prisma.banner.findMany({
+      where: { AND: [this.activeBannerWhere(), { OR: [{ targetSegmentId: null }, ...(segmentIds.length ? [{ targetSegmentId: { in: segmentIds } }] : [])] }] },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    });
+    return [...rows.filter((b) => b.targetSegmentId), ...rows.filter((b) => !b.targetSegmentId)];
   }
 
   async publicMenu(location: MenuLocation) {
@@ -37,9 +48,9 @@ export class CmsService {
   }
 
   /** Composite for the storefront home: banners + featured products + the "homepage" page's sections. */
-  async homepage() {
+  async homepage(customerId?: string) {
     const [banners, featured, page] = await Promise.all([
-      this.publicBanners(),
+      this.publicBanners(customerId),
       this.prisma.product.findMany({
         where: { isActive: true, isFeatured: true }, orderBy: { createdAt: "desc" }, take: HOMEPAGE_FEATURED_COUNT,
         select: {
@@ -99,8 +110,13 @@ export class CmsService {
     return paginated(rows, total, q);
   }
 
-  createBanner(dto: CreateBannerDto) {
+  private async assertSegment(id?: string | null) {
+    if (id && !(await this.prisma.customerSegment.findFirst({ where: { id, deletedAt: null }, select: { id: true } }))) throw new BadRequestException("Target segment not found");
+  }
+
+  async createBanner(dto: CreateBannerDto) {
     this.assertSchedule(dto.startsAt, dto.endsAt);
+    await this.assertSegment(dto.targetSegmentId);
     return this.prisma.banner.create({ data: dto });
   }
 
@@ -108,6 +124,7 @@ export class CmsService {
     const current = await this.prisma.banner.findUnique({ where: { id }, select: { startsAt: true, endsAt: true } });
     if (!current) throw new NotFoundException("Banner not found");
     this.assertSchedule(dto.startsAt ?? current.startsAt ?? undefined, dto.endsAt ?? current.endsAt ?? undefined);
+    await this.assertSegment(dto.targetSegmentId);
     return this.prisma.banner.update({ where: { id }, data: dto });
   }
 

@@ -1,3 +1,4 @@
+import { RecommendationsService } from "../recommendations/recommendations.service";
 import { TriggerService } from "../automation/trigger.service";
 import { AttributionService } from "../advertising/attribution/attribution.service";
 import { IntegrationsService } from "../integrations/integrations.service";
@@ -53,6 +54,7 @@ export class OrdersService {
     private readonly inventory: InventoryService,
     private readonly coupons: CouponsService,
     private readonly automation: TriggerService,
+    private readonly recommendations: RecommendationsService,
     private readonly identity: IdentityService,
     private readonly cache: CacheService,
     private readonly attribution: AttributionService,
@@ -290,7 +292,7 @@ export class OrdersService {
       });
     }
     if (order.customerId) void this.cache.del(customer360Key(order.customerId));
-    if (dto.status === OrderStatus.CONFIRMED) { this.attribution.attributeInBackground(id); this.integrations.onOrderConfirmedInBackground(id); this.automation.fireOrderPlaced(id); }
+    if (dto.status === OrderStatus.CONFIRMED) { this.attribution.attributeInBackground(id); this.integrations.onOrderConfirmedInBackground(id); this.automation.fireOrderPlaced(id); this.recommendations.markConvertedInBackground(id); }
     if (dto.status === OrderStatus.DELIVERED) this.automation.fireOrderDelivered(id); // stub until Step 11
     return this.adminDetail(id);
   }

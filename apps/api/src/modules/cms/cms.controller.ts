@@ -2,6 +2,8 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestj
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ADMIN_READ, ADMIN_WRITE } from "../../common/constants/roles";
 import { ApiDoc } from "../../common/decorators/api-doc.decorator";
+import { OptionalCustomer } from "../../common/decorators/current-user.decorator";
+import type { AuthUser } from "../../common/types/auth-user";
 import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { IdParamDto } from "../../common/dto/id-param.dto";
@@ -17,8 +19,8 @@ export class CmsController {
   // "homepage" is its own route, declared before pages/:slug is irrelevant (different prefix) — kept explicit for clarity.
   @Get("homepage")
   @ApiDoc("Homepage composite: active banners + featured products + homepage sections")
-  homepage() {
-    return this.cms.homepage();
+  homepage(@OptionalCustomer() user?: AuthUser) {
+    return this.cms.homepage(user?.id);
   }
 
   @Get("pages/:slug")
@@ -28,9 +30,9 @@ export class CmsController {
   }
 
   @Get("banners")
-  @ApiDoc("Active banners, scheduled-window filtered, sorted by sortOrder")
-  banners() {
-    return this.cms.publicBanners();
+  @ApiDoc("Active banners (scheduled-window filtered). Signed-in customers also get banners targeted at their segments, first")
+  banners(@OptionalCustomer() user?: AuthUser) {
+    return this.cms.publicBanners(user?.id);
   }
 
   @Get("menus/:location")
