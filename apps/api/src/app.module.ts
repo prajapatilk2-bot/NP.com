@@ -1,0 +1,67 @@
+import { BullModule } from "@nestjs/bull";
+import { Module } from "@nestjs/common";
+import { ConfigModule, ConfigService } from "@nestjs/config";
+import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
+import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
+import { RateLimitGuard } from "./common/guards/rate-limit.guard";
+import { RolesGuard } from "./common/guards/roles.guard";
+import { LoggingInterceptor } from "./common/interceptors/logging.interceptor";
+import { TransformInterceptor } from "./common/interceptors/transform.interceptor";
+import appConfig from "./config/app.config";
+import databaseConfig from "./config/database.config";
+import { envValidationSchema } from "./config/env.validation";
+import jwtConfig from "./config/jwt.config";
+import razorpayConfig from "./config/razorpay.config";
+import redisConfig, { parseRedisUrl } from "./config/redis.config";
+import { DatabaseModule } from "./database/database.module";
+import { AnalyticsModule } from "./modules/analytics/analytics.module";
+import { AuthModule } from "./modules/auth/auth.module";
+import { CartModule } from "./modules/cart/cart.module";
+import { CategoriesModule } from "./modules/categories/categories.module";
+import { CmsModule } from "./modules/cms/cms.module";
+import { CouponsModule } from "./modules/coupons/coupons.module";
+import { CustomersModule } from "./modules/customers/customers.module";
+import { InventoryModule } from "./modules/inventory/inventory.module";
+import { OrdersModule } from "./modules/orders/orders.module";
+import { PaymentsModule } from "./modules/payments/payments.module";
+import { ProductsModule } from "./modules/products/products.module";
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+      load: [appConfig, databaseConfig, jwtConfig, redisConfig, razorpayConfig],
+      validationSchema: envValidationSchema,
+      validationOptions: { abortEarly: false },
+      envFilePath: [".env", "../../.env"],
+    }),
+    DatabaseModule,
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        redis: { ...parseRedisUrl(config.getOrThrow<string>("redis.url")), maxRetriesPerRequest: null, enableReadyCheck: false },
+      }),
+    }),
+    AuthModule,
+    ProductsModule,
+    CategoriesModule,
+    InventoryModule,
+    CartModule,
+    OrdersModule,
+    PaymentsModule,
+    CouponsModule,
+    CustomersModule,
+    CmsModule,
+    AnalyticsModule,
+  ],
+  providers: [
+    // Order matters: rate limit → authenticate → authorise.
+    { provide: APP_GUARD, useClass: RateLimitGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
+  ],
+})
+export class AppModule {}
