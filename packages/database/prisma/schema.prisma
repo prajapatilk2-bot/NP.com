@@ -124,6 +124,7 @@ model Product {
   wishlistItems    WishlistItem[]
   visitorEvents    VisitorEvent[]
   adCreatives      AdCreative[]
+  recoTargets      ProductRecommendationScore[] @relation("RecoTarget")
 
   @@index([slug])
   @@index([isActive])
@@ -553,9 +554,13 @@ model Banner {
   startsAt      DateTime?
   endsAt        DateTime?
   createdAt     DateTime  @default(now())
+  /// When set, only visitors in this segment see the banner (null = everyone).
+  targetSegmentId String?
+  targetSegment   CustomerSegment? @relation(fields: [targetSegmentId], references: [id], onDelete: SetNull)
 
   @@index([isActive])
   @@index([sortOrder])
+  @@index([targetSegmentId])
 }
 
 model NavigationMenu {
@@ -689,6 +694,7 @@ model IdentityLink {
 }
 
 model CustomerSegment {
+  banners        Banner[]
   id             String    @id @default(cuid())
   name           String
   description    String?
@@ -1181,4 +1187,42 @@ model WorkflowStepLog {
   enrollment WorkflowEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
 
   @@index([enrollmentId])
+}
+
+
+// ─── Phase 4 Step 11: personalisation ─────────────────────────────────────────
+
+model ProductRecommendationScore {
+  id              String   @id @default(cuid())
+  /// A product id, or "__global__" for the global TRENDING list — which is why this is a plain column, not a foreign key.
+  sourceProductId String
+  targetProductId String
+  /// "co_purchase" | "co_view" | "same_category" | "trending"
+  algorithm       String
+  score           Float
+  computedAt      DateTime @default(now())
+
+  targetProduct Product @relation("RecoTarget", fields: [targetProductId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceProductId, targetProductId, algorithm])
+  @@index([sourceProductId, algorithm, score])
+  @@index([algorithm, score])
+  @@index([computedAt])
+}
+
+model RecommendationClick {
+  id            String   @id @default(cuid())
+  customerId    String?
+  anonymousId   String?
+  productId     String
+  algorithm     String
+  /// "pdp" | "cart" | "homepage" | "post_purchase"
+  sourceContext String
+  converted     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([productId, algorithm])
+  @@index([createdAt])
+  @@index([customerId, converted])
+  @@index([anonymousId, converted])
 }

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import sanitizeHtml from "sanitize-html";
 import { ProductGrid } from "@/components/product/ProductGrid";
 import { ProductImageGallery } from "@/components/product/ProductImageGallery";
+import { ProductRecommendations } from "@/components/recommendations/ProductRecommendations";
 import { ProductPurchase } from "@/components/product/ProductPurchase";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { getProduct, getRelated } from "@/lib/api/products";
@@ -75,12 +76,14 @@ export default async function ProductPage({ params }: { params: { slug: string }
           <div className="prose prose-zinc mt-3 max-w-none text-zinc-700 [&_h2]:mt-4 [&_h2]:font-bold [&_h3]:mt-3 [&_h3]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:mt-3" dangerouslySetInnerHTML={{ __html: html }} />
         </section>
       )}
-      {related.length > 0 && (
-        <section className="mt-14" aria-labelledby="rel-h">
-          <h2 id="rel-h" className="mb-5 font-display text-2xl font-bold text-secondary">You may also like</h2>
-          <ProductGrid products={related.slice(0, 4).map(toCardProduct)} priorityCount={0} />
-        </section>
-      )}
+      <ProductRecommendations title="Customers Also Bought" endpoint={`/products/${p.id}/bought-together`} sourceContext="pdp" />
+      <ProductRecommendations title="You May Also Like" endpoint={`/products/${p.id}/similar`} sourceContext="pdp"
+        fallback={related.length > 0 ? ( // the catalogue's static "related" list, until recommendation scores exist
+          <section className="mt-14" aria-labelledby="rel-h">
+            <h2 id="rel-h" className="mb-5 font-display text-2xl font-bold text-secondary">You may also like</h2>
+            <ProductGrid products={related.slice(0, 4).map(toCardProduct)} priorityCount={0} />
+          </section>
+        ) : null} />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { RecommendationsModule } from "../recommendations/recommendations.module";
 import { AutomationModule } from "../automation/automation.module";
 import { IntegrationsModule } from "../integrations/integrations.module";
 import { Module } from "@nestjs/common";
@@ -9,5 +10,5 @@ import { InventoryModule } from "../inventory/inventory.module";
 import { AdminOrdersController, OrdersController } from "./orders.controller";
 import { OrdersService } from "./orders.service";
 
-@Module({ imports: [AutomationModule, IntegrationsModule, AdvertisingModule, AnalyticsModule, CartModule, InventoryModule, CouponsModule], controllers: [OrdersController, AdminOrdersController], providers: [OrdersService], exports: [OrdersService] })
+@Module({ imports: [RecommendationsModule, AutomationModule, IntegrationsModule, AdvertisingModule, AnalyticsModule, CartModule, InventoryModule, CouponsModule], controllers: [OrdersController, AdminOrdersController], providers: [OrdersService], exports: [OrdersService] })
 export class OrdersModule {}

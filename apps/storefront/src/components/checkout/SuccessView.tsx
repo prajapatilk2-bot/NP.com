@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductRecommendations } from "@/components/recommendations/ProductRecommendations";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -35,6 +36,7 @@ export function SuccessView({ orderNumber }: { orderNumber: string }) {
     });
   }, [orderNumber]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
+    <>
     <div className="mx-auto max-w-lg px-4 py-14 text-center">
       <CheckCircle2 className="mx-auto h-16 w-16 text-success" aria-hidden />
       <h1 className="mt-4 font-display text-3xl font-extrabold text-secondary">Thank you for your order!</h1>
@@ -44,5 +46,7 @@ export function SuccessView({ orderNumber }: { orderNumber: string }) {
       )}
       <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row"><Button asChild><Link href={`/account/orders/${orderNumber}`}>View order</Link></Button><Button asChild variant="outline"><Link href="/products">Continue shopping</Link></Button></div>
     </div>
+    <ProductRecommendations title="You Might Like These Next" endpoint="/recommendations/for-you" sourceContext="post_purchase" />
+    </>
   );
 }

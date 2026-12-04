@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CategoryTiles } from "@/components/home/CategoryTiles";
-import { HeroBanner } from "@/components/home/HeroBanner";
+import { PersonalHeroBanner } from "@/components/home/PersonalHeroBanner";
+import { ProductRecommendations } from "@/components/recommendations/ProductRecommendations";
 import { ProductGrid } from "@/components/product/ProductGrid";
 import { getCategories } from "@/lib/api/categories";
 import { getHomepage } from "@/lib/api/cms";
@@ -37,7 +38,9 @@ export default async function HomePage() {
 
   return (
     <>
-      <HeroBanner banner={home.data?.banners[0] ?? null} />
+      <PersonalHeroBanner initial={home.data?.banners[0] ?? null} />
+      <ProductRecommendations title="For You" endpoint="/recommendations/for-you" sourceContext="homepage" />
+      <ProductRecommendations title="Trending Now" endpoint="/recommendations/trending" sourceContext="homepage" />
       <CategoryTiles categories={categories} />
       {products.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6" aria-labelledby="feat-h">

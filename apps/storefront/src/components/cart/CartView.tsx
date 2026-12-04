@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
+import { ProductRecommendations } from "@/components/recommendations/ProductRecommendations";
 import { CartItem } from "./CartItem";
 import { CartSummary } from "./CartSummary";
 
@@ -49,6 +50,7 @@ export function CartView() {
           </aside>
         </div>
       )}
+      {cart && cart.items.length > 0 && <ProductRecommendations title="Complete Your Order" endpoint="/cart/recommendations" productIds={cart.items.map((i) => i.productId)} sourceContext="cart" />}
     </div>
   );
 }

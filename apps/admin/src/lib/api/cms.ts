@@ -2,7 +2,7 @@ import type { Banner, CmsPage, NavMenu } from "@/types/api";
 import { apiFetch, qs, type Paginated } from "./client";
 
 export interface PageInput { slug: string; title: string; metaTitle?: string; metaDescription?: string; isPublished?: boolean; sections?: Record<string, unknown>[] }
-export interface BannerInput { name: string; imageUrl: string; mobileImageUrl?: string; linkUrl?: string; altText?: string; isActive?: boolean; sortOrder?: number; startsAt?: string; endsAt?: string }
+export interface BannerInput { name: string; imageUrl: string; mobileImageUrl?: string; linkUrl?: string; altText?: string; isActive?: boolean; sortOrder?: number; startsAt?: string; endsAt?: string; targetSegmentId?: string | null }
 
 export const listPages = (q: { page?: number; limit?: number; search?: string } = {}) => apiFetch<Paginated<CmsPage>>(`/admin/cms/pages${qs({ ...q })}`);
 export const createPage = (i: PageInput) => apiFetch<CmsPage>("/admin/cms/pages", { method: "POST", body: i });
