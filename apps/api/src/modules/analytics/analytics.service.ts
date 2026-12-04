@@ -7,7 +7,46 @@ import { paginated, skipTake } from "../../common/dto/pagination.dto";
 import { hmacSha256 } from "../../common/utils/crypto.util";
 import { toJson } from "../../common/utils/json.util";
 import { ANALYTICS_ATTEMPTS, ANALYTICS_QUEUE, AnalyticsJobData } from "./analytics.constants";
-import type { EventsQueryDto, IngestEventDto } from "./dto/analytics.dto";
+import { CacheService, customer360Key } from "../../common/cache/cache.service";
+import type { EventsQueryDto, IngestEventDto, SessionsQueryDto } from "./dto/analytics.dto";
+
+const LIVE_WINDOW_MS = 5 * 60_000;
+
+export const deviceTypeOf = (ua?: string | null): string | null => {
+  if (!ua) return null;
+  if (/ipad|tablet|playbook|silk|(android(?!.*mobile))/i.test(ua)) return "tablet";
+  if (/mobi|iphone|ipod|android|blackberry|opera mini/i.test(ua)) return "mobile";
+  return "desktop";
+};
+
+export const browserOf = (ua?: string | null): string | null => {
+  if (!ua) return null;
+  if (/edg(e|a|ios)?\//i.test(ua)) return "Edge";
+  if (/opr\/|opera/i.test(ua)) return "Opera";
+  if (/firefox|fxios/i.test(ua)) return "Firefox";
+  if (/chrome|crios/i.test(ua)) return "Chrome";
+  if (/safari/i.test(ua)) return "Safari";
+  return "Other";
+};
+
+/** Path only (no query/hash), so tokens in URLs never end up in the live view. */
+const pathOf = (url: string): string => {
+  try {
+    return new URL(url, "http://local").pathname.slice(0, 500);
+  } catch {
+    return url.split(/[?#]/)[0]?.slice(0, 500) ?? "/";
+  }
+};
+
+const utmOf = (url: string) => {
+  try {
+    const sp = new URL(url, "http://local").searchParams;
+    const g = (k: string) => sp.get(k)?.slice(0, 200) || null;
+    return { utmSource: g("utm_source"), utmMedium: g("utm_medium"), utmCampaign: g("utm_campaign"), utmContent: g("utm_content"), utmTerm: g("utm_term") };
+  } catch {
+    return { utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null, utmTerm: null };
+  }
+};
 
 @Injectable()
 export class AnalyticsService {
@@ -16,6 +55,7 @@ export class AnalyticsService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly config: ConfigService,
+    private readonly cache: CacheService,
     @InjectQueue(ANALYTICS_QUEUE) private readonly queue: Queue<AnalyticsJobData>,
   ) {
     // Queue connection errors must never crash the process or surface to callers.
@@ -76,12 +116,14 @@ export class AnalyticsService {
     const thirtyMinAgo = new Date(now.getTime() - 30 * 60_000);
     const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
 
-    const [pageViewsToday, ordersToday, revenue, active, top] = await Promise.all([
+    const [pageViewsToday, ordersToday, revenue, active, top, sessionsToday, newCustomersToday] = await Promise.all([
       this.prisma.visitorEvent.count({ where: { eventType: VisitorEventType.PAGE_VIEW, createdAt: { gte: startOfDay } } }),
       this.prisma.order.count({ where: { createdAt: { gte: startOfDay }, status: { not: "CANCELLED" } } }),
       this.prisma.payment.aggregate({ where: { status: "CAPTURED", capturedAt: { gte: startOfDay } }, _sum: { amount: true } }),
-      this.prisma.$queryRaw<{ n: bigint }[]>`SELECT COUNT(DISTINCT "sessionId") AS n FROM "VisitorEvent" WHERE "createdAt" >= ${thirtyMinAgo}`,
+      this.prisma.visitorSession.count({ where: { lastSeenAt: { gte: thirtyMinAgo } } }),
       this.prisma.visitorEvent.groupBy({ by: ["productId"], where: { productId: { not: null }, createdAt: { gte: sevenDaysAgo } }, _count: { _all: true }, orderBy: { _count: { productId: "desc" } }, take: 10 }),
+      this.prisma.visitorSession.count({ where: { startedAt: { gte: startOfDay } } }),
+      this.prisma.customer.count({ where: { createdAt: { gte: startOfDay } } }),
     ]);
 
     const ids = top.map((t) => t.productId).filter((id): id is string => !!id);
@@ -90,7 +132,9 @@ export class AnalyticsService {
       pageViewsToday,
       ordersToday,
       revenueToday: new Prisma.Decimal(revenue._sum.amount ?? 0).toFixed(2), // gross captured payments today
-      activeVisitorsLast30min: Number(active[0]?.n ?? 0),
+      activeVisitorsLast30min: active,
+      sessionsToday,
+      newCustomersToday,
       topProducts: top.map((t) => ({ productId: t.productId, name: products.find((p) => p.id === t.productId)?.name ?? null, slug: products.find((p) => p.id === t.productId)?.slug ?? null, events: t._count._all })),
     };
   }
@@ -118,15 +162,94 @@ export class AnalyticsService {
       pageUrl: job.pageUrl, productId: job.productId, orderId: job.orderId, properties: toJson(job.properties),
       consentGiven: job.consentGiven, ipHash: job.ipHash, userAgent: job.userAgent, createdAt: new Date(job.occurredAt),
     };
+    let customerId = job.customerId;
     try {
       await this.prisma.visitorEvent.create({ data });
     } catch (e) {
       // Unknown productId / customerId (FK violation): keep the event, drop the dangling reference.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003") {
         await this.prisma.visitorEvent.create({ data: { ...data, productId: null, customerId: null } });
-        return;
+        customerId = null;
+      } else {
+        throw e;
       }
-      throw e;
     }
+    // Session roll-up and cache invalidation are best-effort: they never fail (or retry) the event itself.
+    await this.upsertSession({ ...job, customerId });
+    if (customerId) await this.cache.del(customer360Key(customerId));
+  }
+
+  /**
+   * Keeps one VisitorSession row per sessionId. Runs inside the queue worker (never on the request path) and never throws.
+   * Device / browser come from the user agent, which is only present when the visitor consented to analytics.
+   */
+  async upsertSession(job: AnalyticsJobData): Promise<void> {
+    try {
+      const at = new Date(job.occurredAt);
+      const isPage = job.eventType === VisitorEventType.PAGE_VIEW;
+      const referrer = typeof job.properties?.referrer === "string" && job.properties.referrer ? job.properties.referrer.slice(0, 500) : null;
+      const currentPage = pathOf(job.pageUrl);
+      const purchase = job.eventType === VisitorEventType.PURCHASE ? { isConverted: true, conversionOrderId: job.orderId } : {};
+      const common = { lastSeenAt: at, currentPage, ...(job.consentGiven ? { consentGiven: true } : {}), ...purchase };
+      const write = () => this.prisma.visitorSession.upsert({
+        where: { sessionId: job.sessionId },
+        create: {
+          sessionId: job.sessionId, anonymousId: job.anonymousId, startedAt: at, ...common,
+          pageCount: isPage ? 1 : 0, eventCount: 1, referrer, ...utmOf(job.pageUrl),
+          deviceType: deviceTypeOf(job.userAgent), browser: browserOf(job.userAgent), customerId: job.customerId,
+        },
+        update: { ...common, eventCount: { increment: 1 }, ...(isPage ? { pageCount: { increment: 1 } } : {}) },
+      });
+      try {
+        await write();
+      } catch (e) {
+        // Two workers creating the same session at once: the loser retries as a plain update.
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") await write();
+        else throw e;
+      }
+      if (job.customerId) {
+        await this.prisma.visitorSession.updateMany({ where: { sessionId: job.sessionId, customerId: null }, data: { customerId: job.customerId } });
+      }
+    } catch (e) {
+      this.logger.error(`session upsert failed: ${(e as Error).message}`);
+    }
+  }
+
+  // ── live visitors ───────────────────────────────────────────────────────
+
+  async liveCount(): Promise<{ count: number }> {
+    return { count: await this.prisma.visitorSession.count({ where: { lastSeenAt: { gt: new Date(Date.now() - LIVE_WINDOW_MS) } } }) };
+  }
+
+  /** Sessions seen in the last 5 minutes, newest first (max 100). */
+  async live() {
+    const where = { lastSeenAt: { gt: new Date(Date.now() - LIVE_WINDOW_MS) } };
+    const [count, rows] = await Promise.all([
+      this.prisma.visitorSession.count({ where }),
+      this.prisma.visitorSession.findMany({
+        where, orderBy: { lastSeenAt: "desc" }, take: 100,
+        select: { sessionId: true, anonymousId: true, customerId: true, currentPage: true, deviceType: true, startedAt: true, lastSeenAt: true, pageCount: true, isConverted: true, utmSource: true, utmMedium: true, referrer: true, customer: { select: { id: true, firstName: true, lastName: true } } },
+      }),
+    ]);
+    return { count, sessions: rows };
+  }
+
+  async sessions(q: SessionsQueryDto) {
+    const where: Prisma.VisitorSessionWhereInput = {
+      ...(q.isConverted !== undefined ? { isConverted: q.isConverted } : {}),
+      ...(q.deviceType ? { deviceType: q.deviceType } : {}),
+      ...(q.hasCustomer !== undefined ? { customerId: q.hasCustomer ? { not: null } : null } : {}),
+      ...(q.customerId ? { customerId: q.customerId } : {}),
+      ...(q.anonymousId ? { anonymousId: q.anonymousId } : {}),
+      ...(q.dateFrom || q.dateTo ? { startedAt: { ...(q.dateFrom ? { gte: q.dateFrom } : {}), ...(q.dateTo ? { lte: q.dateTo } : {}) } } : {}),
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.visitorSession.findMany({
+        where, ...skipTake(q), orderBy: { startedAt: "desc" },
+        select: { sessionId: true, anonymousId: true, customerId: true, startedAt: true, lastSeenAt: true, pageCount: true, eventCount: true, deviceType: true, browser: true, utmSource: true, utmMedium: true, utmCampaign: true, referrer: true, isConverted: true, currentPage: true },
+      }),
+      this.prisma.visitorSession.count({ where }),
+    ]);
+    return paginated(rows, total, q);
   }
 }

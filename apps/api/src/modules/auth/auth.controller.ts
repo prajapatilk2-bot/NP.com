@@ -10,7 +10,7 @@ import { AuthService, ClientContext } from "./auth.service";
 import { ForgotPasswordDto, LoginDto, RefreshTokenDto, RegisterDto, ResetPasswordDto } from "./dto/auth.dto";
 
 const FIFTEEN_MIN = 15 * 60 * 1000;
-const ctxOf = (req: Request): ClientContext => ({ ip: req.ip, userAgent: req.get("user-agent") });
+const ctxOf = (req: Request): ClientContext => ({ ip: req.ip, userAgent: req.get("user-agent"), anonymousId: req.get("x-anonymous-id")?.slice(0, 64) || undefined });
 
 @ApiTags("Auth")
 @Controller("auth")

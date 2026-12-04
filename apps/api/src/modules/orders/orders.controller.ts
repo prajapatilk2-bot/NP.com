@@ -22,8 +22,8 @@ export class OrdersController {
   @ApiHeader({ name: "X-Guest-Token", required: false })
   @Post()
   @ApiDoc("Create an order from a cart (guest or customer). Reserves stock immediately.", { status: 201, description: "{ orderId, orderNumber, paymentDetails }", errors: [400, 403, 404, 409] })
-  create(@Body() dto: CreateOrderDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt?: string) {
-    return this.orders.create(user, CartService.refFrom(user, gt), dto);
+  create(@Body() dto: CreateOrderDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt?: string, @Headers("x-anonymous-id") anonymousId?: string) {
+    return this.orders.create(user, CartService.refFrom(user, gt), dto, anonymousId?.slice(0, 64));
   }
 
   @ApiBearerAuth() @Get()

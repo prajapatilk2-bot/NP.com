@@ -8,19 +8,9 @@
  */
 const API = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1").replace(/\/$/, "");
 
-const uuid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
+import { generateAnonymousId, generateSessionId, hasAnalyticsConsent } from "./anon-id";
 
-function readOrCreate(storage: Storage, key: string): string {
-  let id = storage.getItem(key);
-  if (!id) {
-    id = uuid();
-    storage.setItem(key, id);
-  }
-  return id;
-}
-
-export const generateAnonymousId = () => readOrCreate(window.localStorage, "np_anon_id");
-export const generateSessionId = () => readOrCreate(window.sessionStorage, "np_session_id");
+export { generateAnonymousId, generateSessionId };
 
 export type TrackedEventType =
   | "PAGE_VIEW" | "PRODUCT_VIEW" | "PRODUCT_IMAGE_CLICK" | "SEARCH" | "FILTER_APPLIED" | "SCROLL_DEPTH"
@@ -44,8 +34,9 @@ export function track(eventType: TrackedEventType, props: TrackProps = {}): void
       pageUrl: window.location.pathname + window.location.search,
       ...(productId ? { productId } : {}),
       ...(orderId ? { orderId } : {}),
-      properties, // the API whitelists top-level keys, so extra data is nested here
-      consentGiven: true, // TODO(Phase 2): drive from a consent banner
+      // the API whitelists top-level keys, so extra data is nested here; referrer feeds traffic-source reports
+      properties: eventType === "PAGE_VIEW" && document.referrer && !document.referrer.startsWith(window.location.origin) ? { ...properties, referrer: document.referrer } : properties,
+      consentGiven: hasAnalyticsConsent(),
     });
     void fetch(`${API}/analytics/events`, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true })
       .catch((e: unknown) => console.warn("analytics failed", e));

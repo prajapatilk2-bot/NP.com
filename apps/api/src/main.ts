@@ -28,7 +28,7 @@ async function bootstrap() {
     origin: origins,
     credentials: true,
     exposedHeaders: ["X-Guest-Token"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Guest-Token"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Guest-Token", "X-Anonymous-ID"],
   });
   app.setGlobalPrefix("api/v1");
   app.useGlobalPipes(createValidationPipe());
