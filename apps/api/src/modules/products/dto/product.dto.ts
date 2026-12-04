@@ -7,6 +7,9 @@ import { PaginationDto } from "../../../common/dto/pagination.dto";
 const toBool = ({ value }: { value: unknown }) => (value === "true" || value === true ? true : value === "false" || value === false ? false : value);
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+export const PRODUCT_SORTS = ["newest", "oldest", "name_asc", "name_desc", "price-asc", "price-desc", "price_asc", "price_desc", "featured"] as const;
+export type ProductSort = (typeof PRODUCT_SORTS)[number];
+
 export class ProductQueryDto extends PaginationDto {
   @ApiPropertyOptional() @IsOptional() @IsString() categoryId?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber() @Min(0) minPrice?: number;
@@ -14,7 +17,7 @@ export class ProductQueryDto extends PaginationDto {
   @ApiPropertyOptional({ description: "Honoured on admin endpoints only; public listing always returns active products" }) @IsOptional() @Transform(toBool) @IsBoolean() isActive?: boolean;
   @ApiPropertyOptional() @IsOptional() @Transform(toBool) @IsBoolean() isFeatured?: boolean;
   @ApiPropertyOptional({ description: "Matches name or SKU" }) @IsOptional() @IsString() @MaxLength(100) search?: string;
-  @ApiPropertyOptional({ enum: ["newest", "oldest", "name_asc", "name_desc"], default: "newest" }) @IsOptional() @IsEnum(["newest", "oldest", "name_asc", "name_desc"]) sort?: "newest" | "oldest" | "name_asc" | "name_desc";
+  @ApiPropertyOptional({ enum: PRODUCT_SORTS, default: "newest", description: "price-asc/price-desc sort by the cheapest active variant" }) @IsOptional() @IsEnum(PRODUCT_SORTS) sort?: ProductSort;
 }
 
 export class SearchQueryDto extends PaginationDto {

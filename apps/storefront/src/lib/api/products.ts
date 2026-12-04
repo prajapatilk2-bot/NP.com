@@ -9,7 +9,7 @@ export interface ProductQuery {
   maxPrice?: number;
   isFeatured?: boolean;
   search?: string;
-  sort?: "newest" | "oldest" | "name_asc" | "name_desc";
+  sort?: "newest" | "oldest" | "name_asc" | "name_desc" | "price_asc" | "price_desc" | "featured";
 }
 
 export const getProducts = (params: ProductQuery = {}) => apiFetch<Paginated<Product>>(`/products${qs({ ...params })}`, { revalidate: 60 });

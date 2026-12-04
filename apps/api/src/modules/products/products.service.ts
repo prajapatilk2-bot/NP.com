@@ -46,8 +46,24 @@ export class ProductsService {
 
   async list(q: ProductQueryDto, opts: { admin?: boolean } = {}) {
     const where = this.buildWhere(q, opts.admin === true);
+    const include = opts.admin ? ADMIN_INCLUDE : LIST_INCLUDE;
+    const priceDir = q.sort === "price-asc" || q.sort === "price_asc" ? 1 : q.sort === "price-desc" || q.sort === "price_desc" ? -1 : 0;
+
+    if (priceDir) {
+      // Prisma cannot order by an aggregate of a to-many relation, so rank ids by cheapest active variant here,
+      // then load only the requested page. Cost is one narrow id+price scan, fine for catalogue-sized tables.
+      const ranked = await this.prisma.product.findMany({ where, select: { id: true, createdAt: true, variants: { where: { isActive: true }, select: { price: true } } } });
+      const minOf = (v: { price: unknown }[]) => (v.length ? Math.min(...v.map((x) => Number(x.price))) : Number.POSITIVE_INFINITY);
+      ranked.sort((a, b) => (minOf(a.variants) - minOf(b.variants)) * priceDir || b.createdAt.getTime() - a.createdAt.getTime());
+      const pageIds = ranked.slice((q.page - 1) * q.limit, q.page * q.limit).map((r) => r.id);
+      const rows = await this.prisma.product.findMany({ where: { id: { in: pageIds } }, include });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const ordered = pageIds.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
+      return paginated(ordered.map((p) => shape(p as ProductWithVariants, opts)), ranked.length, q);
+    }
+
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.product.findMany({ where, ...skipTake(q), orderBy: this.orderBy(q.sort), include: opts.admin ? ADMIN_INCLUDE : LIST_INCLUDE }),
+      this.prisma.product.findMany({ where, ...skipTake(q), orderBy: this.orderBy(q.sort), include }),
       this.prisma.product.count({ where }),
     ]);
     return paginated(rows.map((p) => shape(p as ProductWithVariants, opts)), total, q);
@@ -187,8 +203,9 @@ export class ProductsService {
     if (!(await this.prisma.productVariant.findFirst({ where: { id: variantId, productId }, select: { id: true } }))) throw new NotFoundException("Variant not found for this product");
   }
 
-  private orderBy(sort: ProductQueryDto["sort"]): Prisma.ProductOrderByWithRelationInput {
+  private orderBy(sort: ProductQueryDto["sort"]): Prisma.ProductOrderByWithRelationInput | Prisma.ProductOrderByWithRelationInput[] {
     switch (sort) {
+      case "featured": return [{ isFeatured: "desc" }, { createdAt: "desc" }];
       case "oldest": return { createdAt: "asc" };
       case "name_asc": return { name: "asc" };
       case "name_desc": return { name: "desc" };

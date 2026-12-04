@@ -121,14 +121,15 @@ export class CustomersService {
     });
     if (!customer) throw new NotFoundException("Customer not found");
     const paid = [PaymentStatus.PAID, PaymentStatus.PARTIALLY_REFUNDED];
-    const [orderCount, lifetime, last, recentOrders, refunded] = await Promise.all([
+    const [orderCount, lifetime, last, recentOrders, refunded, wishlist] = await Promise.all([
       this.prisma.order.count({ where: { customerId: id } }),
       this.prisma.order.aggregate({ where: { customerId: id, paymentStatus: { in: paid } }, _sum: { totalAmount: true } }),
       this.prisma.order.findFirst({ where: { customerId: id }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
       this.prisma.order.findMany({ where: { customerId: id }, orderBy: { createdAt: "desc" }, take: 10, select: { id: true, orderNumber: true, status: true, paymentStatus: true, totalAmount: true, createdAt: true } }),
       this.prisma.refund.aggregate({ where: { order: { customerId: id }, status: "PROCESSED" }, _sum: { amount: true } }),
+      this.prisma.wishlistItem.findMany({ where: { customerId: id }, orderBy: { addedAt: "desc" }, take: 50, select: { addedAt: true, product: { select: { id: true, name: true, slug: true, isActive: true, images: { orderBy: { sortOrder: "asc" }, take: 1, select: { url: true } } } } } }),
     ]);
     const lifetimeValue = new Prisma.Decimal(lifetime._sum.totalAmount ?? 0).minus(refunded._sum.amount ?? 0);
-    return { ...customer, orderSummary: { orderCount, lifetimeValue: lifetimeValue.toFixed(2), lastOrderAt: last?.createdAt ?? null }, recentOrders };
+    return { ...customer, orderSummary: { orderCount, lifetimeValue: lifetimeValue.toFixed(2), lastOrderAt: last?.createdAt ?? null }, recentOrders, wishlist };
   }
 }
