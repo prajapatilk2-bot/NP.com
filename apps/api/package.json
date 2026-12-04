@@ -1,0 +1,6 @@
+{
+  "name": "@nutropact/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "REST API (NestJS + OpenAPI) — scaffolded in Step 3"
+}
