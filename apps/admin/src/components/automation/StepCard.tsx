@@ -59,7 +59,7 @@ export function StepCard({ step, index, total, all, templates, segments, onChang
       )}
 
       {(step.stepType === "ADD_TO_SEGMENT" || step.stepType === "REMOVE_FROM_SEGMENT") && (
-        <div className="max-w-sm"><Select label="Segment" value={String(c.segmentId ?? "")} onChange={(e) => set({ segmentId: e.target.value })}><option value="">Select a segment…</option>{segments.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></div>
+        <div className="max-w-sm"><Select label="Segment" value={String(c.segmentId ?? "")} onChange={(e) => set({ segmentId: e.target.value })}><option value="">Select a segment…</option>{segments.map((s) => <option key={s.id} value={s.id}>{s.name}{s.isAutoManaged ? " · Auto-managed" : ""}</option>)}</Select></div>
       )}
 
       {step.stepType === "CONDITION" && (

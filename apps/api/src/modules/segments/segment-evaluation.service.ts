@@ -110,6 +110,7 @@ export class SegmentEvaluationService {
   async startRun(segmentId: string) {
     const segment = await this.prisma.customerSegment.findFirst({ where: { id: segmentId, deletedAt: null } });
     if (!segment) throw new NotFoundException("Segment not found");
+    if (segment.isAutoManaged) throw new ConflictException("Auto-managed segments are rebuilt nightly by the predictive engine and cannot be evaluated manually");
     const prev = segment.lastEvaluation as { status?: string; startedAt?: string } | null;
     if (prev?.status === "running" && prev.startedAt && Date.now() - new Date(prev.startedAt).getTime() < STALE_RUN_MS) {
       throw new ConflictException("This segment is already being evaluated");

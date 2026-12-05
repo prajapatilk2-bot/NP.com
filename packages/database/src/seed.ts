@@ -280,6 +280,10 @@ async function seedSeo() {
   for (const [key, value] of Object.entries(SEO_SETTINGS)) await prisma.settings.upsert({ where: { key }, update: {}, create: { key, value } });
 }
 
+async function seedMobile() {
+  for (const [key, value] of Object.entries({ "mobile.min_app_version": "1.0.0", "mobile.maintenance_mode": "false" })) await prisma.settings.upsert({ where: { key }, update: {}, create: { key, value } });
+}
+
 async function main() {
   await seedAdmin();
   const warehouse = await seedWarehouse();
@@ -290,6 +294,7 @@ async function main() {
   await seedCoupons();
   await seedAutomation();
   await seedSeo();
+  await seedMobile();
   console.log("Seed complete.");
 }
 

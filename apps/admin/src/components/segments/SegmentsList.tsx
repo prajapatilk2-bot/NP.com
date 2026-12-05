@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DataTable } from "@/components/ui/DataTable";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { AutoManagedBadge } from "@/components/segments/AutoManagedBadge";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useToast } from "@/context/ToastContext";
 import { unwrap } from "@/lib/api/client";
@@ -22,7 +23,7 @@ export function SegmentsList() {
   const [del, setDel] = useState<Segment | null>(null);
 
   const columns: ColumnDef<Segment>[] = [
-    { header: "Name", accessorKey: "name", cell: ({ row }) => <Link href={`/segments/${row.original.id}`} className="font-semibold text-secondary hover:text-primary">{row.original.name}</Link> },
+    { header: "Name", accessorKey: "name", cell: ({ row }) => <span className="flex items-center gap-2"><Link href={`/segments/${row.original.id}`} className="font-semibold text-secondary hover:text-primary">{row.original.name}</Link>{row.original.isAutoManaged && <AutoManagedBadge />}</span> },
     { header: "Description", accessorKey: "description", cell: ({ row }) => <span className="block max-w-xs truncate text-zinc-500">{row.original.description ?? "—"}</span> },
     { header: "Members", accessorKey: "memberCount" },
     { header: "Last sync", id: "lastSync", accessorFn: (s) => s.lastSyncAt ?? "", cell: ({ row }) => (row.original.lastSyncAt ? formatDateTime(row.original.lastSyncAt) : <span className="text-zinc-400">Never evaluated</span>) },
@@ -30,10 +31,10 @@ export function SegmentsList() {
     { header: "", id: "actions", enableSorting: false, cell: ({ row }) => (
       <div className="flex justify-end gap-1">
         <Button asChild variant="ghost" size="sm"><Link href={`/segments/${row.original.id}`}>View</Link></Button>
-        <RequireRole role={["ADMIN", "MANAGER"]}>
+        {!row.original.isAutoManaged && <RequireRole role={["ADMIN", "MANAGER"]}>
           <Button asChild variant="ghost" size="sm"><Link href={`/segments/${row.original.id}/edit`}>Edit</Link></Button>
           <Button variant="ghost" size="sm" className="text-error" onClick={() => setDel(row.original)}>Delete</Button>
-        </RequireRole>
+        </RequireRole>}
       </div>
     ) },
   ];

@@ -257,6 +257,14 @@ model Customer {
   marketingConsent Boolean  @default(false)
   whatsappConsent  Boolean  @default(false)
   metadata         Json     @default("{}")
+  /// Predictive analytics (recomputed nightly): churn risk 0-100 (100 = highest), predicted lifetime value in INR, RFM inputs and segment.
+  churnScore           Float?
+  predictedLtv         Float?
+  rfmRecency           Int?
+  rfmFrequency         Int?
+  rfmMonetary          Float?
+  rfmSegment           String?
+  predictiveComputedAt DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -279,6 +287,7 @@ model Customer {
   @@index([email])
   @@index([phone])
   @@index([createdAt])
+  @@index([rfmSegment])
 }
 
 model CustomerSession {
@@ -707,6 +716,8 @@ model CustomerSegment {
   description    String?
   rules          Json // { operator: "AND"|"OR", conditions: [...] }
   isActive       Boolean   @default(true)
+  /// Rebuilt nightly by the predictive engine; manual membership/rule edits are overwritten on the next compute.
+  isAutoManaged  Boolean   @default(false)
   memberCount    Int       @default(0)
   lastSyncAt     DateTime?
   /// Progress / result of the latest background evaluation run.

@@ -16,6 +16,7 @@ import { usePaged } from "@/hooks/usePaged";
 import { listCategories } from "@/lib/api/categories";
 import { unwrap } from "@/lib/api/client";
 import { listProducts } from "@/lib/api/products";
+import { AutoManagedBadge } from "@/components/segments/AutoManagedBadge";
 import { describeCondition, evaluateSegment, getSegment, getSegmentMembers, isGroup, type Group, type SegmentMember } from "@/lib/api/segments";
 import { formatDateTime, fullName } from "@/lib/format";
 import type { Category } from "@/types/api";
@@ -72,10 +73,10 @@ export function SegmentDetail({ id }: { id: string }) {
   return (
     <>
       <PageHeader title={s.name} subtitle={s.description ?? undefined}
-        actions={<><StatusBadge status={s.isActive ? "ACTIVE" : "INACTIVE"} /><RequireRole role={["ADMIN", "MANAGER"]}>
+        actions={<>{s.isAutoManaged && <AutoManagedBadge />}<StatusBadge status={s.isActive ? "ACTIVE" : "INACTIVE"} />{!s.isAutoManaged && <RequireRole role={["ADMIN", "MANAGER"]}>
           <Button variant="outline" size="sm" asChild><Link href={`/segments/${id}/edit`}>Edit</Link></Button>
           <Button size="sm" onClick={run} loading={starting || running} disabled={running}><RefreshCw className="h-4 w-4" aria-hidden /> {running ? "Evaluating…" : "Re-evaluate now"}</Button>
-        </RequireRole></>} />
+        </RequireRole>}</>} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card p-4">

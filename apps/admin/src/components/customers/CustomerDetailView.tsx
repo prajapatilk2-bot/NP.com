@@ -1,7 +1,7 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { Heart, MapPin } from "lucide-react";
+import { Heart, MapPin, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
@@ -12,6 +12,7 @@ import { removeWhatsAppConsent } from "@/lib/api/whatsapp";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ChurnBadge } from "@/components/ui/ChurnBadge";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -56,7 +57,24 @@ export function CustomerDetailView({ id }: { id: string }) {
         <Stat label="Average order value" value={formatINR(aov)} /><Stat label="Last order" value={formatDateTime(c.orderSummary.lastOrderAt)} />
       </div>
       <Tabs defaultValue="orders" className="mt-6">
-        <TabsList><TabsTrigger value="orders">Orders</TabsTrigger><TabsTrigger value="addresses">Addresses ({c.addresses.length})</TabsTrigger><TabsTrigger value="wishlist">Wishlist ({c.wishlist.length})</TabsTrigger></TabsList>
+        <TabsList><TabsTrigger value="orders">Orders</TabsTrigger><TabsTrigger value="predictive">Predictive</TabsTrigger><TabsTrigger value="addresses">Addresses ({c.addresses.length})</TabsTrigger><TabsTrigger value="wishlist">Wishlist ({c.wishlist.length})</TabsTrigger></TabsList>
+        <TabsContent value="predictive">
+          <section className="card p-5" aria-label="Predictive analytics">
+            {c.predictiveComputedAt ? (
+              <>
+                <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                  <div><dt className="text-zinc-500">RFM segment</dt><dd className="mt-1 font-semibold text-secondary">{c.rfmSegment ?? "—"}</dd></div>
+                  <div><dt className="text-zinc-500">Churn score (100 = highest risk)</dt><dd className="mt-1"><ChurnBadge score={c.churnScore} /></dd></div>
+                  <div><dt className="text-zinc-500">Predicted LTV (3 years)</dt><dd className="mt-1 font-semibold text-secondary">{formatINR(c.predictedLtv ?? 0)}</dd></div>
+                  <div><dt className="text-zinc-500">Recency</dt><dd className="mt-1 font-semibold text-secondary">{c.rfmRecency != null && c.rfmRecency < 9999 ? `${c.rfmRecency} days since last order` : "No orders yet"}</dd></div>
+                  <div><dt className="text-zinc-500">Frequency</dt><dd className="mt-1 font-semibold text-secondary">{c.rfmFrequency ?? 0} confirmed orders</dd></div>
+                  <div><dt className="text-zinc-500">Monetary</dt><dd className="mt-1 font-semibold text-secondary">{formatINR(c.rfmMonetary ?? 0)}</dd></div>
+                </dl>
+                <p className="mt-4 text-xs text-zinc-500">Computed {formatDateTime(c.predictiveComputedAt)}. Scores refresh nightly or from Analytics → Predictive.</p>
+              </>
+            ) : <EmptyState icon={TrendingUp} heading="Not scored yet" subtext="Predictive scores are computed nightly. Use “Recompute Now” under Analytics → Predictive to score now." />}
+          </section>
+        </TabsContent>
         <TabsContent value="orders"><DataTable columns={columns} data={c.recentOrders} getRowId={(o) => o.id} emptyTitle="No orders yet" /></TabsContent>
         <TabsContent value="addresses">
           {c.addresses.length === 0 ? <div className="card"><EmptyState icon={MapPin} heading="No saved addresses" /></div> : <ul className="grid gap-3 sm:grid-cols-2">{c.addresses.map((a) => <li key={a.id} className="card p-4 text-sm"><p className="font-semibold text-secondary">{a.firstName} {a.lastName} {a.isDefault && <span className="ml-1 rounded bg-primary/10 px-1.5 text-xs text-primary">Default</span>}</p><p>{a.addressLine1}{a.addressLine2 ? `, ${a.addressLine2}` : ""}</p><p>{a.city}, {a.state} {a.pincode}</p><p>{a.phone}</p></li>)}</ul>}

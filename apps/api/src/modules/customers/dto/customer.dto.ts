@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsBoolean, IsDate, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsDate, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { AddressDto, PHONE_REGEX } from "../../../common/dto/address.dto";
 import { PaginationDto } from "../../../common/dto/pagination.dto";
 import { PASSWORD_RULES } from "../../auth/dto/auth.dto";
@@ -46,4 +46,5 @@ export class AdminCustomerQueryDto extends PaginationDto {
   @ApiPropertyOptional({ description: "Name, email or phone" }) @IsOptional() @IsString() @MaxLength(100) search?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() createdFrom?: Date;
   @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() createdTo?: Date;
+  @ApiPropertyOptional({ enum: ["Champions", "Loyal", "New", "Needs Attention", "At Risk", "Hibernating"] }) @IsOptional() @IsIn(["Champions", "Loyal", "New", "Needs Attention", "At Risk", "Hibernating"]) rfmSegment?: string;
 }

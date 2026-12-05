@@ -95,7 +95,7 @@ export function CampaignForm({ id }: { id?: string }) {
 
         <TabsContent value="audience" className="card max-w-3xl space-y-4 p-5">
           <Select label="Segment" value={f.segmentId} onChange={(e) => set("segmentId", e.target.value)} hint="Choose who sees this campaign. No segment = everyone.">
-            <option value="">Everyone (no segment)</option>{(segments.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name} ({s.memberCount} members)</option>)}
+            <option value="">Everyone (no segment)</option>{(segments.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name} ({s.memberCount} members){s.isAutoManaged ? " · Auto-managed" : ""}</option>)}
           </Select>
           {segments.isLoading && <Skeleton className="h-4 w-48" />}
           {segments.data && segments.data.length === 0 && <p className="text-sm text-zinc-500">No segments yet — create one under Segments first.</p>}
