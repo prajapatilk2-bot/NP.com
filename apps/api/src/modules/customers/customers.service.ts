@@ -105,10 +105,11 @@ export class CustomersService {
     const s = q.search?.trim();
     const where: Prisma.CustomerWhereInput = {
       ...(s ? { OR: [{ email: { contains: s, mode: "insensitive" } }, { phone: { contains: s } }, { firstName: { contains: s, mode: "insensitive" } }, { lastName: { contains: s, mode: "insensitive" } }] } : {}),
+      ...(q.rfmSegment ? { rfmSegment: q.rfmSegment } : {}),
       ...(q.createdFrom || q.createdTo ? { createdAt: { ...(q.createdFrom ? { gte: q.createdFrom } : {}), ...(q.createdTo ? { lte: q.createdTo } : {}) } } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.customer.findMany({ where, ...skipTake(q), orderBy: { createdAt: "desc" }, select: { ...CUSTOMER_PUBLIC_SELECT, isActive: true, _count: { select: { orders: true } } } }),
+      this.prisma.customer.findMany({ where, ...skipTake(q), orderBy: { createdAt: "desc" }, select: { ...CUSTOMER_PUBLIC_SELECT, isActive: true, churnScore: true, predictedLtv: true, rfmSegment: true, _count: { select: { orders: true } } } }),
       this.prisma.customer.count({ where }),
     ]);
     return paginated(rows, total, q);
@@ -117,7 +118,7 @@ export class CustomersService {
   async adminDetail(id: string) {
     const customer = await this.prisma.customer.findUnique({
       where: { id },
-      select: { ...CUSTOMER_PUBLIC_SELECT, isActive: true, whatsappConsent: true, addresses: true },
+      select: { ...CUSTOMER_PUBLIC_SELECT, isActive: true, whatsappConsent: true, addresses: true, churnScore: true, predictedLtv: true, rfmRecency: true, rfmFrequency: true, rfmMonetary: true, rfmSegment: true, predictiveComputedAt: true },
     });
     if (!customer) throw new NotFoundException("Customer not found");
     const paid = [PaymentStatus.PAID, PaymentStatus.PARTIALLY_REFUNDED];

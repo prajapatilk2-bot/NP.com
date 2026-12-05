@@ -184,7 +184,7 @@ export function WorkflowEditor({ id }: { id?: string }) {
 
       <Modal open={trigOpen} onOpenChange={setTrigOpen} title="Trigger manually" description="Enroll every active member of a segment now. Customers already in this workflow are skipped. Messages still only go to opted-in customers.">
         <div className="space-y-3">
-          <Select label="Segment" value={trigSegment} onChange={(e) => setTrigSegment(e.target.value)}><option value="">Select a segment…</option>{(segments.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name} ({s.memberCount})</option>)}</Select>
+          <Select label="Segment" value={trigSegment} onChange={(e) => setTrigSegment(e.target.value)}><option value="">Select a segment…</option>{(segments.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name} ({s.memberCount}){s.isAutoManaged ? " · Auto-managed" : ""}</option>)}</Select>
           <Input label="Coupon code (optional)" value={trigCoupon} onChange={(e) => setTrigCoupon(e.target.value)} hint="Available to steps as {{coupon.code}}." />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setTrigOpen(false)}>Cancel</Button>

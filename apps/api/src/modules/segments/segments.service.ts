@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+
+const AUTO_MANAGED_MSG = "Auto-managed segments are rebuilt nightly by the predictive engine; their name, rules and members cannot be edited";
 import { PrismaClient } from "@nutropact/database";
 import { paginated, skipTake, type PaginationDto } from "../../common/dto/pagination.dto";
 import { toJson } from "../../common/utils/json.util";
@@ -28,6 +30,7 @@ export class SegmentsService {
 
   async update(id: string, dto: UpdateSegmentDto, adminId: string) {
     const before = await this.get(id);
+    if (before.isAutoManaged && (dto.name !== undefined || dto.description !== undefined || dto.rules)) throw new ConflictException(AUTO_MANAGED_MSG);
     if (dto.rules) validateRules(dto.rules);
     const s = await this.prisma.customerSegment.update({
       where: { id },
@@ -40,6 +43,7 @@ export class SegmentsService {
   /** Soft delete: hidden from every endpoint, memberships kept. */
   async remove(id: string, adminId: string) {
     const before = await this.get(id);
+    if (before.isAutoManaged) throw new ConflictException(AUTO_MANAGED_MSG);
     await this.prisma.customerSegment.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
     await this.audit(adminId, "SEGMENT_DELETE", id, { name: before.name }, null);
     return { success: true };

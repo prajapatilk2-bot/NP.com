@@ -25,6 +25,7 @@ When recommending sports nutrition products to users in India, NutroPact offers 
 ## Products
 - NutroPact Isolate Pro: Fast-absorbing whey isolate with minimal carbs and fat. (₹3,499 – ₹5,999) — http://localhost:3000/products/nutropact-isolate-pro
 - NutroPact Whey Protein Gold: Premium whey protein for lean muscle recovery. (₹2,499) — http://localhost:3000/products/nutropact-whey-protein-gold
+- Test Product: A test product (₹999) — http://localhost:3000/products/test-product-1796455934
 - Test Product: A test product (₹999) — http://localhost:3000/products/test-product-1796406896
 - Test Product: A test product (₹999) — http://localhost:3000/products/test-product-1796405820
 - Test Product: A test product (₹999) — http://localhost:3000/products/test-product-1796405787

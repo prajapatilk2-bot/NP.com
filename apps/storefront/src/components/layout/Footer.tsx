@@ -29,6 +29,8 @@ export function Footer({ categories }: { categories: Category[] }) {
         <div>
           <h2 className="font-display font-bold">Help</h2>
           <ul className="mt-3 space-y-2">
+            <li><Link href="/about" className={col}>About us</Link></li>
+            <li><Link href="/contact" className={col}>Contact us</Link></li>
             <li><Link href="/track-order" className={col}>Track your order</Link></li>
             <li><Link href="/account/dashboard" className={col}>My account</Link></li>
             {LEGAL.slice(2).map((l) => <li key={l.href}><Link href={l.href} className={col}>{l.label}</Link></li>)}

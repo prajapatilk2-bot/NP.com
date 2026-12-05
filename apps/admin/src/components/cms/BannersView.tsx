@@ -60,7 +60,7 @@ function BannerModal({ banner, onClose, onSaved }: { banner: Banner | null; onCl
         <div className="grid grid-cols-2 gap-3"><Input label="Sort order" inputMode="numeric" error={errors.sortOrder?.message} {...register("sortOrder")} /><div className="flex items-end pb-2"><Controller control={control} name="isActive" render={({ field }) => <Switch label="Active" checked={field.value} onCheckedChange={field.onChange} />} /></div></div>
         <div className="grid grid-cols-2 gap-3"><Input label="Starts at" type="datetime-local" {...register("startsAt")} /><Input label="Ends at" type="datetime-local" error={errors.endsAt?.message} {...register("endsAt")} /></div>
         <Select label="Target segment" hint="Signed-in customers in this segment see this banner first. Everyone else won’t see it." {...register("targetSegmentId")}>
-          <option value="">(All visitors)</option>{(segments.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          <option value="">(All visitors)</option>{(segments.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}{s.isAutoManaged ? " · Auto-managed" : ""}</option>)}
         </Select>
         <div className="flex justify-end gap-3 pt-2"><Button variant="outline" onClick={onClose} disabled={isSubmitting}>Cancel</Button><Button type="submit" loading={isSubmitting}>Save banner</Button></div>
       </form>

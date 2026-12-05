@@ -13,7 +13,7 @@ export interface Group { operator: "AND" | "OR"; conditions: (Condition | Group)
 export const isGroup = (n: Condition | Group): n is Group => "conditions" in n;
 
 export interface Evaluation { runId?: string; status: "running" | "completed" | "failed"; added?: number; removed?: number; failed?: number; total?: number; startedAt?: string; finishedAt?: string; error?: string }
-export interface Segment { id: string; name: string; description: string | null; rules: Group; isActive: boolean; memberCount: number; lastSyncAt: string | null; lastEvaluation: Evaluation | null; createdAt: string; updatedAt: string }
+export interface Segment { id: string; name: string; description: string | null; rules: Group; isActive: boolean; isAutoManaged?: boolean; memberCount: number; lastSyncAt: string | null; lastEvaluation: Evaluation | null; createdAt: string; updatedAt: string }
 export interface SegmentMember { joinedAt: string; customer: { id: string; firstName: string; lastName: string; email: string } }
 export interface SegmentInput { name: string; description?: string; rules: Group; isActive?: boolean }
 export interface Preview { sampled: number; matched: number; totalCustomers: number; estimated: number; exact: boolean }
