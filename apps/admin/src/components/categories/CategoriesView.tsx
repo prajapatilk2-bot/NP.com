@@ -7,6 +7,7 @@ import { Controller, useForm } from "react-hook-form";
 import useSWR from "swr";
 import { z } from "zod";
 import { flattenCategories } from "@/components/products/ProductsList";
+import { SeoPanel } from "@/components/seo/SeoPanel";
 import { RequireRole } from "@/components/RequireRole";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -45,7 +46,7 @@ function CategoryModal({ editing, all, onClose, onSaved }: { editing: Category |
   // A category can't be its own parent (the API also guards cycles).
   const parents = flattenCategories(all).filter((c) => c.id !== cat?.id);
   const onSubmit = async (v: Values) => {
-    const body = { name: v.name, slug: v.slug || undefined, description: v.description || undefined, imageUrl: v.imageUrl || undefined, sortOrder: v.sortOrder === "" ? undefined : Number(v.sortOrder), isActive: v.isActive, metaTitle: v.metaTitle || undefined, metaDescription: v.metaDescription || undefined };
+    const body = { name: v.name, slug: v.slug || undefined, description: v.description || undefined, imageUrl: v.imageUrl || undefined, sortOrder: v.sortOrder === "" ? undefined : Number(v.sortOrder), isActive: v.isActive, ...(cat ? {} : { metaTitle: v.metaTitle || undefined, metaDescription: v.metaDescription || undefined }) };
     const r = cat ? await updateCategory(cat.id, { ...body, parentId: v.parentId || null }) : await createCategory({ ...body, parentId: v.parentId || undefined });
     if (r.error) { addToast(r.error.message, "error"); return; }
     addToast("Category saved", "success");
@@ -60,11 +61,17 @@ function CategoryModal({ editing, all, onClose, onSaved }: { editing: Category |
         <Select label="Parent category" {...register("parentId")}><option value="">None (top level)</option>{parents.map((c) => <option key={c.id} value={c.id}>{`${"— ".repeat(c.depth)}${c.name}`}</option>)}</Select>
         <Controller control={control} name="imageUrl" render={({ field }) => <ImageUpload value={field.value} onChange={field.onChange} error={errors.imageUrl?.message} />} />
         <Input label="Sort order" inputMode="numeric" error={errors.sortOrder?.message} {...register("sortOrder")} />
-        <Input label="Meta title" {...register("metaTitle")} />
-        <Textarea label="Meta description" rows={2} {...register("metaDescription")} />
+        {!cat && <><Input label="Meta title" {...register("metaTitle")} /><Textarea label="Meta description" rows={2} {...register("metaDescription")} /></>}
         <Controller control={control} name="isActive" render={({ field }) => <Switch label="Active" checked={field.value} onCheckedChange={field.onChange} />} />
         <div className="flex justify-end gap-3 pt-2"><Button variant="outline" onClick={onClose} disabled={isSubmitting}>Cancel</Button><Button type="submit" loading={isSubmitting}>Save</Button></div>
       </form>
+      {cat && (
+        <div className="mt-5 border-t border-zinc-200 pt-4">
+          <h3 className="mb-3 text-sm font-bold text-secondary">SEO</h3>
+          <SeoPanel kind="category" id={cat.id} name={cat.name} descriptionSource={cat.description ?? ""}
+            initial={{ metaTitle: cat.metaTitle ?? "", metaDescription: cat.metaDescription ?? "", ogImage: cat.ogImage ?? "", faqItems: cat.faqItems }} onSaved={onSaved} />
+        </div>
+      )}
     </Modal>
   );
 }

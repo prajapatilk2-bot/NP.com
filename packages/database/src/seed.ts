@@ -268,6 +268,18 @@ async function seedAutomation() {
   }
 }
 
+const SEO_SETTINGS: Record<string, string> = {
+  "seo.site_name": "NutroPact", "seo.site_tagline": "Premium Sports Nutrition",
+  "seo.default_meta_description": "Shop premium sports nutrition supplements at NutroPact. Protein powders, pre-workouts, vitamins and more.",
+  "seo.og_default_image": "", "seo.twitter_handle": "", "seo.google_verification": "", "seo.bing_verification": "",
+  "general.storefront_url": "https://www.nutropact.com", "general.company_name": "NutroPact", "general.company_email": "hello@nutropact.com",
+  "general.company_phone": "", "general.company_address": "",
+};
+
+async function seedSeo() {
+  for (const [key, value] of Object.entries(SEO_SETTINGS)) await prisma.settings.upsert({ where: { key }, update: {}, create: { key, value } });
+}
+
 async function main() {
   await seedAdmin();
   const warehouse = await seedWarehouse();
@@ -277,6 +289,7 @@ async function main() {
   await seedNavigation();
   await seedCoupons();
   await seedAutomation();
+  await seedSeo();
   console.log("Seed complete.");
 }
 

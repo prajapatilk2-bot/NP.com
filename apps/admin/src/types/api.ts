@@ -25,13 +25,13 @@ export interface ProductVariant {
 export interface CategoryRef { id: string; name: string; slug: string }
 export interface Product {
   id: string; slug: string; name: string; description: string | null; shortDescription: string | null;
-  isActive: boolean; isFeatured: boolean; metaTitle: string | null; metaDescription: string | null; tags: string[];
+  isActive: boolean; isFeatured: boolean; metaTitle: string | null; metaDescription: string | null; metaKeywords?: string | null; ogImage?: string | null; canonicalUrl?: string | null; faqItems?: unknown; tags: string[];
   images: ProductImage[]; variants: ProductVariant[]; categories: CategoryRef[]; minPrice: number | null; inStock: boolean; createdAt: string;
 }
 
 export interface Category {
   id: string; slug: string; name: string; description: string | null; parentId: string | null; imageUrl: string | null;
-  metaTitle: string | null; metaDescription: string | null; sortOrder: number; isActive: boolean;
+  metaTitle: string | null; metaDescription: string | null; ogImage?: string | null; faqItems?: unknown; sortOrder: number; isActive: boolean;
   _count?: { productMaps: number }; children: Category[];
 }
 

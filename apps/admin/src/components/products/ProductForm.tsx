@@ -19,6 +19,7 @@ import { WRITE_ROLES } from "@/hooks/useAdminRole";
 import { listCategories } from "@/lib/api/categories";
 import { unwrap } from "@/lib/api/client";
 import { addImage, createProduct, createVariant, deleteImage, deleteVariant, reorderImages, updateProduct, updateVariant, type VariantInput } from "@/lib/api/products";
+import { SeoPanel } from "@/components/seo/SeoPanel";
 import { slugify } from "@/lib/format";
 import type { Product } from "@/types/api";
 import { flattenCategories } from "./ProductsList";
@@ -68,9 +69,9 @@ export function ProductForm({ product }: { product?: Product }) {
   const onSubmit = async (v: Values) => {
     setSaving(true);
     try {
-      const base = { name: v.name, slug: v.slug, shortDescription: v.shortDescription || undefined, description: v.description || undefined, isActive: v.isActive, isFeatured: v.isFeatured, metaTitle: v.metaTitle || undefined, metaDescription: v.metaDescription || undefined, categoryIds: v.categoryIds };
+      const base = { name: v.name, slug: v.slug, shortDescription: v.shortDescription || undefined, description: v.description || undefined, isActive: v.isActive, isFeatured: v.isFeatured, categoryIds: v.categoryIds };
       if (!original) {
-        const r = await createProduct({ ...base, variants: v.variants.map(variantBody) });
+        const r = await createProduct({ ...base, metaTitle: v.metaTitle || undefined, metaDescription: v.metaDescription || undefined, variants: v.variants.map(variantBody) });
         if (r.error) { addToast(r.error.message, "error"); return; }
         let failed = 0;
         for (const [i, img] of v.images.entries()) { const ir = await addImage(r.data.id, { url: img.url, altText: img.altText || undefined, sortOrder: i }); if (ir.error) failed++; }
@@ -174,9 +175,17 @@ export function ProductForm({ product }: { product?: Product }) {
           <Button variant="outline" onClick={() => images.append({ url: "", altText: "" })}><Plus className="h-4 w-4" /> Add image</Button>
         </TabsContent>
 
-        <TabsContent value="seo" className="card space-y-4 p-5">
-          <Input label="Meta title" hint={`${metaTitle.length}/200`} error={errors.metaTitle?.message} {...register("metaTitle")} />
-          <Textarea label="Meta description" rows={3} hint={`${metaDesc.length}/400 (≈155 recommended)`} error={errors.metaDescription?.message} {...register("metaDescription")} />
+        <TabsContent value="seo" className="card p-5">
+          {original ? (
+            <SeoPanel kind="product" id={original.id} name={original.name} descriptionSource={original.shortDescription ?? original.description ?? ""}
+              initial={{ metaTitle: original.metaTitle ?? "", metaDescription: original.metaDescription ?? "", ogImage: original.ogImage ?? "", canonicalUrl: original.canonicalUrl ?? "", metaKeywords: original.metaKeywords ?? "", faqItems: original.faqItems }} />
+          ) : (
+            <div className="space-y-4">
+              <Input label="Meta title" hint={`${metaTitle.length}/200`} error={errors.metaTitle?.message} {...register("metaTitle")} />
+              <Textarea label="Meta description" rows={3} hint={`${metaDesc.length}/400 (≈155 recommended)`} error={errors.metaDescription?.message} {...register("metaDescription")} />
+              <p className="text-xs text-zinc-500">Save the product first to add OG image, canonical URL and FAQ items.</p>
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 
