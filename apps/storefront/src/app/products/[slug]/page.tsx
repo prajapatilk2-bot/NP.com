@@ -9,23 +9,26 @@ import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { getProduct, getRelated } from "@/lib/api/products";
 import { toNumber } from "@/lib/format";
 import { toCardProduct } from "@/lib/product-utils";
-import { SITE_URL } from "@/lib/site";
+import { FaqAccordion } from "@/components/product/FaqAccordion";
+import { getSeoSettings } from "@/lib/api/seo";
+import { buildMetadata } from "@/lib/seo";
+import { faqSchema, parseFaq, productSchema } from "@/lib/structured-data";
 
 export const revalidate = 60;
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const { data: p } = await getProduct(params.slug);
   if (!p) return { title: "Product not found", robots: { index: false } };
-  const title = p.metaTitle ?? p.name;
-  const description = p.metaDescription ?? p.shortDescription ?? undefined;
-  const img = p.images[0]?.url;
-  return {
-    title,
-    description,
-    alternates: { canonical: `/products/${p.slug}` },
-    openGraph: { type: "website", title, description, url: `${SITE_URL}/products/${p.slug}`, images: img ? [{ url: img }] : undefined },
-    twitter: { card: "summary_large_image", title, description, images: img ? [img] : undefined },
-  };
+  const seo = await getSeoSettings();
+  const url = `${seo["general.storefront_url"]}/products/${p.slug}`;
+  return buildMetadata({
+    title: p.metaTitle || p.name,
+    description: p.metaDescription || (p.description ? p.description.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160) : p.shortDescription ?? undefined),
+    image: p.ogImage || p.images[0]?.url,
+    url: p.canonicalUrl || url,
+    type: "product",
+    settings: seo,
+  });
 }
 
 export default async function ProductPage({ params }: { params: { slug: string } }) {
@@ -38,27 +41,15 @@ export default async function ProductPage({ params }: { params: { slug: string }
   const cat = p.categories[0];
   const html = p.description ? sanitizeHtml(p.description, { allowedTags: sanitizeHtml.defaults.allowedTags.concat(["h2", "h3"]) }) : "";
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: p.name,
-    description: p.shortDescription ?? undefined,
-    image: p.images.map((i) => i.url),
-    sku: p.variants[0]?.sku,
-    brand: { "@type": "Brand", name: "NutroPact" },
-    offers: p.variants.map((v) => ({
-      "@type": "Offer",
-      url: `${SITE_URL}/products/${p.slug}`,
-      price: toNumber(v.price).toFixed(2),
-      priceCurrency: "INR",
-      sku: v.sku,
-      availability: v.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-    })),
-  };
+  const seo = await getSeoSettings();
+  const url = `${seo["general.storefront_url"]}/products/${p.slug}`;
+  const faq = parseFaq(p.faqItems);
+  const inStockVariants = p.variants.filter((v) => v.inStock);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      {productSchema({ name: p.name, description: p.shortDescription ?? p.metaDescription, images: p.images.map((i) => i.url), sku: p.variants[0]?.sku, minPrice: p.minPrice === null ? null : toNumber(p.minPrice), maxPrice: p.maxPrice === null ? null : toNumber(p.maxPrice), offerCount: p.variants.length, inStock: inStockVariants.length > 0 }, url)}
+      {faq.length > 0 && faqSchema(faq)}
       <Breadcrumb items={[{ label: "Home", href: "/" }, ...(cat ? [{ label: cat.name, href: `/category/${cat.slug}` }] : [{ label: "Products", href: "/products" }]), { label: p.name }]} />
       <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-12">
         <ProductImageGallery images={p.images} name={p.name} />
@@ -76,6 +67,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
           <div className="prose prose-zinc mt-3 max-w-none text-zinc-700 [&_h2]:mt-4 [&_h2]:font-bold [&_h3]:mt-3 [&_h3]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:mt-3" dangerouslySetInnerHTML={{ __html: html }} />
         </section>
       )}
+      <FaqAccordion items={faq} />
       <ProductRecommendations title="Customers Also Bought" endpoint={`/products/${p.id}/bought-together`} sourceContext="pdp" />
       <ProductRecommendations title="You May Also Like" endpoint={`/products/${p.id}/similar`} sourceContext="pdp"
         fallback={related.length > 0 ? ( // the catalogue's static "related" list, until recommendation scores exist

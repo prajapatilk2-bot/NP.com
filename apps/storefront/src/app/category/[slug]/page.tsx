@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { FaqAccordion } from "@/components/product/FaqAccordion";
 import { CatalogView } from "@/components/product/CatalogView";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { getCategory } from "@/lib/api/categories";
 import { loadCatalog, parseCatalogParams } from "@/lib/catalog";
+import { getSeoSettings } from "@/lib/api/seo";
+import { buildMetadata } from "@/lib/seo";
+import { itemListSchema, faqSchema, parseFaq } from "@/lib/structured-data";
 import { SITE_URL } from "@/lib/site";
 
 export const revalidate = 60;
@@ -13,11 +17,14 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const { data } = await getCategory(params.slug);
   if (!data) return { title: "Category not found", robots: { index: false } };
   const c = data.category;
-  return {
-    title: c.metaTitle ?? c.name,
-    description: c.metaDescription ?? c.description ?? `Shop ${c.name} at NutroPact.`,
-    alternates: { canonical: `/category/${c.slug}` },
-  };
+  const seo = await getSeoSettings();
+  return buildMetadata({
+    title: c.metaTitle || c.name,
+    description: c.metaDescription || `Shop ${c.name} supplements at NutroPact.`,
+    image: c.ogImage || c.imageUrl || undefined,
+    url: `${seo["general.storefront_url"]}/category/${c.slug}`,
+    settings: seo,
+  });
 }
 
 export default async function CategoryPage({ params, searchParams }: { params: { slug: string }; searchParams: SP }) {
@@ -35,6 +42,7 @@ export default async function CategoryPage({ params, searchParams }: { params: {
   if (p.minPrice) q.set("minPrice", String(p.minPrice));
   if (p.maxPrice) q.set("maxPrice", String(p.maxPrice));
 
+  const faq = parseFaq(category.faqItems);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -52,7 +60,10 @@ export default async function CategoryPage({ params, searchParams }: { params: {
       <Breadcrumb items={[{ label: "Home", href: "/" }, ...breadcrumbs.map((b, i) => ({ label: b.name, href: i < breadcrumbs.length - 1 ? `/category/${b.slug}` : undefined }))]} />
       <h1 className="mt-4 font-display text-3xl font-extrabold text-secondary">{category.name}</h1>
       {category.description && <p className="mb-6 mt-2 max-w-2xl text-zinc-600">{category.description}</p>}
+      {result && itemListSchema(category.name, result.data.slice(0, 10).map((x) => ({ url: `${SITE_URL}/products/${x.slug}` })))}
+      {faq.length > 0 && faqSchema(faq)}
       <div className="mt-6"><CatalogView result={result} error={listError} basePath={`/category/${category.slug}`} query={q} /></div>
+      <FaqAccordion items={faq} />
     </div>
   );
 }

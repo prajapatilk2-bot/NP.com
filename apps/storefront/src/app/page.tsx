@@ -8,23 +8,26 @@ import { getCategories } from "@/lib/api/categories";
 import { getHomepage } from "@/lib/api/cms";
 import { getProducts } from "@/lib/api/products";
 import { toCardProduct, type CardProduct } from "@/lib/product-utils";
-import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
+import { getSeoSettings } from "@/lib/api/seo";
+import { buildMetadata } from "@/lib/seo";
+import { organizationSchema, websiteSchema } from "@/lib/structured-data";
 import { toNumber } from "@/lib/format";
 
 export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { data } = await getHomepage();
-  return {
-    title: { absolute: data?.page?.metaTitle ?? `${SITE_NAME} — Premium Sports Nutrition` },
-    description: data?.page?.metaDescription ?? SITE_DESCRIPTION,
-    alternates: { canonical: "/" },
-  };
+  const [{ data }, seo] = await Promise.all([getHomepage(), getSeoSettings()]);
+  return buildMetadata({
+    title: data?.page?.metaTitle ?? seo["seo.site_tagline"],
+    description: data?.page?.metaDescription ?? seo["seo.default_meta_description"],
+    url: seo["general.storefront_url"],
+    settings: seo,
+  });
 }
 
 export default async function HomePage() {
   // Each section degrades independently: an API failure just hides that section.
-  const [home, featured, cats] = await Promise.all([getHomepage(), getProducts({ isFeatured: true, limit: 8 }), getCategories()]);
+  const [home, featured, cats, seo] = await Promise.all([getHomepage(), getProducts({ isFeatured: true, limit: 8 }), getCategories(), getSeoSettings()]);
   let products: CardProduct[] = (featured.data?.data ?? []).map(toCardProduct);
   if (products.length === 0 && home.data) {
     products = home.data.featuredProducts.map((f) => ({
@@ -38,6 +41,8 @@ export default async function HomePage() {
 
   return (
     <>
+      {organizationSchema(seo)}
+      {websiteSchema(seo)}
       <PersonalHeroBanner initial={home.data?.banners[0] ?? null} />
       <ProductRecommendations title="For You" endpoint="/recommendations/for-you" sourceContext="homepage" />
       <ProductRecommendations title="Trending Now" endpoint="/recommendations/trending" sourceContext="homepage" />

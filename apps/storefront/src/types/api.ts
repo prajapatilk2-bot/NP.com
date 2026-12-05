@@ -36,6 +36,10 @@ export interface Product {
   isFeatured: boolean;
   metaTitle: string | null;
   metaDescription: string | null;
+  metaKeywords?: string | null;
+  ogImage?: string | null;
+  canonicalUrl?: string | null;
+  faqItems?: unknown;
   tags: string[];
   images: ProductImage[];
   variants: ProductVariant[];
@@ -55,6 +59,8 @@ export interface Category {
   imageUrl: string | null;
   metaTitle: string | null;
   metaDescription: string | null;
+  ogImage?: string | null;
+  faqItems?: unknown;
   sortOrder: number;
   _count?: { productMaps: number };
   children?: Category[];

@@ -112,6 +112,10 @@ model Product {
   isFeatured       Boolean  @default(false)
   metaTitle        String?
   metaDescription  String?
+  metaKeywords     String?
+  ogImage          String?
+  canonicalUrl     String?
+  faqItems         Json?
   tags             String[]
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -184,8 +188,11 @@ model ProductCategory {
   imageUrl        String?
   metaTitle       String?
   metaDescription String?
+  ogImage         String?
+  faqItems        Json?
   sortOrder       Int     @default(0)
   isActive        Boolean @default(true)
+  updatedAt       DateTime @default(now()) @updatedAt
 
   parent       ProductCategory?    @relation("CategoryTree", fields: [parentId], references: [id])
   children     ProductCategory[]   @relation("CategoryTree")

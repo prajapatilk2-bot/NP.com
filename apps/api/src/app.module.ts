@@ -31,6 +31,7 @@ import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { ProductsModule } from "./modules/products/products.module";
+import { SeoModule } from "./modules/seo/seo.module";
 import { RecommendationsModule } from "./modules/recommendations/recommendations.module";
 import { SegmentsModule } from "./modules/segments/segments.module";
 import { SettingsModule } from "./modules/settings/settings.module";
@@ -72,6 +73,7 @@ import { SettingsModule } from "./modules/settings/settings.module";
     WhatsAppModule,
     AutomationModule,
     RecommendationsModule,
+    SeoModule,
   ],
   providers: [
     // Order matters: rate limit → authenticate → authorise.

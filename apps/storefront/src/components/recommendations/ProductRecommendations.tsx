@@ -43,7 +43,7 @@ export function ProductRecommendations({ title, endpoint, sourceContext, product
   if (productIds && productIds.length === 0) return null;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6" aria-labelledby={`reco-${sourceContext}-${title.replace(/\W+/g, "-")}`} data-testid="product-recommendations">
+    <section className="mx-auto min-h-[22rem] max-w-7xl px-4 py-8 sm:px-6" aria-labelledby={`reco-${sourceContext}-${title.replace(/\W+/g, "-")}`} data-testid="product-recommendations">
       <h2 id={`reco-${sourceContext}-${title.replace(/\W+/g, "-")}`} className="mb-5 font-display text-2xl font-bold text-secondary">{title}</h2>
       <ul className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0 md:grid md:grid-cols-4 md:overflow-visible lg:grid-cols-5">
         {loading ? Array.from({ length: 4 }, (_, i) => (
