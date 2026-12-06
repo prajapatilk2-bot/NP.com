@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaClient, ShippingProviderType } from "@nutropact/database";
+import { validateUrl } from "../../common/security/ssrf.guard";
 import { PROVIDER_FIELDS, SHIPPING_DEFAULTS } from "./shipping.constants";
 
 const money = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -50,6 +51,7 @@ export class ShippingSettingsService {
     const allowed = new Set(PROVIDER_FIELDS[type].map((f) => f.key));
     for (const [k, v] of Object.entries(fields)) {
       if (!allowed.has(k) || typeof v !== "string" || !v.trim()) continue;
+      if (/url$/i.test(k)) validateUrl(v.trim()); // SSRF: custom provider URLs must be public http(s)
       await this.set(`shipping.provider.${providerId}.${k}`, v.trim());
     }
   }

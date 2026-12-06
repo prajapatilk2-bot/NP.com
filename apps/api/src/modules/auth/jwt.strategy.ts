@@ -18,10 +18,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   /** Re-checks the account on every request so deactivation / role changes apply immediately. */
   async validate(payload: JwtPayload): Promise<AuthUser> {
+    if (payload.scope) throw new UnauthorizedException("Invalid token"); // e.g. totp_pending temp tokens can't call the API
     if (payload.type === "admin") {
-      const admin = await this.prisma.adminUser.findUnique({ where: { id: payload.sub }, select: { id: true, email: true, role: true, isActive: true } });
+      const admin = await this.prisma.adminUser.findUnique({ where: { id: payload.sub }, select: { id: true, email: true, role: true, isActive: true, twoFaEnabled: true } });
       if (!admin || !admin.isActive) throw new UnauthorizedException("Account is disabled");
-      return { id: admin.id, email: admin.email, type: "admin", role: admin.role };
+      return { id: admin.id, email: admin.email, type: "admin", role: admin.role, twoFaEnabled: admin.twoFaEnabled, mfa: payload.mfa === true };
     }
     const customer = await this.prisma.customer.findUnique({ where: { id: payload.sub }, select: { id: true, email: true, isActive: true } });
     if (!customer || !customer.isActive) throw new UnauthorizedException("Account is disabled");

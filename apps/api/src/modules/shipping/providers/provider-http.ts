@@ -1,4 +1,7 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { timingSafeEqual as timingSafeEqualStr } from "../../../common/security/timing-safe";
+import { HttpException } from "@nestjs/common";
+import { safeFetch } from "../../../common/security/ssrf.guard";
 import { TRACK } from "../shipping.constants";
 import { ProviderError } from "./shipping-provider.interface";
 
@@ -10,8 +13,9 @@ export async function httpRequest(method: string, url: string, opts: { headers?:
   else if (opts.form) { headers["Content-Type"] = "application/x-www-form-urlencoded"; body = new URLSearchParams(opts.form).toString(); }
   let res: Response;
   try {
-    res = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000) });
+    res = await safeFetch(url, { method, headers, body, timeoutMs: Math.min(opts.timeoutMs ?? 10_000, 10_000) }); // SSRF-guarded: private ranges blocked, redirects re-validated
   } catch (e) {
+    if (e instanceof HttpException) throw new ProviderError(`blocked URL: ${e.message}`, 0);
     throw new ProviderError(`network error: ${(e as Error).name === "TimeoutError" ? "timed out" : (e as Error).message}`.slice(0, 300), 0);
   }
   const text = await res.text();
@@ -22,8 +26,7 @@ export async function httpRequest(method: string, url: string, opts: { headers?:
 }
 
 export function safeEq(a: string, b: string): boolean {
-  const ab = Buffer.from(a), bb = Buffer.from(b);
-  return ab.length === bb.length && timingSafeEqual(ab, bb);
+  return timingSafeEqualStr(a, b);
 }
 
 export const hmacHex = (secret: string, data: Buffer | string) => createHmac("sha256", secret).update(data).digest("hex");

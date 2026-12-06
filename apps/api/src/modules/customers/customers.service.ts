@@ -2,12 +2,14 @@ import { BadRequestException, Injectable, NotFoundException, UnauthorizedExcepti
 import { PaymentStatus, Prisma, PrismaClient } from "@nutropact/database";
 import * as bcrypt from "bcryptjs";
 import { paginated, skipTake } from "../../common/dto/pagination.dto";
+import { prehash } from "../../common/security/password-policy";
+import { SecurityAuditService } from "../../common/security/security-audit.service";
 import { BCRYPT_ROUNDS, CUSTOMER_PUBLIC_SELECT } from "../auth/auth.service";
 import type { AdminCustomerQueryDto, ChangePasswordDto, CreateAddressDto, UpdateAddressDto, UpdateProfileDto } from "./dto/customer.dto";
 
 @Injectable()
 export class CustomersService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: PrismaClient, private readonly audit: SecurityAuditService) {}
 
   // ── profile ─────────────────────────────────────────────────────────────
 
@@ -27,13 +29,14 @@ export class CustomersService {
 
   async changePassword(id: string, dto: ChangePasswordDto) {
     const c = await this.prisma.customer.findUniqueOrThrow({ where: { id }, select: { passwordHash: true } });
-    if (!(await bcrypt.compare(dto.currentPassword, c.passwordHash))) throw new UnauthorizedException("Current password is incorrect");
+    if (!(await bcrypt.compare(prehash(dto.currentPassword), c.passwordHash))) throw new UnauthorizedException("Current password is incorrect");
     if (dto.currentPassword === dto.newPassword) throw new BadRequestException("New password must differ from the current one");
-    const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS);
+    const passwordHash = await bcrypt.hash(prehash(dto.newPassword), BCRYPT_ROUNDS);
     await this.prisma.$transaction([
       this.prisma.customer.update({ where: { id }, data: { passwordHash } }),
       this.prisma.customerSession.deleteMany({ where: { customerId: id } }), // sign out other devices
     ]);
+    this.audit.log("PASSWORD_CHANGED", { actor: id, actorType: "customer", metadata: { via: "change" } });
     return { message: "Password updated. Please sign in again." };
   }
 

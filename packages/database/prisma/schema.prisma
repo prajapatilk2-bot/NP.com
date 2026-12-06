@@ -1585,3 +1585,22 @@ model SleepingAd {
   @@index([status])
   @@index([adType])
 }
+
+// ── Security hardening ─────────────────────────────────────────────
+model SecurityAuditLog {
+  id        String   @id @default(cuid())
+  event     String
+  actor     String?
+  actorType String   @default("system")
+  ip        String?
+  userAgent String?
+  key       String?
+  metadata  Json?
+  severity  String   @default("INFO")
+  createdAt DateTime @default(now())
+
+  @@index([event])
+  @@index([actor])
+  @@index([createdAt])
+  @@index([severity])
+}

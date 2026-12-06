@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Post, Req } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post, Query, Req } from "@nestjs/common";
+import { validateRedirectUrl } from "../../common/security/redirect.util";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { ApiDoc } from "../../common/decorators/api-doc.decorator";
@@ -17,16 +18,16 @@ const ctxOf = (req: Request): ClientContext => ({ ip: req.ip, userAgent: req.get
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
-  @Public() @RateLimit({ bucket: "auth-register", limit: 10, windowMs: FIFTEEN_MIN })
+  @Public()
   @Post("register")
   @ApiDoc("Register a customer account", { status: 201, description: "{ accessToken, refreshToken, user }", errors: [400, 409, 429] })
   register(@Body() dto: RegisterDto, @Req() req: Request) {
     return this.auth.register(dto, ctxOf(req));
   }
 
-  @Public() @RateLimit({ bucket: "auth-login", limit: 5, windowMs: FIFTEEN_MIN })
+  @Public()
   @Post("login") @HttpCode(200)
-  @ApiDoc("Login with email or phone + password (5 attempts / 15 min / IP)", { description: "{ accessToken, refreshToken, user }", errors: [400, 401, 403, 429] })
+  @ApiDoc("Login with email or phone + password (10 attempts / 15 min / IP; progressive lockout)", { description: "{ accessToken, refreshToken, user }", errors: [400, 401, 403, 429] })
   login(@Body() dto: LoginDto, @Req() req: Request) {
     return this.auth.login(dto, ctxOf(req));
   }
@@ -45,18 +46,24 @@ export class AuthController {
     return this.auth.logout(dto.refreshToken);
   }
 
-  @Public() @RateLimit({ bucket: "auth-forgot", limit: 5, windowMs: FIFTEEN_MIN })
+  @Public()
   @Post("forgot-password") @HttpCode(200)
   @ApiDoc("Request a password reset email (always returns the same message)", { errors: [400, 429] })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.auth.forgotPassword(dto);
   }
 
-  @Public() @RateLimit({ bucket: "auth-reset", limit: 10, windowMs: FIFTEEN_MIN })
+  @Public()
   @Post("reset-password") @HttpCode(200)
   @ApiDoc("Set a new password using a reset token", { errors: [400, 429] })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.auth.resetPassword(dto);
+  }
+
+  @Public() @Get("redirect")
+  @ApiDoc("Open-redirect guard: returns { url } — the given URL if it is a relative path or an allowed (storefront/admin) origin, otherwise '/'", { errors: [] })
+  redirect(@Query("url") url: string | undefined, @Req() req: Request) {
+    return { url: validateRedirectUrl(url, req.ip) };
   }
 
   @ApiBearerAuth() @Get("me")

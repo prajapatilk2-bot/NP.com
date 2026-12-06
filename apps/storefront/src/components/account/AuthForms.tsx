@@ -12,7 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 import { forgotPassword, resetPassword } from "@/lib/api/password";
 
 /** Only same-site relative redirects are honoured (prevents open redirects via ?next=). */
-const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith("//") ? n : "/account/dashboard");
+const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith("//") && !/[\\\u0000-\u001f]/.test(n) ? n : "/account/dashboard");
 
 const Shell = ({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) => (
   <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
@@ -53,7 +53,7 @@ const registerSchema = z.object({
   name: z.string().trim().min(2, "Enter your full name"),
   email: z.string().trim().email("Enter a valid email"),
   phone: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number"),
-  password: z.string().min(8, "At least 8 characters").regex(/[A-Za-z]/, "Include a letter").regex(/\d/, "Include a number"),
+  password: z.string().min(8, "Password must be at least 8 characters and contain uppercase, lowercase, number, and special character.").max(128).regex(/[a-z]/, "Include a lowercase letter").regex(/[A-Z]/, "Include an uppercase letter").regex(/\d/, "Include a number").regex(/[^A-Za-z0-9]/, "Include a special character"),
   marketingConsent: z.boolean(),
 });
 
@@ -75,7 +75,7 @@ export function RegisterForm() {
         <Input label="Full name" autoComplete="name" error={errors.name?.message} disabled={isSubmitting} {...register("name")} />
         <Input label="Email" type="email" autoComplete="email" error={errors.email?.message} disabled={isSubmitting} {...register("email")} />
         <Input label="Mobile number" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} error={errors.phone?.message} disabled={isSubmitting} {...register("phone")} />
-        <Input label="Password" type="password" autoComplete="new-password" helperText="8+ characters with a letter and a number" error={errors.password?.message} disabled={isSubmitting} {...register("password")} />
+        <Input label="Password" type="password" autoComplete="new-password" helperText="8+ characters with uppercase, lowercase, number and special character" error={errors.password?.message} disabled={isSubmitting} {...register("password")} />
         <label className="flex items-start gap-2 text-sm text-zinc-600"><input type="checkbox" className="mt-1 h-4 w-4 accent-primary" disabled={isSubmitting} {...register("marketingConsent")} /> Send me offers and updates (optional)</label>
         {error && <p role="alert" className="text-sm text-error">{error}</p>}
         <Button type="submit" size="lg" className="w-full" loading={isSubmitting} disabled={isSubmitting}>Create account</Button>
@@ -109,7 +109,7 @@ export function ForgotPasswordForm() {
   );
 }
 
-const resetSchema = z.object({ newPassword: z.string().min(8, "At least 8 characters").regex(/[A-Za-z]/, "Include a letter").regex(/\d/, "Include a number"), confirm: z.string() }).refine((d) => d.newPassword === d.confirm, { path: ["confirm"], message: "Passwords don't match" });
+const resetSchema = z.object({ newPassword: z.string().min(8, "Password must be at least 8 characters and contain uppercase, lowercase, number, and special character.").max(128).regex(/[a-z]/, "Include a lowercase letter").regex(/[A-Z]/, "Include an uppercase letter").regex(/\d/, "Include a number").regex(/[^A-Za-z0-9]/, "Include a special character"), confirm: z.string() }).refine((d) => d.newPassword === d.confirm, { path: ["confirm"], message: "Passwords don't match" });
 export function ResetPasswordForm() {
   const token = useSearchParams().get("token");
   const router = useRouter();

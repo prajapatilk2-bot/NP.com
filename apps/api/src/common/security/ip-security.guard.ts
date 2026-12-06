@@ -1,0 +1,39 @@
+import { CanActivate, ExecutionContext, Injectable } from "@nestjs/common";
+import type { Request } from "express";
+import { AccountLockoutService } from "./account-lockout.service";
+import { RateLimitService, Tier } from "./rate-limit.service";
+
+const pathOf = (req: Request) => req.path.replace(/^\/api\/v1/, "");
+
+/**
+ * First global guard. 1) blocked IPs get 429 on every request, 2) GLOBAL tier (300/min/IP),
+ * 3) route-specific IP / email tiers. All responses are the generic 429 (no tier, no limit).
+ */
+@Injectable()
+export class IpSecurityGuard implements CanActivate {
+  constructor(private readonly limiter: RateLimitService, private readonly lockout: AccountLockoutService) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    if (ctx.getType() !== "http") return true;
+    const req = ctx.switchToHttp().getRequest<Request>();
+    const ip = req.ip ?? "unknown";
+    const blocked = await this.lockout.blockedRemaining(ip);
+    if (blocked) throw this.limiter.tooMany(blocked);
+    if (req.method === "OPTIONS") return true;
+
+    await this.limiter.consume("GLOBAL", ip, { ip });
+
+    const p = pathOf(req);
+    const email = typeof (req.body as { email?: unknown } | undefined)?.email === "string" ? String((req.body as { email: string }).email).trim().toLowerCase() : null;
+    const hit = async (tier: Tier, id: string) => this.limiter.consume(tier, id, { ip });
+    if (req.method === "POST") {
+      if (p === "/auth/login" || p === "/auth/admin/login" || p === "/admin/auth/login") await hit("AUTH_LOGIN_IP", ip);
+      else if (p === "/auth/send-otp" || p === "/auth/verify-otp") await hit("AUTH_OTP", ip);
+      else if (p === "/auth/register") await hit("REGISTRATION", ip);
+      else if (p === "/auth/forgot-password" || p === "/auth/reset-password") await hit("PASSWORD_RESET", email ?? ip);
+    } else if (req.method === "GET" && p.startsWith("/feeds/")) {
+      await hit("API_FEEDS", ip);
+    }
+    return true;
+  }
+}

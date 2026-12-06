@@ -8,6 +8,7 @@ const TONES: Record<string, string> = {
   PENDING: "amber", PAUSED: "amber", SCHEDULED: "blue", COMPLETED: "green", success: "green", pending: "amber", failed: "red", PROCESSING: "blue", SHIPPED: "blue", PARTIALLY_FULFILLED: "amber", UNFULFILLED: "zinc", PARTIALLY_REFUNDED: "amber",
   // negative
   DRAFT: "zinc", ARCHIVED: "zinc", EXITED: "amber", QUEUED: "amber", SENT: "blue", READ: "green",
+  INFO: "blue", WARN: "amber", CRITICAL: "red",
   CANCELLED: "red", FAILED: "red", REFUNDED: "red", RETURNED: "red", INACTIVE: "zinc",
 };
 const CLASSES: Record<string, string> = {

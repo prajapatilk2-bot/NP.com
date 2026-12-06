@@ -27,6 +27,7 @@
     "@tiptap/starter-kit": "^3.35.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "isomorphic-dompurify": "^4.10.0",
     "keen-slider": "^6.8.6",
     "lucide-react": "^1.87.0",
     "next": "^14.2.35",

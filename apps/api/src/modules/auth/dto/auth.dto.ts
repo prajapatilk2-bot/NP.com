@@ -6,13 +6,11 @@ import { PHONE_REGEX } from "../../../common/dto/address.dto";
 const lower = ({ value }: { value: unknown }) => (typeof value === "string" ? value.trim().toLowerCase() : value);
 const trim = ({ value }: { value: unknown }) => (typeof value === "string" ? value.trim() : value);
 
-/** bcrypt only uses the first 72 bytes, hence MaxLength(72). */
-export const PASSWORD_RULES = {
-  min: 8,
-  max: 72,
-  regex: /^(?=.*[A-Za-z])(?=.*\d).+$/,
-  message: "password must contain at least one letter and one number",
-};
+import { CUSTOMER_PASSWORD, CUSTOMER_PASSWORD_MESSAGE, NotCommonPassword, PASSWORD_COMPLEXITY } from "../../../common/security/password-policy";
+import { NoNullBytes } from "../../../common/security/no-null-bytes.decorator";
+
+/** Customer password policy: 8–128 chars, upper + lower + digit + special, not a common password (pre-hashed if >72 bytes). */
+export const PASSWORD_RULES = { min: CUSTOMER_PASSWORD.min, max: CUSTOMER_PASSWORD.max, regex: PASSWORD_COMPLEXITY, message: CUSTOMER_PASSWORD_MESSAGE };
 
 export class RegisterDto {
   @ApiPropertyOptional({ example: "Aarav Sharma", description: "Full name. Alternatively send firstName (+ lastName)." })
@@ -31,7 +29,7 @@ export class RegisterDto {
   @ApiProperty({ example: "+919876543210" }) @Transform(trim) @Matches(PHONE_REGEX, { message: "phone must be 10-15 digits, optional leading +" })
   phone!: string;
 
-  @ApiProperty({ minLength: 8 }) @IsString() @MinLength(PASSWORD_RULES.min) @MaxLength(PASSWORD_RULES.max) @Matches(PASSWORD_RULES.regex, { message: PASSWORD_RULES.message })
+  @ApiProperty({ minLength: 8 }) @IsString() @MinLength(PASSWORD_RULES.min, { message: PASSWORD_RULES.message }) @MaxLength(PASSWORD_RULES.max) @Matches(PASSWORD_RULES.regex, { message: PASSWORD_RULES.message }) @NotCommonPassword()
   password!: string;
 
   @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean()
@@ -48,7 +46,7 @@ export class LoginDto {
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(PHONE_REGEX, { message: "phone must be 10-15 digits, optional leading +" })
   phone?: string;
 
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(PASSWORD_RULES.max)
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(PASSWORD_RULES.max) @NoNullBytes()
   password!: string;
 }
 
@@ -56,7 +54,7 @@ export class AdminLoginDto {
   @ApiProperty() @Transform(lower) @IsEmail()
   email!: string;
 
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(PASSWORD_RULES.max)
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(PASSWORD_RULES.max) @NoNullBytes()
   password!: string;
 }
 
@@ -74,6 +72,6 @@ export class ResetPasswordDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(256)
   token!: string;
 
-  @ApiProperty({ minLength: 8 }) @IsString() @MinLength(PASSWORD_RULES.min) @MaxLength(PASSWORD_RULES.max) @Matches(PASSWORD_RULES.regex, { message: PASSWORD_RULES.message })
+  @ApiProperty({ minLength: 8 }) @IsString() @MinLength(PASSWORD_RULES.min, { message: PASSWORD_RULES.message }) @MaxLength(PASSWORD_RULES.max) @Matches(PASSWORD_RULES.regex, { message: PASSWORD_RULES.message }) @NotCommonPassword()
   newPassword!: string;
 }

@@ -14,7 +14,8 @@ import { unwrap } from "@/lib/api/client";
 import { getSettings, updateSettings } from "@/lib/api/settings";
 import type { SettingsMap } from "@/types/api";
 
-const MASK = "••••••••";
+/** Secrets come back from the API as "••••••••" + last 4 characters — never the real value. */
+const isMasked = (v: string | undefined) => !!v && v.startsWith("••");
 const FIELDS: Record<string, { key: string; label: string; type?: string; secret?: boolean; hint?: string }[]> = {
   store: [{ key: "store.name", label: "Store name" }, { key: "store.currency", label: "Currency", hint: "e.g. INR" }, { key: "store.support_email", label: "Support email", type: "email" }, { key: "store.support_phone", label: "Support phone", type: "tel" }, { key: "store.logo_url", label: "Logo URL", type: "url" }],
   shipping: [{ key: "shipping.flat_rate", label: "Flat rate (₹)", type: "number", hint: "Charged below the free-shipping threshold. Leave blank for free shipping." }, { key: "shipping.free_above", label: "Free shipping above (₹)", type: "number" }],
@@ -50,10 +51,10 @@ function SettingsForm() {
           <form className="card max-w-xl space-y-4 p-5" autoComplete="off" onSubmit={(e) => { e.preventDefault(); void save(tab); }}>
             {FIELDS[tab]!.map((f) => (
               <Input key={f.key} label={f.label} hint={f.secret ? (data[f.key] ? "A value is saved. Type a new one to replace it; it is never shown." : "Not set. Write-only field.") : f.hint}
-                type={f.secret ? "password" : f.type ?? "text"} autoComplete={f.secret ? "new-password" : "off"} inputMode={f.type === "number" ? "decimal" : undefined} min={f.type === "number" ? 0 : undefined}
-                value={form[f.key] ?? ""} placeholder={f.secret && data[f.key] ? MASK : undefined}
-                onFocus={f.secret ? () => { if (form[f.key] === MASK) setForm({ ...form, [f.key]: "" }); } : undefined}
-                onBlur={f.secret ? () => { if (form[f.key] === "" && data[f.key] === MASK) setForm({ ...form, [f.key]: MASK }); } : undefined}
+                type={f.secret && !isMasked(form[f.key]) ? "password" : f.type ?? "text"} autoComplete={f.secret ? "new-password" : "off"} inputMode={f.type === "number" ? "decimal" : undefined} min={f.type === "number" ? 0 : undefined}
+                value={form[f.key] ?? ""} placeholder={f.secret && isMasked(data[f.key]) ? "Enter new value to update" : undefined}
+                onFocus={f.secret ? () => { if (isMasked(form[f.key])) setForm({ ...form, [f.key]: "" }); } : undefined}
+                onBlur={f.secret ? () => { if (form[f.key] === "" && isMasked(data[f.key])) setForm({ ...form, [f.key]: data[f.key] as string }); } : undefined}
                 onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
             ))}
             {tab === "payment" && <p className="text-xs text-zinc-500">TODO: the payment service still reads Razorpay credentials from server environment variables; values saved here are stored but not yet used by it.</p>}

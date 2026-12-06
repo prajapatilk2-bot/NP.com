@@ -1,3 +1,5 @@
+import { UnauthorizedException } from "@nestjs/common";
+import { SecurityAuditService } from "../../common/security/security-audit.service";
 import { Body, ConflictException, Controller, Get, Headers, HttpCode, NotFoundException, Param, Patch, Post, Query, Req, Res } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Prisma, PrismaClient } from "@nutropact/database";
@@ -65,7 +67,7 @@ export class AdminWhatsAppController {
 @ApiTags("WhatsApp")
 @Controller(["whatsapp/webhook", "whatsapp/incoming"])
 export class WhatsAppWebhookController {
-  constructor(private readonly wa: WhatsAppService) {}
+  constructor(private readonly wa: WhatsAppService, private readonly audit: SecurityAuditService) {}
 
   @Public() @Get()
   @ApiDoc("Meta webhook verification handshake", { errors: [403] })
@@ -77,8 +79,13 @@ export class WhatsAppWebhookController {
   @Public() @Post() @HttpCode(200)
   @RateLimit({ bucket: "whatsapp-webhook", limit: 600, windowMs: 60_000 })
   @ApiDoc("Meta delivery/read statuses and inbound messages (always 200)")
-  async receive(@Req() req: Request & { rawBody?: Buffer }, @Headers("x-hub-signature-256") signature: string | undefined, @Body() body: unknown) {
-    await this.wa.handleWebhook(req.rawBody, signature, body);
+  async receive(@Req() req: Request & { rawBody?: Buffer }, @Headers("x-hub-signature-256") signature: string | undefined) {
+    try {
+      await this.wa.handleWebhook(req.rawBody, signature);
+    } catch (e) {
+      if (e instanceof UnauthorizedException) this.audit.log("WEBHOOK_SIGNATURE_FAIL", { ip: req.ip, userAgent: req.get("user-agent"), metadata: { source: "whatsapp" } });
+      throw e;
+    }
     return { received: true };
   }
 }

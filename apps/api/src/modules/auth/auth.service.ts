@@ -3,14 +3,22 @@ import { IdentityService } from "../analytics/identity.service";
 import { BadRequestException, ForbiddenException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
-import { Prisma, PrismaClient } from "@nutropact/database";
+import { AdminRole as AdminRoleT, Prisma, PrismaClient } from "@nutropact/database";
 import * as bcrypt from "bcryptjs";
+import { AccountLockoutService } from "../../common/security/account-lockout.service";
+import { prehash } from "../../common/security/password-policy";
+import { SecurityAuditService } from "../../common/security/security-audit.service";
+import { TotpService } from "../../common/security/totp.service";
 import { hmacSha256, randomToken, sha256 } from "../../common/utils/crypto.util";
 import { toJson } from "../../common/utils/json.util";
 import type { AuthUser, JwtPayload } from "../../common/types/auth-user";
 import type { AdminLoginDto, ForgotPasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from "./dto/auth.dto";
 
 export const BCRYPT_ROUNDS = 12;
+const INVALID_CREDENTIALS = "Invalid credentials.";
+export const ADMIN_ACCESS_TTL_SECONDS = 10 * 60; // admin access token: 10 minutes
+export const ADMIN_REFRESH_TTL_SECONDS = 8 * 3600; // admin refresh token: 8 hours
+const TOTP_PENDING_TTL_SECONDS = 5 * 60;
 const RESET_TTL_MS = 60 * 60 * 1000;
 // Compared against when the account does not exist so response time doesn't reveal it.
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", BCRYPT_ROUNDS);
@@ -37,6 +45,9 @@ export class AuthService {
     private readonly identity: IdentityService,
     private readonly config: ConfigService,
     private readonly automation: TriggerService,
+    private readonly lockout: AccountLockoutService,
+    private readonly audit: SecurityAuditService,
+    private readonly totp: TotpService,
   ) {}
 
   // ── customer ────────────────────────────────────────────────────────────
@@ -45,7 +56,7 @@ export class AuthService {
     const [first, ...rest] = (dto.name ?? "").trim().split(/\s+/);
     const firstName = dto.firstName ?? first;
     const lastName = dto.firstName !== undefined ? (dto.lastName ?? "") : rest.join(" ");
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const passwordHash = await bcrypt.hash(prehash(dto.password), BCRYPT_ROUNDS);
     // Unique violations on email/phone surface as 409 through the Prisma filter.
     const customer = await this.prisma.customer.create({
       data: { email: dto.email, phone: dto.phone, firstName: firstName || "Customer", lastName, passwordHash, marketingConsent: dto.marketingConsent === true, whatsappConsent: dto.whatsappConsent === true },
@@ -59,12 +70,23 @@ export class AuthService {
 
   async login(dto: LoginDto, ctx: ClientContext) {
     if (!dto.email && !dto.phone) throw new BadRequestException("Either email or phone is required");
+    const identifier = (dto.email ?? dto.phone) as string;
+    const locked = await this.lockout.isLocked(identifier);
     const customer = await this.prisma.customer.findFirst({
       where: dto.email ? { email: dto.email } : { phone: dto.phone },
     });
-    const ok = await bcrypt.compare(dto.password, customer?.passwordHash ?? DUMMY_HASH);
-    if (!customer || !ok) throw new UnauthorizedException("Invalid credentials");
+    // Always run bcrypt (also for locked / unknown accounts) so timing doesn't reveal either.
+    const ok = await bcrypt.compare(prehash(dto.password), customer?.passwordHash ?? DUMMY_HASH);
+    if (locked) {
+      await this.lockout.recordLockedAttempt(identifier, ctx.ip);
+      throw new UnauthorizedException(INVALID_CREDENTIALS); // never reveal the lock
+    }
+    if (!customer || !ok) {
+      await this.lockout.recordFailure(identifier, ctx.ip, "customer");
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
     if (!customer.isActive) throw new ForbiddenException("Account is disabled");
+    await this.lockout.recordSuccess(identifier, ctx.ip, "customer");
     const tokens = await this.issueTokens({ id: customer.id, email: customer.email }, ctx);
     this.identity.linkInBackground(ctx.anonymousId, customer.id, "login");
     const user = await this.prisma.customer.findUniqueOrThrow({ where: { id: customer.id }, select: CUSTOMER_PUBLIC_SELECT });
@@ -123,52 +145,105 @@ export class AuthService {
     if (!customer || !expires || expires <= new Date()) throw new BadRequestException("Reset token is invalid or has expired");
 
     const { passwordReset: _used, ...remaining } = meta;
-    const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS);
+    const passwordHash = await bcrypt.hash(prehash(dto.newPassword), BCRYPT_ROUNDS);
     await this.prisma.$transaction([
       this.prisma.customer.update({ where: { id: customer.id }, data: { passwordHash, metadata: toJson(remaining) } }),
       this.prisma.customerSession.deleteMany({ where: { customerId: customer.id } }), // force re-login everywhere
     ]);
+    this.audit.log("PASSWORD_CHANGED", { actor: customer.id, actorType: "customer", metadata: { via: "reset" } });
     return { message: "Password updated. Please sign in with your new password." };
   }
 
   // ── admin ───────────────────────────────────────────────────────────────
 
-  async adminLogin(dto: AdminLoginDto) {
+  async adminLogin(dto: AdminLoginDto, ctx: ClientContext = {}) {
+    const locked = await this.lockout.isLocked(dto.email);
     const admin = await this.prisma.adminUser.findUnique({ where: { email: dto.email } });
-    const ok = await bcrypt.compare(dto.password, admin?.passwordHash ?? DUMMY_HASH);
-    if (!admin || !ok) throw new UnauthorizedException("Invalid credentials");
+    const ok = await bcrypt.compare(prehash(dto.password), admin?.passwordHash ?? DUMMY_HASH);
+    if (locked) {
+      await this.lockout.recordLockedAttempt(dto.email, ctx.ip);
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
+    if (!admin || !ok) {
+      await this.lockout.recordFailure(dto.email, ctx.ip, "admin");
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
     if (!admin.isActive) throw new ForbiddenException("Account is disabled");
-    // TODO(Phase 2): enforce TOTP when admin.twoFaEnabled (schema supports it; flow not built yet).
+    await this.lockout.recordSuccess(dto.email, ctx.ip, "admin");
+    // 2FA enabled → step 1 only returns a short-lived temp token; the real session starts after POST /admin/auth/totp/verify.
+    if (admin.twoFaEnabled) {
+      const tempToken = this.jwt.sign({ sub: admin.id, scope: "totp_pending", type: "admin" }, { secret: this.config.getOrThrow<string>("jwt.accessSecret"), expiresIn: TOTP_PENDING_TTL_SECONDS, algorithm: "HS256" });
+      return { requiresTotp: true as const, tempToken };
+    }
+    return this.adminSession(admin, false, true);
+  }
+
+  /** Step 2 of a 2FA login: temp token (Bearer) + 6-digit code → full session with mfa=true. */
+  async adminTotpVerify(tempToken: string | undefined, code: string, ctx: ClientContext = {}) {
+    let sub: string;
+    try {
+      const p = this.jwt.verify<{ sub: string; scope?: string }>(tempToken ?? "", { secret: this.config.getOrThrow<string>("jwt.accessSecret"), algorithms: ["HS256"] });
+      if (p.scope !== "totp_pending") throw new Error("wrong scope");
+      sub = p.sub;
+    } catch {
+      this.audit.log("INVALID_TOKEN", { ip: ctx.ip, metadata: { where: "totp/verify" } });
+      throw new UnauthorizedException("Invalid or expired token");
+    }
+    const admin = await this.prisma.adminUser.findUnique({ where: { id: sub } });
+    if (!admin || !admin.isActive || !admin.twoFaEnabled) throw new UnauthorizedException("Invalid or expired token");
+    await this.totp.verifyCode(admin.id, code, ctx.ip); // wrong code → 401 + brute-force counter
+    return this.adminSession(admin, true, false);
+  }
+
+  /** New access token flagged mfa=true — used after 2FA setup is confirmed so the current session can use sensitive actions. */
+  async adminUpgradeSession(adminId: string) {
+    const admin = await this.prisma.adminUser.findUniqueOrThrow({ where: { id: adminId } });
+    return this.adminSession(admin, true, false);
+  }
+
+  private async adminSession(admin: { id: string; email: string; role: AdminRoleT; firstName: string; lastName: string; lastLoginAt: Date | null; twoFaEnabled: boolean }, mfa: boolean, first: boolean) {
+    const firstLogin = admin.lastLoginAt === null;
     await this.prisma.adminUser.update({ where: { id: admin.id }, data: { lastLoginAt: new Date() } });
-    const accessToken = this.signAccess({ sub: admin.id, email: admin.email, type: "admin", role: admin.role });
-    return { accessToken, refreshToken: this.signAdminRefresh(admin.id), user: this.publicAdmin(admin) };
+    void first;
+    return {
+      accessToken: this.signAdminAccess(admin, mfa),
+      refreshToken: this.signAdminRefresh(admin.id, mfa),
+      user: { ...this.publicAdmin(admin), firstLogin },
+    };
   }
 
   /**
-   * Admin refresh tokens are stateless signed JWTs (7 days, signed with the refresh secret). Role and active flag are
-   * re-read from the database on every refresh, so demotion/disable takes effect at the next refresh.
+   * Admin refresh tokens are stateless signed JWTs (8 hours, signed with the refresh secret). Role and active flag are
+   * re-read from the database on every refresh, so demotion/disable takes effect at the next refresh. The `mfa` claim is
+   * carried over so a refresh never upgrades (or silently drops) the 2FA state of a session.
    * TODO(Phase 2): store/rotate/revoke admin sessions like customer sessions (needs a schema change).
    */
   async adminRefresh(refreshToken: string) {
     let sub: string;
+    let mfa = false;
     try {
-      const p = this.jwt.verify<{ sub: string; type: string }>(refreshToken, { secret: this.config.getOrThrow<string>("jwt.refreshSecret"), algorithms: ["HS256"] });
+      const p = this.jwt.verify<{ sub: string; type: string; mfa?: boolean }>(refreshToken, { secret: this.config.getOrThrow<string>("jwt.refreshSecret"), algorithms: ["HS256"] });
       if (p.type !== "admin-refresh") throw new Error("wrong token type");
       sub = p.sub;
+      mfa = p.mfa === true;
     } catch {
+      this.audit.log("INVALID_TOKEN", { metadata: { where: "admin/refresh" } });
       throw new UnauthorizedException("Invalid or expired refresh token");
     }
     const admin = await this.prisma.adminUser.findUnique({ where: { id: sub } });
     if (!admin || !admin.isActive) throw new UnauthorizedException("Invalid or expired refresh token");
-    return {
-      accessToken: this.signAccess({ sub: admin.id, email: admin.email, type: "admin", role: admin.role }),
-      refreshToken: this.signAdminRefresh(admin.id),
-      user: this.publicAdmin(admin),
-    };
+    if (mfa && !admin.twoFaEnabled) mfa = false;
+    return { accessToken: this.signAdminAccess(admin, mfa), refreshToken: this.signAdminRefresh(admin.id, mfa), user: this.publicAdmin(admin) };
   }
 
-  private signAdminRefresh(adminId: string): string {
-    return this.jwt.sign({ sub: adminId, type: "admin-refresh" }, { secret: this.config.getOrThrow<string>("jwt.refreshSecret"), expiresIn: 7 * 86_400, algorithm: "HS256" });
+  private signAdminAccess(admin: { id: string; email: string; role: AdminRoleT }, mfa: boolean): string {
+    return this.jwt.sign({ sub: admin.id, email: admin.email, type: "admin", role: admin.role, ...(mfa ? { mfa: true } : {}) } satisfies JwtPayload, {
+      secret: this.config.getOrThrow<string>("jwt.accessSecret"), expiresIn: ADMIN_ACCESS_TTL_SECONDS, algorithm: "HS256",
+    });
+  }
+
+  private signAdminRefresh(adminId: string, mfa = false): string {
+    return this.jwt.sign({ sub: adminId, type: "admin-refresh", ...(mfa ? { mfa: true } : {}) }, { secret: this.config.getOrThrow<string>("jwt.refreshSecret"), expiresIn: ADMIN_REFRESH_TTL_SECONDS, algorithm: "HS256" });
   }
 
   async adminMe(user: AuthUser) {

@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Patch, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, Patch, Query, Req, UseGuards } from "@nestjs/common";
+import { Totp2faGuard } from "../../common/security/totp2fa.guard";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { ADMIN_ONLY } from "../../common/constants/roles";
@@ -22,7 +23,7 @@ export class AdminSettingsController {
     return this.settings.getAll();
   }
 
-  @Patch("settings")
+  @Patch("settings") @UseGuards(Totp2faGuard)
   @ApiDoc("Upsert settings from { key: value } pairs (known keys only). A masked secret is left unchanged.", { errors: [400, 401, 403] })
   update(@Body() body: Record<string, unknown>, @CurrentUser() admin: AuthUser, @Req() req: Request) {
     return this.settings.update(body ?? {}, admin.id, req.ip);

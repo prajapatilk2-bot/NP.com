@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@nutropact/database";
 import { paginated, skipTake } from "../../common/dto/pagination.dto";
+import { maskPlain } from "../../common/crypto/encryption";
+import { isSensitiveKey } from "../../common/security/sensitive-keys";
+import { SecurityAuditService } from "../../common/security/security-audit.service";
 import { toJson } from "../../common/utils/json.util";
 import { WhatsAppConfigService } from "../whatsapp/whatsapp-config.service";
 import { IntegrationConfigService } from "../integrations/integration-config.service";
@@ -8,11 +11,19 @@ import { AuditLogQueryDto } from "./dto/settings.dto";
 import { SECRET_KEYS, SECRET_MASK, SETTING_KEYS, type SettingKey } from "./settings.constants";
 
 const isKey = (k: string): k is SettingKey => (SETTING_KEYS as readonly string[]).includes(k);
-const isSecret = (k: SettingKey) => SECRET_KEYS.includes(k);
+const isSecret = (k: string) => (SECRET_KEYS as readonly string[]).includes(k) || isSensitiveKey(k);
+/** A value starting with the mask dots is the UI echoing back what it was shown → "unchanged". */
+const isMasked = (v: unknown) => typeof v === "string" && v.startsWith(SECRET_MASK);
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaClient, private readonly integrationConfig: IntegrationConfigService, private readonly whatsappConfig: WhatsAppConfigService) {}
+  constructor(private readonly prisma: PrismaClient, private readonly integrationConfig: IntegrationConfigService, private readonly whatsappConfig: WhatsAppConfigService, private readonly audit: SecurityAuditService) {}
+
+  /** Masked value ("••••••••" + last 4) for one key. The decrypted value is never returned over HTTP. */
+  async getMasked(key: string): Promise<string> {
+    const row = await this.prisma.settings.findUnique({ where: { key } });
+    return row?.value ? (isSecret(key) ? maskPlain(row.value) : row.value) : "";
+  }
 
   /** { key: value } for every known key ("" when unset). Secrets are masked when set, "" when not. */
   async getAll(): Promise<Record<SettingKey, string>> {
@@ -20,7 +31,7 @@ export class SettingsService {
     const byKey = new Map(rows.map((r) => [r.key, r.value]));
     return Object.fromEntries(SETTING_KEYS.map((k) => {
       const v = byKey.get(k) ?? "";
-      return [k, isSecret(k) && v ? SECRET_MASK : v];
+      return [k, isSecret(k) && v ? maskPlain(v) : v];
     })) as Record<SettingKey, string>;
   }
 
@@ -32,7 +43,7 @@ export class SettingsService {
     if (bad.length) throw new BadRequestException(`Values must be strings up to 500 characters: ${bad.join(", ")}`);
 
     // A secret sent back as the mask (or blank) means "unchanged" — the UI never sees the real value.
-    const writes = (entries as [SettingKey, string][]).filter(([k, v]) => !(isSecret(k) && (v === SECRET_MASK || v === "")));
+    const writes = (entries as [SettingKey, string][]).filter(([k, v]) => !(isSecret(k) && (isMasked(v) || v === "")));
     const numeric = writes.filter(([k, v]) => k.startsWith("shipping.") && !(v === "" || (Number.isFinite(Number(v)) && Number(v) >= 0)));
     if (numeric.length) throw new BadRequestException(`Shipping values must be non-negative numbers: ${numeric.map(([k]) => k).join(", ")}`);
 
@@ -46,6 +57,7 @@ export class SettingsService {
         },
       }),
     ]);
+    this.audit.log("ADMIN_ACTION", { actor: adminId, actorType: "admin", ip, metadata: { action: "SETTINGS_UPDATE", keys: writes.map(([k]) => k) } });
     if (writes.some(([k]) => k.startsWith("integration."))) this.integrationConfig.invalidate(); // new credentials apply immediately
     if (writes.some(([k]) => k.startsWith("whatsapp."))) this.whatsappConfig.invalidate();
     return this.getAll();

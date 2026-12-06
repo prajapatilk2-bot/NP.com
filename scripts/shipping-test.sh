@@ -2,6 +2,7 @@
 # Shipping automation test: providers, packaging + bin-packing, zones/SLA, partial COD, COD confirmation (WhatsApp replies),
 # the queue pipeline against a local MOCK courier (CUSTOM provider), webhooks, NDR, RTO, unconfirmed queue.
 # Needs: API on :3001 (+Redis), DATABASE_URL, psql, redis-cli, python3, openssl. Restart the API before running (rate limits).
+# NOTE: the API must be started with SSRF_DEV_ALLOWLIST=127.0.0.1:4599 (non-production escape hatch for this local mock courier; SSRF protection blocks 127.0.0.1 otherwise).
 API=${API:-http://localhost:3001/api/v1}; MOCK_PORT=${MOCK_PORT:-4599}
 PASS=0; FAIL=0
 json() { python3 -c "import sys,json
@@ -235,7 +236,7 @@ R=$(req -X PATCH $API/admin/shipping/shipments/$SH/hand-to-courier -H "$A"); che
 AWB=$(q "select awb from \"Shipment\" where id='$SH'")
 hook() { local b="{\"awb\":\"$AWB\",\"status\":\"$1\",\"location\":\"Mumbai\",\"description\":\"$2\",\"timestamp\":\"$(date -u -d "+$3 seconds" +%FT%T.000Z)\"}"; local s; s=$(printf '%s' "$b" | openssl dgst -sha256 -hmac "$WSECRET" | awk '{print $NF}'); req -X POST $API/shipping/webhook/$CU -H "$H" -H "X-Webhook-Signature: ${4:-$s}" -d "$b"; }
 R=$(hook "In Transit" "Arrived at hub" 1 badsignature); sleep 2
-check "52 webhook with a bad signature → 200 but ignored" $([ "$(code "$R")" = 200 ] && [ "$(q "select count(*) from \"ShipmentTracking\" where \"shipmentId\"='$SH' and status='IN_TRANSIT'")" = 0 ] && echo 0 || echo 1) "$(code "$R")"
+check "52 webhook with a bad signature → 401 (CRITICAL WEBHOOK_SIGNATURE_FAIL) and ignored" $([ "$(code "$R")" = 401 ] && [ "$(q "select count(*) from \"ShipmentTracking\" where \"shipmentId\"='$SH' and status='IN_TRANSIT'")" = 0 ] && echo 0 || echo 1) "$(code "$R")"
 R=$(hook "In Transit" "Arrived at hub" 2); check "53 valid webhook → 200 immediately (processed via queue)" $(ok "$(code "$R")" 200) "$(code "$R")"
 check "54 tracking event stored and shipment → IN_TRANSIT" $(ok "$(waitq "select status from \"Shipment\" where id='$SH'" IN_TRANSIT)" IN_TRANSIT) "$(q "select status from \"Shipment\" where id='$SH'")"
 check "55 order moves to SHIPPED when the courier has the parcel" $(ok "$(waitq "select status from \"Order\" where id='$PCO'" SHIPPED)" SHIPPED) "$(q "select status from \"Order\" where id='$PCO'")"

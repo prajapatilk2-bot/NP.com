@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { OwnershipGuard, Owns } from "../../common/security/ownership.guard";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ADMIN_READ } from "../../common/constants/roles";
 import { ApiDoc } from "../../common/decorators/api-doc.decorator";
@@ -46,19 +47,19 @@ export class CustomersController {
   }
 
   // "default" sub-route is a PATCH on :id/default, so no clash with PATCH :id.
-  @Patch("addresses/:id/default")
+  @UseGuards(OwnershipGuard) @Owns("address") @Patch("addresses/:id/default")
   @ApiDoc("Make an address the default", { errors: [401, 403, 404] })
   setDefault(@CurrentCustomer() u: AuthUser, @Param() { id }: IdParamDto) {
     return this.customers.setDefaultAddress(u.id, id);
   }
 
-  @Patch("addresses/:id")
+  @UseGuards(OwnershipGuard) @Owns("address") @Patch("addresses/:id")
   @ApiDoc("Update an address", { errors: [400, 401, 403, 404] })
   updateAddress(@CurrentCustomer() u: AuthUser, @Param() { id }: IdParamDto, @Body() dto: UpdateAddressDto) {
     return this.customers.updateAddress(u.id, id, dto);
   }
 
-  @Delete("addresses/:id")
+  @UseGuards(OwnershipGuard) @Owns("address") @Delete("addresses/:id")
   @ApiDoc("Delete an address", { errors: [401, 403, 404] })
   deleteAddress(@CurrentCustomer() u: AuthUser, @Param() { id }: IdParamDto) {
     return this.customers.deleteAddress(u.id, id);

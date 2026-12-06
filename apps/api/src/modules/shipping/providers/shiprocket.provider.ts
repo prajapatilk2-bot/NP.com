@@ -2,7 +2,7 @@ import { Logger } from "@nestjs/common";
 import { ShippingProviderType } from "@nutropact/database";
 import type { ShippingSettingsService } from "../shipping-settings.service";
 import { classifyStatus, header, hmacHex, httpRequest, safeEq, toDate } from "./provider-http";
-import { CourierRate, CreateShipmentParams, IShippingProvider, ProviderError, ShipmentResult, TrackingUpdate } from "./shipping-provider.interface";
+import { CourierRate, CreateShipmentParams, IShippingProvider, ProviderError, ShipmentResult, TrackingUpdate, WebhookAuthError } from "./shipping-provider.interface";
 
 const BASE = "https://apiv2.shiprocket.in/v1/external";
 const tokens = new Map<string, { token: string; at: number }>(); // JWT per provider id (Shiprocket tokens last 10 days; we refresh daily)
@@ -109,11 +109,11 @@ export class ShiprocketProvider implements IShippingProvider {
 
   async parseWebhook(body: any, headers: any, rawBody?: Buffer): Promise<TrackingUpdate | null> {
     const secret = (await this.creds()).webhook_secret;
-    if (!secret) return null; // unauthenticated webhooks are never trusted
+    if (!secret) throw new WebhookAuthError("webhook secret not configured"); // unauthenticated webhooks are never trusted
     const sig = header(headers, "x-shiprocket-hmac-sha256");
     const token = header(headers, "x-api-key"); // Shiprocket's native method sends the configured token here
     const okHmac = !!sig && !!rawBody && safeEq(hmacHex(secret, rawBody), sig);
-    if (!okHmac && !(token && safeEq(token, secret))) return null;
+    if (!okHmac && !(token && safeEq(token, secret))) throw new WebhookAuthError("bad signature");
     const awb = body?.awb ?? body?.awb_code;
     const label = body?.current_status ?? body?.shipment_status;
     if (!awb || !label) return null;
