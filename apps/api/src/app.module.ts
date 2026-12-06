@@ -2,6 +2,11 @@ import { BullModule } from "@nestjs/bull";
 import { Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
+import { CryptoModule } from "./common/crypto/crypto.module";
+import { IpSecurityGuard } from "./common/security/ip-security.guard";
+import { UserRateLimitGuard } from "./common/security/user-rate-limit.guard";
+import { AdminAuditInterceptor } from "./common/interceptors/admin-audit.interceptor";
+import { SecurityModule } from "./modules/security/security.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { RateLimitGuard } from "./common/guards/rate-limit.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
@@ -51,6 +56,8 @@ import { MarketingModule } from "./modules/marketing/marketing.module";
       envFilePath: [".env", "../../.env"],
     }),
     DatabaseModule,
+    CryptoModule,
+    SecurityModule,
     CacheModule,
     BullModule.forRootAsync({
       inject: [ConfigService],
@@ -85,10 +92,13 @@ import { MarketingModule } from "./modules/marketing/marketing.module";
   ],
   providers: [
     // Order matters: rate limit → authenticate → authorise.
-    { provide: APP_GUARD, useClass: RateLimitGuard },
+    { provide: APP_GUARD, useClass: IpSecurityGuard }, // blocked IPs, GLOBAL + per-route Redis tiers
+    { provide: APP_GUARD, useClass: RateLimitGuard }, // legacy per-route in-memory buckets (@RateLimit)
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: UserRateLimitGuard }, // per-admin / per-customer tiers (needs req.user)
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: AdminAuditInterceptor },
     { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
   ],
 })

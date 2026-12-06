@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Totp2faGuard } from "../../../common/security/totp2fa.guard";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ADMIN_READ, ADMIN_WRITE } from "../../../common/constants/roles";
 import { ApiDoc } from "../../../common/decorators/api-doc.decorator";
@@ -39,10 +40,10 @@ export class AdminReviewsController {
   @Get() @ApiDoc("Reviews (paginated; filters status, productId, rating, dateFrom, dateTo) with customer + product", { errors: [401, 403] })
   list(@Query() q: AdminReviewsQueryDto) { return this.reviews.adminList(q); }
 
-  @Roles(...ADMIN_WRITE) @Patch(":id/approve") @ApiDoc("Approve a review and recalculate product rating", { errors: [401, 403, 404] })
+  @Roles(...ADMIN_WRITE) @UseGuards(Totp2faGuard) @Patch(":id/approve") @ApiDoc("Approve a review and recalculate product rating", { errors: [401, 403, 404] })
   approve(@Param() { id }: IdParamDto) { return this.reviews.approve(id); }
 
-  @Roles(...ADMIN_WRITE) @Patch(":id/reject") @ApiDoc("Reject a review and recalculate product rating", { errors: [401, 403, 404] })
+  @Roles(...ADMIN_WRITE) @UseGuards(Totp2faGuard) @Patch(":id/reject") @ApiDoc("Reject a review and recalculate product rating", { errors: [401, 403, 404] })
   reject(@Param() { id }: IdParamDto) { return this.reviews.reject(id); }
 
   @Roles(...ADMIN_WRITE) @Patch(":id/reply") @ApiDoc("Set the public admin reply", { errors: [400, 401, 403, 404] })

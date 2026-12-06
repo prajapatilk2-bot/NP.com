@@ -8,6 +8,9 @@ export interface AuthUser {
   email: string;
   type: AuthUserType;
   role?: AdminRole;
+  /** Admin only: 2FA enabled on the account, and whether this session passed the TOTP step. */
+  twoFaEnabled?: boolean;
+  mfa?: boolean;
 }
 
 export interface JwtPayload {
@@ -15,4 +18,7 @@ export interface JwtPayload {
   email: string;
   type: AuthUserType;
   role?: AdminRole;
+  /** Set after TOTP verification (admins). */
+  mfa?: boolean;
+  scope?: string;
 }

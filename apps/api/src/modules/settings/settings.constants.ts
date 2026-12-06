@@ -10,6 +10,7 @@ export const SETTING_KEYS = [
   "shipping.flat_rate", "shipping.free_above",
   "payment.razorpay_key_id", "payment.razorpay_key_secret", "payment.razorpay_webhook_secret",
   "general.storefront_url",
+  "admin.alert_phone",
   "mobile.min_app_version", "mobile.maintenance_mode",
   ...INTEGRATION_KEYS,
   ...WHATSAPP_KEYS,

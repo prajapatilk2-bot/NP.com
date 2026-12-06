@@ -57,7 +57,7 @@ R=$(req $API/admin/customers/$CID -H "$A"); check "9 admin customer detail shows
 R=$(req $API/admin/whatsapp/status -H "$A"); check "10 /admin/whatsapp/status → configured:false" $(ok "$(body "$R" | json configured)" False) "$(body "$R")"
 R=$(req -X POST $API/admin/whatsapp/test -H "$A" -H "$H" -d '{"phone":"9876543210","templateName":"order_confirmation"}'); check "11 test send when unconfigured → Not configured" $(ok "$(body "$R" | json error)" "Not configured") "$(body "$R")"
 R=$(req "$API/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=abc"); check "12 webhook verify with wrong token → 403" $(ok "$(code "$R")" 403) "$(code "$R")"
-R=$(req -X POST $API/whatsapp/webhook -H "$H" -d '{"entry":[]}'); check "13 webhook POST always 200 (even unsigned)" $(ok "$(code "$R")" 200) "$(code "$R")"
+R=$(req -X POST $API/whatsapp/webhook -H "$H" -d '{"entry":[]}'); check "13 unsigned webhook POST → 401 (signature verified before parsing; CRITICAL audit event)" $(ok "$(code "$R")" 401) "$(code "$R")"
 R=$(req $API/admin/whatsapp/templates -H "$A"); check "14 four seeded templates" $(ge "$(body "$R" | python3 -c 'import sys,json;print(len(json.load(sys.stdin)))')" 4) "$(body "$R" | head -c 120)"
 R=$(req "$API/admin/whatsapp/messages?limit=5" -H "$A"); check "15 message log is paginated" $(ok "$(body "$R" | json limit)" 5) "$(body "$R" | head -c 150)"
 

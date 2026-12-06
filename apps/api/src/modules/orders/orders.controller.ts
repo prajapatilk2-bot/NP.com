@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { OwnershipGuard, Owns } from "../../common/security/ownership.guard";
 import type { Request } from "express";
 import { parseAdCookies } from "../integrations/integrations.util";
 import { ApiBearerAuth, ApiHeader, ApiTags } from "@nestjs/swagger";
@@ -44,13 +45,13 @@ export class OrdersController {
     return this.orders.track(q);
   }
 
-  @ApiBearerAuth() @Get(":orderNumber")
+  @ApiBearerAuth() @UseGuards(OwnershipGuard) @Owns("order") @Get(":orderNumber")
   @ApiDoc("Order detail (own orders only)", { errors: [401, 403, 404] })
   detail(@CurrentCustomer() user: AuthUser, @Param() { orderNumber }: OrderNumberParamDto) {
     return this.orders.detailForCustomer(user.id, orderNumber);
   }
 
-  @ApiBearerAuth() @Post(":orderNumber/cancel") @HttpCode(200)
+  @ApiBearerAuth() @UseGuards(OwnershipGuard) @Owns("order") @Post(":orderNumber/cancel") @HttpCode(200)
   @ApiDoc("Cancel an order (only PENDING or CONFIRMED)", { errors: [401, 403, 404, 409] })
   cancel(@CurrentCustomer() user: AuthUser, @Param() { orderNumber }: OrderNumberParamDto) {
     return this.orders.customerCancel(user.id, orderNumber);

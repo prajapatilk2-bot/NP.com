@@ -18,7 +18,8 @@ import { getSettings, updateSettings } from "@/lib/api/settings";
 import { getWhatsAppStatus, listWhatsAppMessages, listWhatsAppTemplates, testWhatsApp, type WhatsAppMessageRow } from "@/lib/api/whatsapp";
 import { formatDateTime, statusLabel } from "@/lib/format";
 
-const MASK = "••••••••";
+/** Secrets come back from the API as "••••••••" + last 4 characters — never the real value. */
+const isMasked = (v: string | undefined) => !!v && v.startsWith("••");
 const API_URL = (process.env.NEXT_PUBLIC_ADMIN_API_URL || "http://localhost:3001/api/v1").replace(/\/$/, "");
 const WEBHOOK_URL = `${API_URL}/whatsapp/webhook`;
 const FIELDS = [
@@ -98,10 +99,10 @@ export function WhatsAppSettings() {
             <form className="card space-y-4 p-5" autoComplete="off" onSubmit={(e) => { e.preventDefault(); void save(); }}>
               <h2 className="font-display text-lg font-bold">Credentials</h2>
               {FIELDS.map((f) => (
-                <Input key={f.key} label={f.label} type={f.secret ? "password" : "text"} autoComplete="off" hint={"hint" in f ? f.hint : f.secret ? "Write-only. Leave as is to keep the saved value." : undefined}
-                  value={form[f.key] ?? ""} placeholder={f.secret && data[f.key] ? MASK : undefined}
-                  onFocus={f.secret ? () => { if (form[f.key] === MASK) setForm({ ...form, [f.key]: "" }); } : undefined}
-                  onBlur={f.secret ? () => { if (form[f.key] === "" && data[f.key] === MASK) setForm({ ...form, [f.key]: MASK }); } : undefined}
+                <Input key={f.key} label={f.label} type={f.secret && !isMasked(form[f.key]) ? "password" : "text"} autoComplete="off" hint={"hint" in f ? f.hint : f.secret ? "Write-only. Leave as is to keep the saved value." : undefined}
+                  value={form[f.key] ?? ""} placeholder={f.secret && isMasked(data[f.key]) ? "Enter new value to update" : undefined}
+                  onFocus={f.secret ? () => { if (isMasked(form[f.key])) setForm({ ...form, [f.key]: "" }); } : undefined}
+                  onBlur={f.secret ? () => { if (form[f.key] === "" && isMasked(data[f.key])) setForm({ ...form, [f.key]: data[f.key] as string }); } : undefined}
                   onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
               ))}
               <p className="text-xs text-zinc-500">Webhook verify token: {data["whatsapp.webhook_verify_token"] ? "set (hidden)" : "will be generated when you save"}.</p>

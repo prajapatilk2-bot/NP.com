@@ -1,4 +1,6 @@
-import { Injectable, UnprocessableEntityException } from "@nestjs/common";
+import { HttpException, Injectable, UnprocessableEntityException } from "@nestjs/common";
+import { sanitizeHtml } from "../../../common/security/sanitize.util";
+import { safeFetch, validateUrl } from "../../../common/security/ssrf.guard";
 
 export interface ImportedPost {
   title: string; excerpt?: string; content: Record<string, unknown>; contentHtml: string; coverImage?: string; tags: string[];
@@ -89,14 +91,8 @@ export function tiptapToHtml(node: TT): string {
   }
 }
 
-/** Conservative allow-list sanitizer for HTML we store and render. */
-export function sanitizeHtml(html: string): string {
-  return html
-    .replace(/<\s*(script|style|iframe|object|embed|form|link|meta|base)\b[\s\S]*?(<\s*\/\s*\1\s*>|$)/gi, "")
-    .replace(/<\s*(script|style|iframe|object|embed|form|link|meta|base)\b[^>]*>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/(href|src)\s*=\s*("|')\s*(javascript|data|vbscript):[^"']*\2/gi, '$1=$2#$2');
-}
+/** DOMPurify allow-list sanitiser (see common/security/sanitize.util). Applied at write; the storefront sanitises again at render. */
+export { sanitizeHtml };
 
 export const readMinutes = (html: string) => Math.max(1, Math.ceil(stripTags(html).split(/\s+/).filter(Boolean).length / 200));
 
@@ -108,7 +104,7 @@ export class BlogImportService {
       if (src.source === "wordpress") return await this.wordpress(src.url);
       if (src.source === "notion") return await this.notion(src.notionApiKey, src.notionPageId);
     } catch (e) {
-      if (e instanceof UnprocessableEntityException) throw e;
+      if (e instanceof HttpException) throw e; // 400 (SSRF) / 422 pass through unchanged
       throw new UnprocessableEntityException(`Import failed: ${(e as Error).message}`.slice(0, 300));
     }
     throw new UnprocessableEntityException(`Unsupported import source "${src.source}"`);
@@ -133,6 +129,7 @@ export class BlogImportService {
   async wordpress(url?: string): Promise<ImportedPost> {
     if (!url) throw new UnprocessableEntityException("A WordPress post URL (or wp-json API URL) is required");
     let api = url.trim();
+    validateUrl(api); // SSRF: private / reserved / non-http(s) / odd-port URLs → 400
     if (!/\/wp-json\//.test(api)) {
       let u: URL;
       try { u = new URL(api); } catch { throw new UnprocessableEntityException("Invalid WordPress URL"); }
@@ -140,7 +137,7 @@ export class BlogImportService {
       if (!slug) throw new UnprocessableEntityException("Could not work out the post from that URL");
       api = /^\d+$/.test(slug) ? `${u.origin}/wp-json/wp/v2/posts/${slug}?_embed=1` : `${u.origin}/wp-json/wp/v2/posts?slug=${encodeURIComponent(slug)}&_embed=1`;
     } else if (!api.includes("_embed")) api += (api.includes("?") ? "&" : "?") + "_embed=1";
-    const res = await fetch(api, { signal: AbortSignal.timeout(15_000), headers: { Accept: "application/json" } }).catch((e: Error) => { throw new UnprocessableEntityException(`Could not reach WordPress: ${e.message}`); });
+    const res = await safeFetch(api, { timeoutMs: 10_000, headers: { Accept: "application/json" } }).catch((e: Error) => { if (e instanceof HttpException) throw e; throw new UnprocessableEntityException(`Could not reach WordPress: ${e.message}`); });
     if (!res.ok) throw new UnprocessableEntityException(`WordPress returned HTTP ${res.status}`);
     const raw = (await res.json().catch(() => null)) as TT | TT[] | null;
     const post = Array.isArray(raw) ? raw[0] : raw;

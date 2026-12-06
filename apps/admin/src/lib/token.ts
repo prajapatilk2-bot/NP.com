@@ -1,6 +1,6 @@
 /**
  * Admin access token. Kept in a SameSite=Strict cookie so the middleware can gate routes and reloads survive;
- * it is readable by JS (needed for the Authorization header).
+ * the JWT itself lives 10 minutes (refreshed silently; session capped at 8 h by the refresh token); it is readable by JS (needed for the Authorization header).
  * TODO(hardening): move to an httpOnly BFF cookie like the storefront once admin refresh tokens exist.
  */
 export const TOKEN_COOKIE = "np_admin_token";
@@ -14,7 +14,7 @@ export function getToken(): string | null {
   return memory;
 }
 
-export function setToken(token: string, maxAgeSeconds = 7 * 86400) {
+export function setToken(token: string, maxAgeSeconds = 8 * 3600) {
   memory = token;
   const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
   document.cookie = `${TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Strict${secure}`;
@@ -28,7 +28,7 @@ const readCookie = (name: string) => {
 export const getRefreshToken = () => readCookie(REFRESH_COOKIE);
 export function setRefreshToken(token: string) {
   const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `${REFRESH_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${7 * 86400}; SameSite=Strict${secure}`;
+  document.cookie = `${REFRESH_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${8 * 3600}; SameSite=Strict${secure}`;
 }
 
 export function clearToken() {

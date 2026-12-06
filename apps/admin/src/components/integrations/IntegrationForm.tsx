@@ -15,7 +15,8 @@ import { platformDef, testIntegration, type TestResult } from "@/lib/api/integra
 import { getSettings, updateSettings } from "@/lib/api/settings";
 import { TestResultView } from "./TestResultView";
 
-const MASK = "••••••••";
+/** Secrets come back from the API as "••••••••" + last 4 characters — never the real value. */
+const isMasked = (v: string | undefined) => !!v && v.startsWith("••");
 
 export function IntegrationForm({ platform }: { platform: string }) {
   const def = platformDef(platform);
@@ -61,10 +62,10 @@ export function IntegrationForm({ platform }: { platform: string }) {
               <fieldset key={s.title} className="space-y-4">
                 <legend className="mb-1 font-display text-sm font-bold uppercase tracking-wide text-zinc-500">{s.title}</legend>
                 {s.fields.map((f) => (
-                  <Input key={f.key} label={f.label} hint={f.hint ?? (f.secret ? "Write-only. Leave as is to keep the saved value." : undefined)} type={f.secret ? "password" : "text"} autoComplete="off"
-                    value={form[f.key] ?? ""} placeholder={f.secret && data[f.key] ? MASK : undefined}
-                    onFocus={f.secret ? () => { if (form[f.key] === MASK) setForm({ ...form, [f.key]: "" }); } : undefined}
-                    onBlur={f.secret ? () => { if (form[f.key] === "" && data[f.key] === MASK) setForm({ ...form, [f.key]: MASK }); } : undefined}
+                  <Input key={f.key} label={f.label} hint={f.hint ?? (f.secret ? "Write-only. Leave as is to keep the saved value." : undefined)} type={f.secret && !isMasked(form[f.key]) ? "password" : "text"} autoComplete="off"
+                    value={form[f.key] ?? ""} placeholder={f.secret && isMasked(data[f.key]) ? "Enter new value to update" : undefined}
+                    onFocus={f.secret ? () => { if (isMasked(form[f.key])) setForm({ ...form, [f.key]: "" }); } : undefined}
+                    onBlur={f.secret ? () => { if (form[f.key] === "" && isMasked(data[f.key])) setForm({ ...form, [f.key]: data[f.key] as string }); } : undefined}
                     onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
                 ))}
               </fieldset>

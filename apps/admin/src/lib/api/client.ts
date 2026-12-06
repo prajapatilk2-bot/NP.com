@@ -38,15 +38,15 @@ function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
-interface Opts { method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; body?: unknown; auth?: boolean; signal?: AbortSignal }
+interface Opts { method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; body?: unknown; auth?: boolean; signal?: AbortSignal; headers?: Record<string, string> }
 
 /** Never throws. A 401 on an authenticated call clears the token and sends the admin to /login. */
 export async function apiFetch<T>(path: string, opts: Opts = {}, retried = false): Promise<ApiResult<T>> {
   try {
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const headers: Record<string, string> = { Accept: "application/json", ...(opts.headers ?? {}) };
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
     const token = getToken();
-    if (opts.auth !== false && token) headers.Authorization = `Bearer ${token}`;
+    if (opts.auth !== false && token && !headers.Authorization) headers.Authorization = `Bearer ${token}`;
     const res = await fetch(`${BASE}${path}`, { method: opts.method ?? "GET", headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body), cache: "no-store", signal: opts.signal });
     const json = (await res.json().catch(() => null)) as unknown;
     if (res.ok) return ok(json as T);

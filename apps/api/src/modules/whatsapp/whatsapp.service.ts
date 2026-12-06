@@ -1,5 +1,7 @@
+import { safeReviver } from "../../common/security/request-middleware";
+import { timingSafeEqual as timingSafeEqualStr } from "../../common/security/timing-safe";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { MessageStatus, PrismaClient } from "@nutropact/database";
 import { toJson } from "../../common/utils/json.util";
 import { ConsentService } from "../consent/consent.service";
@@ -119,18 +121,20 @@ export class WhatsAppService {
     if (!secret || !rawBody || !signature?.startsWith("sha256=")) return false;
     const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
     const got = signature.slice(7);
-    return got.length === expected.length && timingSafeEqual(Buffer.from(got), Buffer.from(expected));
+    return timingSafeEqualStr(got, expected);
   }
 
   async verifyChallenge(mode?: string, token?: string): Promise<boolean> {
     const expected = (await this.config.all())["whatsapp.webhook_verify_token"];
-    return mode === "subscribe" && !!expected && !!token && token.length === expected.length && timingSafeEqual(Buffer.from(token), Buffer.from(expected));
+    return mode === "subscribe" && !!expected && !!token && timingSafeEqualStr(token, expected);
   }
 
   /** Never throws; the controller always answers 200 so Meta doesn't retry-storm. Returns whether it was processed. */
-  async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined, body: unknown): Promise<boolean> {
+  /** Verifies the HMAC over the raw bytes FIRST (throws 401), only then parses the JSON. */
+  async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined): Promise<boolean> {
+    if (!(await this.validSignature(rawBody, signature))) { this.logger.warn("WhatsApp webhook rejected: bad or missing signature"); throw new UnauthorizedException("Invalid webhook signature"); }
     try {
-      if (!(await this.validSignature(rawBody, signature))) { this.logger.warn("WhatsApp webhook rejected: bad or missing signature"); return false; }
+      const body: unknown = JSON.parse((rawBody as Buffer).toString("utf8"), safeReviver);
       type Change = { value?: { statuses?: { id?: string; status?: string; errors?: { title?: string }[] }[]; messages?: { from?: string; type?: string; text?: { body?: string }; button?: { text?: string; payload?: string }; interactive?: { button_reply?: { title?: string; id?: string } } }[] } };
       const changes = ((body as { entry?: { changes?: Change[] }[] })?.entry ?? []).flatMap((e) => e.changes ?? []);
       for (const c of changes) {

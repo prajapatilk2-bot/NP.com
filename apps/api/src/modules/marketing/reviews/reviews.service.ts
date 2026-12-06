@@ -1,3 +1,4 @@
+import { stripHtml } from "../../../common/security/sanitize.util";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { OrderStatus, Prisma, PrismaClient, ReviewStatus } from "@nutropact/database";
 import { paginated, skipTake } from "../../../common/dto/pagination.dto";
@@ -54,7 +55,7 @@ export class ReviewsService {
     });
     try {
       const r = await this.prisma.productReview.create({
-        data: { productId, customerId, orderId: order?.id ?? null, isVerified: !!order, rating: dto.rating, title: dto.title?.trim() || null, body: dto.body?.trim() || null, images: dto.images ?? [] },
+        data: { productId, customerId, orderId: order?.id ?? null, isVerified: !!order, rating: dto.rating, title: (dto.title && stripHtml(dto.title)) || null, body: (dto.body && stripHtml(dto.body)) || null, images: dto.images ?? [] },
       });
       return { id: r.id, status: r.status, isVerified: r.isVerified, message: "Thanks! Your review will appear once it has been approved." };
     } catch (e) {

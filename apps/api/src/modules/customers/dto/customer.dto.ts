@@ -1,3 +1,4 @@
+import { NotCommonPassword } from "../../../common/security/password-policy";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
 import { IsBoolean, IsDate, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
@@ -13,7 +14,7 @@ export class UpdateProfileDto {
 
 export class ChangePasswordDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(PASSWORD_RULES.max) currentPassword!: string;
-  @ApiProperty({ minLength: 8 }) @IsString() @MinLength(PASSWORD_RULES.min) @MaxLength(PASSWORD_RULES.max) @Matches(PASSWORD_RULES.regex, { message: PASSWORD_RULES.message }) newPassword!: string;
+  @ApiProperty({ minLength: 8 }) @IsString() @MinLength(PASSWORD_RULES.min, { message: PASSWORD_RULES.message }) @MaxLength(PASSWORD_RULES.max) @Matches(PASSWORD_RULES.regex, { message: PASSWORD_RULES.message }) @NotCommonPassword() newPassword!: string;
 }
 
 export class CreateAddressDto extends AddressDto {

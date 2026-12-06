@@ -18,9 +18,29 @@ try {
   remotePatterns.push({ protocol: u.protocol.replace(":", ""), hostname: u.hostname, ...(u.port ? { port: u.port } : {}) });
 } catch {}
 
+/** Security headers for every route. (CSP is set per-request in middleware because it carries a nonce.) */
+const securityHeaders = [
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+  { key: "X-DNS-Prefetch-Control", value: "off" },
+];
+
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    serverActions: { bodySizeLimit: "2mb" },
+    // jsdom (used by isomorphic-dompurify on the server) must not be bundled.
+    serverComponentsExternalPackages: ["isomorphic-dompurify", "jsdom"],
+  },
+  async headers() {
+    return [{ source: "/(.*)", headers: securityHeaders }];
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns,

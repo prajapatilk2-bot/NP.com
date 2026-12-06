@@ -1,4 +1,5 @@
-import { Body, Controller, Headers, HttpCode, Param, Post, RawBodyRequest, Req } from "@nestjs/common";
+import { Body, Controller, Headers, HttpCode, Param, Post, RawBodyRequest, Req, UnauthorizedException } from "@nestjs/common";
+import { SecurityAuditService } from "../../common/security/security-audit.service";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { ADMIN_ONLY } from "../../common/constants/roles";
@@ -14,7 +15,7 @@ import { PaymentsService } from "./payments.service";
 @ApiTags("Payments")
 @Controller("payments")
 export class PaymentsController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(private readonly payments: PaymentsService, private readonly audit: SecurityAuditService) {}
 
   @Public() @ApiBearerAuth() @RateLimit({ bucket: "payments-create", limit: 20, windowMs: 15 * 60 * 1000 })
   @Post("create-order") @HttpCode(200)
@@ -34,8 +35,13 @@ export class PaymentsController {
   @Public()
   @Post("webhook") @HttpCode(200)
   @ApiDoc("Razorpay webhook (payment.captured, payment.failed, refund.processed)", { errors: [400, 503] })
-  webhook(@Req() req: RawBodyRequest<Request>, @Headers("x-razorpay-signature") signature?: string) {
-    return this.payments.handleWebhook(req.rawBody, signature);
+  async webhook(@Req() req: RawBodyRequest<Request>, @Headers("x-razorpay-signature") signature?: string) {
+    try {
+      return await this.payments.handleWebhook(req.rawBody, signature);
+    } catch (e) {
+      if (e instanceof UnauthorizedException) this.audit.log("WEBHOOK_SIGNATURE_FAIL", { ip: req.ip, userAgent: req.get("user-agent"), metadata: { source: "razorpay" } });
+      throw e;
+    }
   }
 }
 

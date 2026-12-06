@@ -1,0 +1,4 @@
+Contact: mailto:security@nutropact.com
+Expires: 2027-12-06T14:52:25.000Z
+Preferred-Languages: en, hi
+Policy: https://nutropact.com/security-policy

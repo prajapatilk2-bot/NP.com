@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Syne } from "next/font/google";
+import { headers } from "next/headers";
 import { Suspense, type ReactNode } from "react";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { Footer } from "@/components/layout/Footer";
@@ -34,6 +35,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // Never blocks rendering: if the API is down the menus are simply empty.
   const { data } = await getCategories();
   const categories = data ?? [];
+  // Per-request CSP nonce set by middleware (x-nonce). Reading headers() makes the layout dynamic — fetch-level caching still applies.
+  const nonce = headers().get("x-nonce") ?? undefined;
   return (
     <html lang="en-IN" className={`${inter.variable} ${syne.variable}`}>
       <body>
@@ -51,7 +54,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </CartProvider>
           </AuthProvider>
         </ToastProvider>
-        <Suspense fallback={null}><ScriptsLoader /></Suspense>
+        <Suspense fallback={null}><ScriptsLoader nonce={nonce} /></Suspense>
         <ConsentBanner />
       </body>
     </html>

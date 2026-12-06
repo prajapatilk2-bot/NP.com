@@ -107,7 +107,7 @@ if [ -n "$DATABASE_URL" ] && command -v psql >/dev/null; then
   req -X PATCH $API/admin/settings -H "$A" -H "$H" -d '{"payment.razorpay_key_id":"rzp_test_dummy123","payment.razorpay_key_secret":"dummysecret12345"}' >/dev/null
   R=$(pay); check "16b keys saved in Settings are used without a restart (no longer 503)" $([ "$(code "$R")" != 503 ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 150)"
   S=$(req $API/admin/settings -H "$A" | sed '$d')
-  check "16c GET /admin/settings still masks the secret" $([ "$(python3 -c "import sys,json;print(json.load(sys.stdin)['payment.razorpay_key_secret'])" <<<"$S")" = "••••••••" ] && ! grep -q dummysecret12345 <<<"$S" && echo 0 || echo 1) "secret leaked or unmasked"
+  check "16c GET /admin/settings still masks the secret" $([ "$(python3 -c "import sys,json;print(json.load(sys.stdin)['payment.razorpay_key_secret'][:8])" <<<"$S")" = "••••••••" ] && grep -q "••••••••2345" <<<"$S" && ! grep -q dummysecret12345 <<<"$S" && echo 0 || echo 1) "secret leaked or unmasked"
   psql "$DATABASE_URL" -qc "delete from \"Settings\" where key in ('payment.razorpay_key_id','payment.razorpay_key_secret')"
   R=$(pay); check "16d removing the keys falls back to unconfigured (503) again" $([ "$(code "$R")" = 503 ] || [ -n "$RAZORPAY_KEY_ID" ] && echo 0 || echo 1) "$(code "$R")"
 else

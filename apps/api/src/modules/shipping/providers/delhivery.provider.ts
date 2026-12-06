@@ -1,7 +1,7 @@
 import { ShippingProviderType } from "@nutropact/database";
 import type { ShippingSettingsService } from "../shipping-settings.service";
 import { classifyStatus, header, httpRequest, safeEq, toDate } from "./provider-http";
-import { CourierRate, CreateShipmentParams, IShippingProvider, ProviderError, ShipmentResult, TrackingUpdate } from "./shipping-provider.interface";
+import { CourierRate, CreateShipmentParams, IShippingProvider, ProviderError, ShipmentResult, TrackingUpdate, WebhookAuthError } from "./shipping-provider.interface";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export class DelhiveryProvider implements IShippingProvider {
@@ -93,9 +93,9 @@ export class DelhiveryProvider implements IShippingProvider {
 
   async parseWebhook(body: any, headers: any): Promise<TrackingUpdate | null> {
     const secret = (await this.settings.credentials(this.id)).webhook_secret;
-    if (!secret) return null;
+    if (!secret) throw new WebhookAuthError("webhook secret not configured");
     const got = header(headers, "x-webhook-secret") ?? header(headers, "authorization")?.replace(/^(Token|Bearer)\s+/i, "");
-    if (!got || !safeEq(got, secret)) return null;
+    if (!got || !safeEq(got, secret)) throw new WebhookAuthError("bad secret");
     const sh = body?.Shipment;
     const st = sh?.Status;
     if (!sh?.AWB || !st) return null;

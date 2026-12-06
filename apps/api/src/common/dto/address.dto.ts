@@ -10,7 +10,7 @@ export class AddressDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) addressLine2?: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) city!: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) state!: string;
-  @ApiProperty() @IsString() @Matches(/^[A-Za-z0-9 -]{3,10}$/, { message: "pincode is invalid" }) pincode!: string;
+  @ApiProperty() @IsString() @Matches(/^[1-9][0-9]{5}$/, { message: "pincode must be a valid 6-digit Indian pincode" }) pincode!: string;
   @ApiPropertyOptional({ default: "IN" }) @IsOptional() @IsString() @MaxLength(2) country?: string;
   @ApiProperty() @IsString() @Matches(PHONE_REGEX, { message: "phone must be 10-15 digits, optional leading +" }) phone!: string;
 }

@@ -1,7 +1,7 @@
 import { ShippingProviderType } from "@nutropact/database";
 import type { ShippingSettingsService } from "../shipping-settings.service";
 import { classifyStatus, header, hmacHex, httpRequest, pick, safeEq, toDate } from "./provider-http";
-import { CourierRate, CreateShipmentParams, IShippingProvider, ProviderError, ShipmentResult, TrackingUpdate } from "./shipping-provider.interface";
+import { CourierRate, CreateShipmentParams, IShippingProvider, ProviderError, ShipmentResult, TrackingUpdate, WebhookAuthError } from "./shipping-provider.interface";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
@@ -89,9 +89,9 @@ export class CustomProvider implements IShippingProvider {
   /** Signature: header X-Webhook-Signature = hex HMAC-SHA256 of the raw body with webhook_secret. */
   async parseWebhook(body: any, headers: any, rawBody?: Buffer): Promise<TrackingUpdate | null> {
     const { c, mapping } = await this.ctx();
-    if (!c.webhook_secret) return null;
+    if (!c.webhook_secret) throw new WebhookAuthError("webhook secret not configured");
     const sig = header(headers, "x-webhook-signature");
-    if (!sig || !rawBody || !safeEq(hmacHex(c.webhook_secret, rawBody), sig)) return null;
+    if (!sig || !rawBody || !safeEq(hmacHex(c.webhook_secret, rawBody), sig)) throw new WebhookAuthError("bad signature");
     const m = mapping.tracking ?? {};
     const f = { awb: "awb", status: "status", location: "location", description: "description", timestamp: "timestamp", ndrReason: "ndrReason", ...(m.fields ?? {}) };
     const awb = pick(body, f.awb);

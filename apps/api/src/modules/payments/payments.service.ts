@@ -1,3 +1,4 @@
+import { safeReviver } from "../../common/security/request-middleware";
 import { InjectQueue } from "@nestjs/bull";
 import type { Queue } from "bull";
 import { Q_AUTOMATION } from "../shipping/shipping.constants";
@@ -5,7 +6,7 @@ import { RecommendationsService } from "../recommendations/recommendations.servi
 import { TriggerService } from "../automation/trigger.service";
 import { AttributionService } from "../advertising/attribution/attribution.service";
 import { IntegrationsService } from "../integrations/integrations.service";
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { OrderStatus, PaymentMethodType, PaymentStatus, PaymentTransactionStatus, Prisma, PrismaClient, RefundStatus } from "@nutropact/database";
 import type { AuthUser } from "../../common/types/auth-user";
 import { toJson } from "../../common/utils/json.util";
@@ -130,11 +131,11 @@ export class PaymentsService {
   async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined) {
     await this.razorpay.assertWebhookConfigured();
     if (!rawBody || !signature || !(await this.razorpay.verifyWebhookSignature(rawBody, signature))) {
-      throw new BadRequestException("Invalid webhook signature");
+      throw new UnauthorizedException("Invalid webhook signature");
     }
     let event: RzpWebhookEvent;
     try {
-      event = JSON.parse(rawBody.toString("utf8")) as RzpWebhookEvent;
+      event = JSON.parse(rawBody.toString("utf8"), safeReviver) as RzpWebhookEvent; // parsed only AFTER the signature check
     } catch {
       throw new BadRequestException("Malformed webhook body");
     }

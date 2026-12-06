@@ -75,3 +75,6 @@ export interface IShippingProvider {
 export class ProviderError extends Error {
   constructor(message: string, public readonly status = 0) { super(message); }
 }
+
+/** Thrown by parseWebhook when the request is not authenticated (missing/invalid secret or signature). */
+export class WebhookAuthError extends Error {}
