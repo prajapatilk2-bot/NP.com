@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsDate, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateNested } from "class-validator";
+import { IsDate, IsEmail, IsEnum, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from "class-validator";
 import { FulfillmentStatus, OrderStatus, PaymentStatus } from "@nutropact/database";
 import { AddressDto, PHONE_REGEX } from "../../../common/dto/address.dto";
 import { PaginationDto } from "../../../common/dto/pagination.dto";
@@ -16,6 +16,13 @@ export class CreateOrderDto {
   @ApiPropertyOptional({ type: AddressDto }) @IsOptional() @ValidateNested() @Type(() => AddressDto) billingAddress?: AddressDto;
 
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  @ApiPropertyOptional({ enum: ["PREPAID", "COD", "PARTIAL_COD"], default: "PREPAID", description: "PARTIAL_COD requires the token* fields (token paid via POST /payments/create-token-order)" })
+  @IsOptional() @IsIn(["PREPAID", "COD", "PARTIAL_COD"]) paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD";
+  @ApiPropertyOptional({ description: "PARTIAL_COD: token amount paid (INR) — must equal the server-computed token" }) @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) tokenAmount?: number;
+  @ApiPropertyOptional({ description: "PARTIAL_COD: Razorpay payment id of the token payment" }) @IsOptional() @IsString() @MaxLength(100) tokenPaymentId?: string;
+  @ApiPropertyOptional({ description: "PARTIAL_COD: Razorpay order id from create-token-order" }) @IsOptional() @IsString() @MaxLength(100) tokenOrderId?: string;
+  @ApiPropertyOptional({ description: "PARTIAL_COD: Razorpay checkout signature (verified server-side before the order is accepted)" }) @IsOptional() @IsString() @MaxLength(256) tokenSignature?: string;
+
   @ApiPropertyOptional({ description: "Required for guest checkout" }) @IsOptional() @Transform(lower) @IsEmail() guestEmail?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(PHONE_REGEX, { message: "guestPhone must be 10-15 digits, optional leading +" }) guestPhone?: string;
 }
@@ -49,4 +56,10 @@ export class UpdateFulfillmentDto {
 
 export class AddOrderNoteDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(2000) note!: string;
+}
+
+export class CreateTokenOrderDto {
+  @ApiProperty({ description: "Client-generated pending-order reference (the order does not exist until the token is paid)" }) @IsString() @IsNotEmpty() @MaxLength(64) orderId!: string;
+  @ApiProperty({ description: "Token amount in INR — must equal the server-computed token for the current cart" }) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) amount!: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() cartId?: string;
 }

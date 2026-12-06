@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BarChart3, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, MessageCircle, Package, ScrollText, Settings, ShoppingCart, Search, Sparkles, Tag, TrendingUp, Target, Users, Warehouse, Workflow, X } from "lucide-react";
+import { Activity, BarChart3, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, MessageCircle, Package, ScrollText, Settings, ShoppingCart, Search, Sparkles, Tag, TrendingUp, Target, Users, Warehouse, Truck, PackageCheck, AlertTriangle, RotateCcw, Phone, MapPin, Workflow, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
@@ -18,6 +18,13 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     { href: "/products", label: "Products", icon: Package }, { href: "/categories", label: "Categories", icon: FolderTree },
     { href: "/inventory", label: "Inventory", icon: Warehouse }, { href: "/orders", label: "Orders", icon: ShoppingCart },
     { href: "/customers", label: "Customers", icon: Users }, { href: "/coupons", label: "Coupons", icon: Tag },
+  ] },
+  { group: "Shipping", items: [
+    { href: "/shipping", label: "Overview", icon: Truck }, { href: "/shipping/verification", label: "Verification", icon: PackageCheck, roles: WRITERS },
+    { href: "/shipping/active", label: "Active Shipments", icon: Truck }, { href: "/shipping/ndr", label: "NDR", icon: AlertTriangle },
+    { href: "/shipping/rto", label: "RTO", icon: RotateCcw }, { href: "/shipping/unconfirmed", label: "Unconfirmed COD", icon: Phone },
+    { href: "/shipping/packaging", label: "Packaging", icon: Boxes }, { href: "/shipping/zones", label: "Delivery Zones", icon: MapPin },
+    { href: "/shipping/providers", label: "Providers", icon: Plug, roles: ADMINS },
   ] },
   { group: "Audiences", items: [{ href: "/segments", label: "Segments", icon: Target }] },
   { group: "Advertising", items: [
@@ -37,7 +44,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   const pathname = usePathname();
   const { admin, logout } = useAuth();
   useEffect(onClose, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
-  const active = (href: string) => (href === "/automation" ? pathname === href || pathname.startsWith("/automation/workflows") : false) || pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`) && !(href === "/analytics" && pathname.startsWith("/analytics/predictive"))) || (href === "/cms/pages" && false);
+  const active = (href: string) => (href === "/automation" ? pathname === href || pathname.startsWith("/automation/workflows") : false) || pathname === href || (href !== "/dashboard" && href !== "/shipping" && pathname.startsWith(`${href}/`) && !(href === "/analytics" && pathname.startsWith("/analytics/predictive"))) || (href === "/cms/pages" && false);
   const initials = admin ? `${admin.firstName[0] ?? ""}${admin.lastName[0] ?? ""}`.toUpperCase() : "";
 
   return (

@@ -280,6 +280,37 @@ async function seedSeo() {
   for (const [key, value] of Object.entries(SEO_SETTINGS)) await prisma.settings.upsert({ where: { key }, update: {}, create: { key, value } });
 }
 
+// ── Shipping automation ──
+const SHIPPING_SETTINGS: Record<string, string> = {
+  "shipping.partial_cod_enabled": "true", "shipping.partial_cod_type": "fixed", "shipping.partial_cod_fixed_amount": "99", "shipping.partial_cod_percentage": "10",
+  "shipping.partial_cod_label": "Pay ₹{amount} now, rest on delivery", "shipping.cod_enabled": "true",
+  "shipping.pickup_pincode": "", "shipping.default_sla_days": "7", "shipping.staff_whatsapp": "", "shipping.wallet_low_threshold_pct": "20",
+};
+const SHIPPING_TEMPLATES = [
+  // NOTE: cod_confirmation needs interactive quick-reply buttons ("✅ Yes, confirm" / "❌ Cancel order") added in Meta Business Manager's template panel.
+  { name: "cod_confirmation", templateId: "cod_confirmation", category: "TRANSACTIONAL", paramCount: 3,
+    bodyText: "Hi {{1}}, your order #{{2}} worth ₹{{3}} is placed with Cash on Delivery. Please confirm to proceed with delivery." },
+  { name: "order_shipped_tracking", templateId: "order_shipped_tracking", category: "TRANSACTIONAL", paramCount: 4,
+    bodyText: "Great news {{1}}! Order #{{2}} is on its way with {{3}}. Track your order: {{4}}" },
+  { name: "out_for_delivery", templateId: "out_for_delivery", category: "TRANSACTIONAL", paramCount: 2,
+    bodyText: "🚚 Hi {{1}}! Your order #{{2}} is out for delivery today. Please keep your phone nearby." },
+  { name: "order_delivered_review", templateId: "order_delivered_review", category: "TRANSACTIONAL", paramCount: 3,
+    bodyText: "✅ Hi {{1}}! Order #{{2}} delivered. We'd love your feedback: {{3}}" },
+  { name: "ndr_customer", templateId: "ndr_customer", category: "TRANSACTIONAL", paramCount: 3,
+    bodyText: "Hi {{1}}, we couldn't deliver order #{{2}} today. Reason: {{3}}. Reply YES to reschedule or NO to return." },
+  { name: "low_wallet_alert", templateId: "low_wallet_alert", category: "TRANSACTIONAL", paramCount: 3,
+    bodyText: "⚠️ NutroPact Alert: {{1}} wallet low (₹{{2}} remaining). Order #{{3}} on hold. Please recharge to continue shipping." },
+  // Generic carriers for notifications that have no dedicated template (reminders, cancellations, RTO, staff alerts).
+  // TODO: Meta may reject variable-only bodies — replace these with dedicated approved templates.
+  { name: "shipping_update", templateId: "shipping_update", category: "TRANSACTIONAL", paramCount: 2, bodyText: "Hi {{1}}, {{2}}" },
+  { name: "staff_alert", templateId: "staff_alert", category: "TRANSACTIONAL", paramCount: 1, bodyText: "⚠️ NutroPact shipping alert: {{1}}" },
+];
+
+async function seedShipping() {
+  for (const [key, value] of Object.entries(SHIPPING_SETTINGS)) await prisma.settings.upsert({ where: { key }, update: {}, create: { key, value } });
+  for (const t of SHIPPING_TEMPLATES) await prisma.whatsAppTemplate.upsert({ where: { name: t.name }, update: {}, create: { ...t, language: "en_US", isActive: true } });
+}
+
 async function seedMobile() {
   for (const [key, value] of Object.entries({ "mobile.min_app_version": "1.0.0", "mobile.maintenance_mode": "false" })) await prisma.settings.upsert({ where: { key }, update: {}, create: { key, value } });
 }
@@ -295,6 +326,7 @@ async function main() {
   await seedAutomation();
   await seedSeo();
   await seedMobile();
+  await seedShipping();
   console.log("Seed complete.");
 }
 

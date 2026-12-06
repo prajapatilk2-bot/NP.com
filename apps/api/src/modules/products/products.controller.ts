@@ -6,7 +6,7 @@ import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { IdParamDto } from "../../common/dto/id-param.dto";
 import { ReorderItemDto } from "../../common/dto/reorder.dto";
-import { AddImageDto, CreateProductDto, CreateVariantDto, ProductImageParamDto, ProductQueryDto, ProductVariantParamDto, SearchQueryDto, SlugParamDto, UpdateProductDto, UpdateVariantDto } from "./dto/product.dto";
+import { AddImageDto, CreateProductDto, CreateVariantDto, ProductImageParamDto, ProductQueryDto, ProductVariantParamDto, SearchQueryDto, SlugParamDto, UpdateDimensionsDto, UpdateProductDto, UpdateVariantDto } from "./dto/product.dto";
 import { ProductsService } from "./products.service";
 
 @ApiTags("Products")
@@ -70,6 +70,12 @@ export class AdminProductsController {
   @ApiDoc("Update a product", { errors: [400, 401, 403, 404, 409] })
   update(@Param() { id }: IdParamDto, @Body() dto: UpdateProductDto) {
     return this.products.update(id, dto);
+  }
+
+  @Roles(...ADMIN_WRITE) @Patch(":id/dimensions")
+  @ApiDoc("Set shipping dimensions (cm) and unit weight (g) — used by packaging bin-packing", { errors: [400, 401, 403, 404] })
+  dimensions(@Param() { id }: IdParamDto, @Body() dto: UpdateDimensionsDto) {
+    return this.products.updateDimensions(id, dto);
   }
 
   @Roles(...ADMIN_WRITE) @Delete(":id")

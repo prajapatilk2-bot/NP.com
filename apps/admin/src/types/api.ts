@@ -26,6 +26,7 @@ export interface CategoryRef { id: string; name: string; slug: string }
 export interface Product {
   id: string; slug: string; name: string; description: string | null; shortDescription: string | null;
   isActive: boolean; isFeatured: boolean; metaTitle: string | null; metaDescription: string | null; metaKeywords?: string | null; ogImage?: string | null; canonicalUrl?: string | null; faqItems?: unknown; tags: string[];
+  lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null; weightGrams?: number | null;
   images: ProductImage[]; variants: ProductVariant[]; categories: CategoryRef[]; minPrice: number | null; inStock: boolean; createdAt: string;
 }
 

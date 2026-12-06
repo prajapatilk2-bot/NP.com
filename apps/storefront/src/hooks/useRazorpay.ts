@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { createRazorpayOrder, verifyPayment } from "@/lib/api/payments";
+import { createRazorpayOrder, createTokenOrder, verifyPayment } from "@/lib/api/payments";
 import type { Customer } from "@/types/api";
 
 declare global {
@@ -30,6 +30,10 @@ function loadRazorpay(): Promise<boolean> {
 
 export type PayResult =
   | { status: "paid"; orderNumber: string }
+  | { status: "failed" | "dismissed" | "unavailable" | "error"; message: string };
+
+export type TokenResult =
+  | { status: "paid"; tokenAmount: number; tokenOrderId: string; tokenPaymentId: string; tokenSignature: string }
   | { status: "failed" | "dismissed" | "unavailable" | "error"; message: string };
 
 /** Opens Razorpay for an existing (unpaid) order and verifies the payment server-side. */
@@ -71,5 +75,32 @@ export function useRazorpay() {
     }
   }, []);
 
-  return { pay, paying };
+  /** Partial COD: pays ONLY the token. Nothing is verified here — the order API verifies the signature before accepting the order. */
+  const payToken = useCallback(async (input: { pendingRef: string; amount: number; cartId: string }, customer: Customer | null): Promise<TokenResult> => {
+    setPaying(true);
+    try {
+      const created = await createTokenOrder({ orderId: input.pendingRef, amount: input.amount, cartId: input.cartId });
+      if (created.error) {
+        if (created.error.status === 503) return { status: "unavailable", message: "Payment system is being set up. Contact support." };
+        return { status: "error", message: created.error.message };
+      }
+      if (!(await loadRazorpay()) || !window.Razorpay) return { status: "error", message: "Could not load the payment window. Check your connection and try again." };
+      const rz = created.data;
+      return await new Promise<TokenResult>((resolve) => {
+        const instance = new (window.Razorpay as NonNullable<Window["Razorpay"]>)({
+          key: rz.keyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID, amount: rz.amount, currency: rz.currency, order_id: rz.razorpayOrderId, name: "NutroPact", description: "Order confirmation payment",
+          prefill: { name: customer ? `${customer.firstName} ${customer.lastName}`.trim() : undefined, email: customer?.email, contact: customer?.phone ?? undefined },
+          theme: { color: "#FF6B00" },
+          modal: { ondismiss: () => resolve({ status: "dismissed", message: "Payment was cancelled. You can try again." }) },
+          handler: (r: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => resolve({ status: "paid", tokenAmount: rz.tokenAmount, tokenOrderId: r.razorpay_order_id, tokenPaymentId: r.razorpay_payment_id, tokenSignature: r.razorpay_signature }),
+        });
+        instance.on("payment.failed", (r) => resolve({ status: "failed", message: r.error?.description ?? "Payment failed. Please try again." }));
+        instance.open();
+      });
+    } finally {
+      setPaying(false);
+    }
+  }, []);
+
+  return { pay, payToken, paying };
 }

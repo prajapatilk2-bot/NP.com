@@ -1,3 +1,8 @@
+import { InjectQueue } from "@nestjs/bull";
+import type { Queue } from "bull";
+import { RazorpayService } from "../payments/razorpay.service";
+import { Q_AUTOMATION } from "../shipping/shipping.constants";
+import { ShippingSettingsService } from "../shipping/shipping-settings.service";
 import { RecommendationsService } from "../recommendations/recommendations.service";
 import { TriggerService } from "../automation/trigger.service";
 import { AttributionService } from "../advertising/attribution/attribution.service";
@@ -15,7 +20,7 @@ import { toJson } from "../../common/utils/json.util";
 import { CartRef, CartService } from "../cart/cart.service";
 import { CouponsService } from "../coupons/coupons.service";
 import { InventoryService } from "../inventory/inventory.service";
-import type { AdminOrderQueryDto, CreateOrderDto, TrackOrderQueryDto, UpdateFulfillmentDto, UpdateOrderStatusDto } from "./dto/order.dto";
+import type { AdminOrderQueryDto, CreateOrderDto, CreateTokenOrderDto, TrackOrderQueryDto, UpdateFulfillmentDto, UpdateOrderStatusDto } from "./dto/order.dto";
 
 const money = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -42,6 +47,7 @@ const CUSTOMER_ORDER_ARGS = {
   },
 } satisfies Prisma.OrderDefaultArgs;
 
+type CartItemsForPricing = Awaited<ReturnType<OrdersService["loadCartItems"]>>;
 type Actor = { type: "customer" | "admin" | "system"; id?: string };
 
 @Injectable()
@@ -59,7 +65,15 @@ export class OrdersService {
     private readonly cache: CacheService,
     private readonly attribution: AttributionService,
     private readonly integrations: IntegrationsService,
+    private readonly razorpay: RazorpayService,
+    private readonly shippingSettings: ShippingSettingsService,
+    @InjectQueue(Q_AUTOMATION) private readonly shippingQueue: Queue,
   ) {}
+
+  /** Fire-and-forget: shipping automation must never block or fail order creation. */
+  private initiateShipping(orderId: string) {
+    this.shippingQueue.add({ orderId, stage: "START" }, { jobId: `start-${orderId}`, removeOnComplete: true, removeOnFail: 50, attempts: 1 }).catch((e: Error) => this.logger.error(`could not enqueue shipping for ${orderId}: ${e.message}`));
+  }
 
   // ── create ──────────────────────────────────────────────────────────────
 
@@ -71,40 +85,17 @@ export class OrdersService {
 
     // The caller must own the cart (customer id, or the guest token).
     const cart = await this.cart.findOwned(ref, dto.cartId);
-    const items = await this.prisma.cartItem.findMany({
-      where: { cartId: cart.id }, orderBy: { addedAt: "asc" },
-      include: { variant: { include: { product: { select: { id: true, name: true, isActive: true } }, images: { orderBy: { sortOrder: "asc" }, take: 1 } } }, product: { select: { images: { orderBy: { sortOrder: "asc" }, take: 1 } } } },
-    });
+    const items = await this.loadCartItems(cart.id);
     if (!items.length) throw new BadRequestException("Your cart is empty");
 
     const shippingAddress = await this.resolveAddress(customerId, dto.shippingAddressId, dto.shippingAddress);
     const billingAddress = dto.billingAddressId || dto.billingAddress ? await this.resolveAddress(customerId, dto.billingAddressId, dto.billingAddress) : shippingAddress;
 
-    // Price from the CURRENT variant price — never trust priceAtAdd or the client.
-    const lines = items.map((i) => {
-      if (!i.variant.isActive || !i.variant.product.isActive) {
-        throw new ConflictException({ message: `"${i.variant.product.name}" is no longer available`, code: "ITEM_UNAVAILABLE", itemId: i.id });
-      }
-      const price = Number(i.variant.price);
-      return { item: i, price, total: money(price * i.quantity) };
-    });
-    const subtotal = money(lines.reduce((s, l) => s + l.total, 0));
+    const { lines, subtotal, discountAmount, shippingAmount, taxAmount, totalAmount, couponId } = await this.priceCart(customerId, cart.id, items);
 
-    let discountAmount = 0;
-    let freeShipping = false;
-    let couponId: string | undefined;
-    const code = await this.cart.appliedCode(cart.id);
-    if (code) {
-      const res = await this.coupons.evaluate(code, { orderAmount: subtotal, customerId, lines: lines.map((l) => ({ productId: l.item.productId, total: l.total })) });
-      if (!res.valid) throw new ConflictException({ message: res.message, code: "COUPON_INVALID" });
-      discountAmount = res.discountAmount;
-      freeShipping = res.freeShipping;
-      couponId = res.couponId;
-    }
-    const shippingAmount = await this.shipping(money(subtotal - discountAmount), freeShipping);
-    const taxAmount = 0; // TODO(Phase 2): GST. Catalogue prices are treated as tax-inclusive for now.
-    const totalAmount = money(subtotal - discountAmount + shippingAmount + taxAmount);
-    if (totalAmount <= 0) throw new BadRequestException("Order total must be greater than zero"); // TODO: zero-value (100% discount) orders
+    const method = dto.paymentMethod ?? "PREPAID";
+    if (method === "COD" && (await this.shippingSettings.get("shipping.cod_enabled")) === "false") throw new ConflictException("Cash on delivery is not available");
+    const tokenAmount = method === "PARTIAL_COD" ? await this.verifyToken(dto, cart.id, customerId, totalAmount) : 0;
 
     // Spread the discount over lines proportionally; remainder goes to the last line so the sum is exact.
     let allocated = 0;
@@ -121,7 +112,8 @@ export class OrdersService {
           data: {
             orderNumber, customerId: customerId ?? null,
             guestEmail: customerId ? null : dto.guestEmail, guestPhone: customerId ? null : dto.guestPhone,
-            subtotal, discountAmount, shippingAmount, taxAmount, totalAmount, currency: "INR",
+            subtotal, discountAmount, shippingAmount, taxAmount, totalAmount, currency: "INR", paymentMethod: method,
+            ...(method === "PARTIAL_COD" ? { status: OrderStatus.CONFIRMED } : {}), // token verified → confirmed immediately (balance is collected on delivery)
             // Remembered (only when the visitor consented, i.e. the header was sent) so ad attribution can find clicks for guest orders too.
             ...(anonymousId || ad ? { metadata: toJson({ ...(anonymousId ? { anonymousId } : {}), ...(ad ? { adContext: ad } : {}) }) } : {}), // adContext only exists for buyers who consented to ad tracking (the storefront sends X-Ad-Cookies only then)
             notes: dto.notes, shippingAddress: toJson(shippingAddress), billingAddress: toJson(billingAddress),
@@ -133,8 +125,15 @@ export class OrdersService {
                 price: l.price, quantity: l.item.quantity, discountAmount: lineDiscounts[idx] ?? 0, totalAmount: money(l.total - (lineDiscounts[idx] ?? 0)),
               })),
             },
-            statusHistory: { create: { fromStatus: null, toStatus: OrderStatus.PENDING, note: "Order placed", createdBy: customerId ?? "guest" } },
-            payments: { create: { provider: PaymentProvider.RAZORPAY, amount: totalAmount, currency: "INR", status: PaymentTransactionStatus.PENDING } },
+            statusHistory: { create: [
+              { fromStatus: null, toStatus: OrderStatus.PENDING, note: "Order placed", createdBy: customerId ?? "guest" },
+              ...(method === "PARTIAL_COD" ? [{ fromStatus: OrderStatus.PENDING, toStatus: OrderStatus.CONFIRMED, note: `Token payment of ₹${tokenAmount} verified; balance due on delivery`, createdBy: "payment" }] : []),
+            ] },
+            payments: { create: method === "PARTIAL_COD"
+              ? { provider: PaymentProvider.RAZORPAY, amount: tokenAmount, currency: "INR", status: PaymentTransactionStatus.CAPTURED, providerOrderId: dto.tokenOrderId, providerPaymentId: dto.tokenPaymentId, capturedAt: new Date() }
+              : method === "COD" ? { provider: PaymentProvider.MANUAL, amount: totalAmount, currency: "INR", status: PaymentTransactionStatus.PENDING }
+              : { provider: PaymentProvider.RAZORPAY, amount: totalAmount, currency: "INR", status: PaymentTransactionStatus.PENDING } },
+            ...(method === "PARTIAL_COD" ? { partialCodPayment: { create: { tokenAmount, remainingAmount: money(totalAmount - tokenAmount), razorpayOrderId: dto.tokenOrderId, razorpayPaymentId: dto.tokenPaymentId, status: "PAID", paidAt: new Date() } } } : {}),
           },
           include: { payments: true },
         });
@@ -142,6 +141,7 @@ export class OrdersService {
         // Lock-ordered reservation (sorted by variant) so concurrent checkouts can't deadlock.
         for (const l of [...lines].sort((a, b) => a.item.variantId.localeCompare(b.item.variantId))) {
           await this.inventory.reserveStock(l.item.variantId, l.item.quantity, created.id, tx);
+          if (method === "PARTIAL_COD") await this.inventory.commitReservation(l.item.variantId, l.item.quantity, tx);
         }
         if (couponId) await this.coupons.recordUsage(tx, { couponId, orderId: created.id, customerId, discountAmount });
         await this.cart.deleteCart(cart.id, tx);
@@ -154,11 +154,105 @@ export class OrdersService {
       void this.cache.del(customer360Key(customerId));
       this.identity.linkInBackground(anonymousId, customerId, "checkout");
     }
+    if (method === "PARTIAL_COD") { // confirmed order: same side effects as a captured payment, then shipping
+      this.attribution.attributeInBackground(order.id); this.integrations.onOrderConfirmedInBackground(order.id); this.automation.fireOrderPlaced(order.id); this.recommendations.markConvertedInBackground(order.id);
+    }
+    if (method !== "PREPAID") this.initiateShipping(order.id); // prepaid starts after the payment is verified (PaymentsService.markPaid)
     const payment = order.payments[0];
     return {
       orderId: order.id, orderNumber: order.orderNumber, totalAmount: order.totalAmount, currency: order.currency,
-      paymentDetails: { paymentId: payment?.id, provider: payment?.provider, amount: payment?.amount, currency: payment?.currency, status: payment?.status, nextStep: "POST /api/v1/payments/create-order" },
+      paymentDetails: { paymentId: payment?.id, provider: payment?.provider, amount: payment?.amount, currency: payment?.currency, status: payment?.status, nextStep: method === "PREPAID" ? "POST /api/v1/payments/create-order" : method === "COD" ? "Awaiting WhatsApp confirmation" : "None — token payment verified" }, paymentMethod: method,
     };
+  }
+
+  /** Prices a cart from CURRENT variant prices (never the client): lines, coupon, shipping, total. */
+  private async priceCart(customerId: string | undefined, cartId: string, items: CartItemsForPricing) {
+    // Price from the CURRENT variant price — never trust priceAtAdd or the client.
+    const lines = items.map((i) => {
+      if (!i.variant.isActive || !i.variant.product.isActive) {
+        throw new ConflictException({ message: `"${i.variant.product.name}" is no longer available`, code: "ITEM_UNAVAILABLE", itemId: i.id });
+      }
+      const price = Number(i.variant.price);
+      return { item: i, price, total: money(price * i.quantity) };
+    });
+    const subtotal = money(lines.reduce((s, l) => s + l.total, 0));
+
+    let discountAmount = 0;
+    let freeShipping = false;
+    let couponId: string | undefined;
+    const code = await this.cart.appliedCode(cartId);
+    if (code) {
+      const res = await this.coupons.evaluate(code, { orderAmount: subtotal, customerId, lines: lines.map((l) => ({ productId: l.item.productId, total: l.total })) });
+      if (!res.valid) throw new ConflictException({ message: res.message, code: "COUPON_INVALID" });
+      discountAmount = res.discountAmount;
+      freeShipping = res.freeShipping;
+      couponId = res.couponId;
+    }
+    const shippingAmount = await this.shipping(money(subtotal - discountAmount), freeShipping);
+    const taxAmount = 0; // TODO(Phase 2): GST. Catalogue prices are treated as tax-inclusive for now.
+    const totalAmount = money(subtotal - discountAmount + shippingAmount + taxAmount);
+    if (totalAmount <= 0) throw new BadRequestException("Order total must be greater than zero"); // TODO: zero-value (100% discount) orders
+
+    return { lines, subtotal, discountAmount, freeShipping, couponId, shippingAmount, taxAmount, totalAmount };
+  }
+
+  private async loadCartItems(cartId: string) {
+    return this.prisma.cartItem.findMany({
+      where: { cartId }, orderBy: { addedAt: "asc" },
+      include: { variant: { include: { product: { select: { id: true, name: true, isActive: true } }, images: { orderBy: { sortOrder: "asc" }, take: 1 } } }, product: { select: { images: { orderBy: { sortOrder: "asc" }, take: 1 } } } },
+    });
+  }
+
+  // ── partial COD token order ─────────────────────────────────────────────
+
+  /** Opens a Razorpay order for the TOKEN amount only. The amount is computed server-side; the client's `amount` must match. */
+  async createTokenOrder(user: AuthUser | undefined, ref: CartRef, dto: CreateTokenOrderDto) {
+    const customerId = user?.type === "customer" ? user.id : undefined;
+    const cart = await this.cart.findOwned(ref, dto.cartId);
+    const items = await this.loadCartItems(cart.id);
+    if (!items.length) throw new BadRequestException("Your cart is empty");
+    const { totalAmount } = await this.priceCart(customerId, cart.id, items);
+    const cfg = await this.shippingSettings.partialCodConfig(totalAmount);
+    if (!cfg.enabled) throw new ConflictException("Partial COD is not available");
+    if (Math.abs(cfg.amount - dto.amount) > 0.009) throw new ConflictException({ message: "The token amount has changed — please refresh checkout", code: "TOKEN_MISMATCH", expected: cfg.amount });
+    await this.razorpay.assertConfigured();
+    const rzp = await this.razorpay.createOrder({ amountPaise: Math.round(cfg.amount * 100), currency: "INR", receipt: `tok_${dto.orderId}`.slice(0, 40), notes: { purpose: "partial_cod_token", cartId: cart.id, pendingRef: dto.orderId } });
+    await this.cache.setJson(`token-order:${rzp.id}`, { cartId: cart.id, tokenAmount: cfg.amount, owner: customerId ?? `guest:${cart.id}` }, 3600);
+    return { razorpayOrderId: rzp.id, amount: Math.round(cfg.amount * 100), tokenAmount: cfg.amount, currency: "INR", keyId: await this.razorpay.publicKeyId(), remainingAmount: money(totalAmount - cfg.amount) };
+  }
+
+  /** Verifies the token payment (signature + server-side binding) before any order exists. Throws on any mismatch. */
+  private async verifyToken(dto: CreateOrderDto, cartId: string, customerId: string | undefined, totalAmount: number) {
+    if (!dto.tokenAmount || !dto.tokenPaymentId || !dto.tokenOrderId || !dto.tokenSignature) throw new BadRequestException("PARTIAL_COD requires tokenAmount, tokenPaymentId, tokenOrderId and tokenSignature");
+    await this.razorpay.assertConfigured();
+    if (!(await this.razorpay.verifyCheckoutSignature(dto.tokenOrderId, dto.tokenPaymentId, dto.tokenSignature))) {
+      this.logger.warn("Invalid partial-COD token signature");
+      throw new BadRequestException({ message: "Payment signature verification failed", code: "INVALID_SIGNATURE" });
+    }
+    const binding = await this.cache.getJson<{ cartId: string; tokenAmount: number; owner: string }>(`token-order:${dto.tokenOrderId}`);
+    if (!binding || binding.cartId !== cartId || binding.owner !== (customerId ?? `guest:${cartId}`)) throw new BadRequestException({ message: "Token payment does not belong to this cart", code: "TOKEN_NOT_BOUND" });
+    const cfg = await this.shippingSettings.partialCodConfig(totalAmount);
+    if (!cfg.enabled || Math.abs(binding.tokenAmount - dto.tokenAmount) > 0.009 || Math.abs(binding.tokenAmount - cfg.amount) > 0.009) {
+      // Money was taken for an amount that no longer matches the cart — staff must refund/resolve.
+      this.logger.warn(`Token payment ${dto.tokenPaymentId} does not match the current cart total — refund required`);
+      throw new ConflictException({ message: "Your cart changed after the token payment. Contact support for a refund or retry checkout.", code: "TOKEN_MISMATCH" });
+    }
+    if (await this.prisma.partialCodPayment.findFirst({ where: { razorpayPaymentId: dto.tokenPaymentId }, select: { id: true } })) throw new ConflictException("This token payment was already used for an order");
+    return binding.tokenAmount;
+  }
+
+  /** COD order confirmed (customer WhatsApp YES or staff): PENDING → CONFIRMED and the reservation becomes a real deduction. */
+  async confirmCodOrder(orderId: string, actor: string) {
+    let confirmed = false;
+    await this.prisma.$transaction(async (tx) => {
+      const n = await tx.order.updateMany({ where: { id: orderId, status: OrderStatus.PENDING, paymentMethod: "COD" }, data: { status: OrderStatus.CONFIRMED } });
+      if (n.count === 0) return;
+      confirmed = true;
+      for (const it of await tx.orderItem.findMany({ where: { orderId } })) await this.inventory.commitReservation(it.variantId, it.quantity, tx);
+      await tx.orderStatusHistory.create({ data: { orderId, fromStatus: OrderStatus.PENDING, toStatus: OrderStatus.CONFIRMED, note: "COD order confirmed", createdBy: actor } });
+    });
+    if (confirmed) { this.attribution.attributeInBackground(orderId); this.integrations.onOrderConfirmedInBackground(orderId); this.automation.fireOrderPlaced(orderId); this.recommendations.markConvertedInBackground(orderId); }
+    return confirmed;
   }
 
   // ── customer reads / cancel ─────────────────────────────────────────────
@@ -223,17 +317,22 @@ export class OrdersService {
       }
       const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
       const wasPaid = order.paymentStatus === PaymentStatus.PAID;
+      // Stock was committed (deducted) for paid orders, and for COD / partial-COD orders once they were confirmed.
+      const committed = wasPaid || (before?.status === OrderStatus.CONFIRMED && order.paymentMethod !== "PREPAID");
+      const tokenPaid = order.paymentMethod === "PARTIAL_COD";
       for (const it of order.items) {
-        if (wasPaid) await this.inventory.restock(it.variantId, it.quantity, tx);
+        if (committed) await this.inventory.restock(it.variantId, it.quantity, tx);
         else await this.inventory.releaseStock(it.variantId, it.quantity, tx);
       }
       await this.coupons.releaseUsage(tx, orderId);
       await tx.payment.updateMany({ where: { orderId, status: PaymentTransactionStatus.PENDING }, data: { status: PaymentTransactionStatus.FAILED, failureReason: "Order cancelled" } });
-      if (wasPaid) await tx.$executeRaw`UPDATE "Order" SET "metadata" = jsonb_set(COALESCE("metadata", '{}'::jsonb), '{refundRequired}', 'true'::jsonb) WHERE "id" = ${orderId}`;
+      if (wasPaid || tokenPaid) await tx.$executeRaw`UPDATE "Order" SET "metadata" = jsonb_set(COALESCE("metadata", '{}'::jsonb), '{refundRequired}', 'true'::jsonb) WHERE "id" = ${orderId}`;
       await tx.orderStatusHistory.create({
-        data: { orderId, fromStatus: before?.status ?? null, toStatus: OrderStatus.CANCELLED, note: wasPaid ? `${note} — refund required` : note, createdBy: actor.id ?? actor.type },
+        data: { orderId, fromStatus: before?.status ?? null, toStatus: OrderStatus.CANCELLED, note: wasPaid || tokenPaid ? `${note} — refund required` : note, createdBy: actor.id ?? actor.type },
       });
     });
+    // Best effort: cancel any courier booking (runs in the shipping queue; never blocks the cancellation).
+    this.shippingQueue.add({ orderId, stage: "CANCEL_SHIPMENT" }, { removeOnComplete: true, removeOnFail: 50, attempts: 1 }).catch((e: Error) => this.logger.warn(`could not enqueue shipment cancel for ${orderId}: ${e.message}`));
     return { id: orderId, status: OrderStatus.CANCELLED };
   }
 

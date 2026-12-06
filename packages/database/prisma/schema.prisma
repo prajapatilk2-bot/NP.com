@@ -111,6 +111,11 @@ model Product {
   isActive         Boolean  @default(true)
   isFeatured       Boolean  @default(false)
   metaTitle        String?
+  /// Used by the packaging bin-packing algorithm; products without dimensions need manual packaging.
+  lengthCm         Float?
+  widthCm          Float?
+  heightCm         Float?
+  weightGrams      Float?
   metaDescription  String?
   metaKeywords     String?
   ogImage          String?
@@ -396,9 +401,14 @@ model Order {
   shippingAddress   Json
   billingAddress    Json
   metadata          Json              @default("{}")
+  /// PREPAID (Razorpay), COD (full cash on delivery) or PARTIAL_COD (token paid upfront, rest on delivery).
+  paymentMethod     String            @default("PREPAID")
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
+  shipment          Shipment?
+  codConfirmation   CodConfirmation?
+  partialCodPayment PartialCodPayment?
   customer      Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items         OrderItem[]
   payments      Payment[]
@@ -1243,4 +1253,208 @@ model RecommendationClick {
   @@index([createdAt])
   @@index([customerId, converted])
   @@index([anonymousId, converted])
+}
+
+
+// ── Shipping automation ────────────────────────────────────────────────────
+
+enum ShippingProviderType {
+  SHIPROCKET
+  DELHIVERY
+  CUSTOM
+}
+
+enum ShipmentStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  PICKUP_SCHEDULED
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  NDR
+  RTO_INITIATED
+  RTO_DELIVERED
+  CANCELLED
+}
+
+enum NdrStatus {
+  OPEN
+  REATTEMPT_REQUESTED
+  RESOLVED
+  RTO
+}
+
+enum CodConfirmationStatus {
+  SENT
+  CONFIRMED
+  REJECTED
+  EXPIRED
+  NOT_REQUIRED
+}
+
+enum ShippingZoneType {
+  METRO
+  TIER2
+  TIER3
+  REST
+}
+
+model PackagingMaterial {
+  id             String   @id @default(cuid())
+  name           String
+  lengthCm       Float
+  widthCm        Float
+  heightCm       Float
+  /// Tare weight of the packaging itself.
+  weightGrams    Float
+  /// Maximum load it can carry.
+  maxWeightGrams Float
+  stock          Int      @default(0)
+  reorderLevel   Int      @default(10)
+  isActive       Boolean  @default(true)
+  costPrice      Float    @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  shipments Shipment[]
+
+  @@index([isActive])
+}
+
+/// Credentials live in the Settings table (shipping.provider.{id}.*), never in this table.
+model ShippingProvider {
+  id        String               @id @default(cuid())
+  name      String               @unique
+  type      ShippingProviderType
+  isEnabled Boolean              @default(false)
+  priority  Int                  @default(0)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+
+  shipments Shipment[]
+
+  @@index([isEnabled])
+}
+
+model ShippingZone {
+  id              String           @id @default(cuid())
+  name            String
+  zoneType        ShippingZoneType
+  pincodeFrom     String
+  pincodeTo       String
+  maxDeliveryDays Int
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([pincodeFrom, pincodeTo])
+}
+
+model Shipment {
+  id                    String             @id @default(cuid())
+  orderId               String             @unique
+  order                 Order              @relation(fields: [orderId], references: [id])
+  /// Optional: the shipment record is created at the packaging stage, before a courier/provider has been chosen.
+  providerId            String?
+  provider              ShippingProvider?  @relation(fields: [providerId], references: [id])
+  packagingId           String?
+  packaging             PackagingMaterial? @relation(fields: [packagingId], references: [id])
+
+  awb                   String?
+  courierName           String?
+  courierCode           String?
+  providerShipmentId    String?
+  labelUrl              String?
+  invoiceUrl            String?
+  trackingUrl           String?
+
+  totalWeightGrams      Float?
+  declaredValue         Float?
+
+  status                ShipmentStatus     @default(PENDING_VERIFICATION)
+  needsManualPackaging  Boolean            @default(false)
+  verifiedAt            DateTime?
+  verifiedBy            String?
+  handedToCourierAt     DateTime?
+  deliveredAt           DateTime?
+  /// Set once RTO stock has been added back to inventory (guards against double restocking).
+  restockedAt           DateTime?
+
+  estimatedDeliveryDate DateTime?
+  providerResponse      Json?
+
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  ndrRecords     NdrRecord[]
+  trackingEvents ShipmentTracking[]
+
+  @@index([status])
+  @@index([awb])
+  @@index([createdAt])
+}
+
+model ShipmentTracking {
+  id          String    @id @default(cuid())
+  shipmentId  String
+  shipment    Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  status      String
+  location    String?
+  description String?
+  timestamp   DateTime
+  notifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([shipmentId])
+  @@index([timestamp])
+}
+
+model NdrRecord {
+  id                   String    @id @default(cuid())
+  shipmentId           String
+  shipment             Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  reason               String
+  attempts             Int       @default(1)
+  status               NdrStatus @default(OPEN)
+  customerNotifiedAt   DateTime?
+  reattemptRequestedAt DateTime?
+  resolvedAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([status])
+  @@index([shipmentId])
+}
+
+model CodConfirmation {
+  id             String                @id @default(cuid())
+  orderId        String                @unique
+  order          Order                 @relation(fields: [orderId], references: [id])
+  phone          String
+  status         CodConfirmationStatus @default(SENT)
+  sentAt         DateTime              @default(now())
+  confirmedAt    DateTime?
+  reminderSentAt DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model PartialCodPayment {
+  id                String    @id @default(cuid())
+  orderId           String    @unique
+  order             Order     @relation(fields: [orderId], references: [id])
+  tokenAmount       Float
+  remainingAmount   Float
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  status            String    @default("PENDING")
+  paidAt            DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([status])
+  @@index([razorpayPaymentId])
 }
