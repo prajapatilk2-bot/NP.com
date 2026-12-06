@@ -103,6 +103,33 @@ export class AnalyticsReportsService {
     return [...agg.entries()].map(([source, a]) => ({ source, sessions: a.sessions, conversions: a.conversions, revenue: money(a.revenue) })).sort((a, b) => b.sessions - a.sessions);
   }
 
+  /** Order-level UTM attribution (last 30 days, cancelled orders excluded). Values come only from URL params captured at order time. */
+  async utmSources() {
+    const since = new Date(Date.now() - 30 * DAY);
+    const orders = await this.prisma.order.findMany({
+      where: { createdAt: { gte: since }, status: { not: OrderStatus.CANCELLED } },
+      select: { totalAmount: true, utmSource: true, utmMedium: true, utmCampaign: true },
+    });
+    const PAID = new Set(["cpc", "ppc", "paid", "paid_social", "paidsocial", "paid-social", "cpm", "display", "paid_search", "retargeting", "ads"]);
+    const bySource = new Map<string, { orders: number; revenue: number }>(), byCampaign = new Map<string, { orders: number; revenue: number }>();
+    const split = { organic: { orders: 0, revenue: 0 }, paid: { orders: 0, revenue: 0 } };
+    const bump = (m: Map<string, { orders: number; revenue: number }>, k: string, amt: number) => { const a = m.get(k) ?? { orders: 0, revenue: 0 }; a.orders += 1; a.revenue += amt; m.set(k, a); };
+    for (const o of orders) {
+      const amt = Number(o.totalAmount);
+      if (o.utmSource) bump(bySource, o.utmSource, amt);
+      if (o.utmCampaign) bump(byCampaign, o.utmCampaign, amt);
+      const bucket = o.utmMedium && PAID.has(o.utmMedium.toLowerCase()) ? split.paid : split.organic;
+      bucket.orders += 1; bucket.revenue += amt;
+    }
+    const top = (m: Map<string, { orders: number; revenue: number }>, by: "orders" | "revenue", key: string) =>
+      [...m.entries()].map(([k, v]) => ({ [key]: k, orders: v.orders, revenue: Math.round(v.revenue * 100) / 100 })).sort((a, b) => (b as any)[by] - (a as any)[by]).slice(0, 10);
+    return {
+      topSources: top(bySource, "orders", "source"), topCampaigns: top(byCampaign, "revenue", "campaign"),
+      organicVsPaid: { organic: { orders: split.organic.orders, revenue: Math.round(split.organic.revenue * 100) / 100 }, paid: { orders: split.paid.orders, revenue: Math.round(split.paid.revenue * 100) / 100 } },
+      totalOrders: orders.length,
+    };
+  }
+
   /** 8 weekly signup cohorts. weekN = % of the cohort that placed an order in week N after signup week (week0 = 100% by definition: acquired). null = week not reached yet. */
   async cohorts() {
     const thisWeek = startOfWeek(new Date());

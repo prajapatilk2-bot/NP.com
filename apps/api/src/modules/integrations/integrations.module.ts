@@ -9,12 +9,13 @@ import { IntegrationsController } from "./integrations.controller";
 import { INTEGRATION_QUEUE } from "./integrations.constants";
 import { IntegrationsService } from "./integrations.service";
 import { MetaService } from "./meta/meta.service";
+import { PinterestService } from "./pinterest/pinterest.service";
 import { TikTokService } from "./tiktok/tiktok.service";
 
 @Module({
   imports: [BullModule.registerQueue({ name: INTEGRATION_QUEUE })],
   controllers: [IntegrationsController],
-  providers: [IntegrationConfigService, HashedAudienceService, IntegrationEventQueueService, IntegrationEventProcessor, MetaService, GoogleService, TikTokService, IntegrationsService],
-  exports: [IntegrationsService, IntegrationConfigService, HashedAudienceService, MetaService, GoogleService, TikTokService],
+  providers: [IntegrationConfigService, HashedAudienceService, IntegrationEventQueueService, IntegrationEventProcessor, MetaService, GoogleService, TikTokService, PinterestService, IntegrationsService],
+  exports: [IntegrationsService, IntegrationConfigService, HashedAudienceService, MetaService, GoogleService, TikTokService, PinterestService],
 })
 export class IntegrationsModule {}

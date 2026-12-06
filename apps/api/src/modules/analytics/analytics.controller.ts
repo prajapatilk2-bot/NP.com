@@ -96,6 +96,10 @@ export class AdminAnalyticsController {
     return this.reports.topProducts(q);
   }
 
+  @Get("utm-sources")
+  @ApiDoc("Order-level UTM attribution: top sources, top campaigns, organic vs paid (30 days)", { errors: [401, 403] })
+  utm() { return this.reports.utmSources(); }
+
   @Get("traffic-sources")
   @ApiDoc("Sessions, conversions and revenue per UTM source", { errors: [400, 401, 403] })
   traffic(@Query() q: TrafficQueryDto) {

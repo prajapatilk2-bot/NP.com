@@ -41,12 +41,13 @@ export class IntegrationConfigService {
       case AdPlatform.META: return !!v["integration.meta_access_token"] && !!(v["integration.meta_dataset_id"] || v["integration.meta_pixel_id"]);
       case AdPlatform.GOOGLE: return !!v["integration.google_measurement_id"] && !!v["integration.google_api_secret"];
       case AdPlatform.TIKTOK: return !!v["integration.tiktok_pixel_id"] && !!v["integration.tiktok_access_token"];
+      case AdPlatform.PINTEREST: return !!v["integration.pinterest_access_token"] && !!v["integration.pinterest_ad_account_id"];
       default: return false;
     }
   }
 
   async anyConfigured(): Promise<boolean> {
-    return (await this.isConfigured(AdPlatform.META)) || (await this.isConfigured(AdPlatform.GOOGLE)) || (await this.isConfigured(AdPlatform.TIKTOK));
+    return (await this.isConfigured(AdPlatform.META)) || (await this.isConfigured(AdPlatform.GOOGLE)) || (await this.isConfigured(AdPlatform.TIKTOK)) || (await this.isConfigured(AdPlatform.PINTEREST));
   }
 
   /** Google Ads (conversion adjustments + Customer Match) needs OAuth credentials on top of the customer id and developer token. */

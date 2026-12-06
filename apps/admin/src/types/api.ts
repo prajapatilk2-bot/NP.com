@@ -52,6 +52,7 @@ export interface OrderListRow {
 export interface OrderDetail extends Omit<OrderListRow, "_count"> {
   subtotal: Money; discountAmount: Money; shippingAmount: Money; taxAmount: Money; trackingNumber: string | null; notes: string | null;
   shippingAddress: Address; billingAddress: Address; guestPhone: string | null;
+  utmSource?: string | null; utmMedium?: string | null; utmCampaign?: string | null; utmContent?: string | null; utmTerm?: string | null;
   items: OrderItem[];
   payments: { id: string; provider: string; status: string; amount: Money; providerPaymentId: string | null; method: string | null; capturedAt: string | null }[];
   refunds: { id: string; amount: Money; reason: string | null; status: string; createdAt: string }[];

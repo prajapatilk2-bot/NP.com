@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { CategoryTiles } from "@/components/home/CategoryTiles";
 import { PersonalHeroBanner } from "@/components/home/PersonalHeroBanner";
 import { ProductRecommendations } from "@/components/recommendations/ProductRecommendations";
@@ -44,6 +45,8 @@ export default async function HomePage() {
       {organizationSchema(seo)}
       {websiteSchema(seo)}
       <PersonalHeroBanner initial={home.data?.banners[0] ?? null} />
+      <AdSlot placement="homepage" mode="inline" maxAds={2} className="mx-auto max-w-7xl px-4 pt-6 sm:px-6" />
+      <AdSlot placement="homepage" mode="popup" maxAds={1} />
       <ProductRecommendations title="For You" endpoint="/recommendations/for-you" sourceContext="homepage" />
       <ProductRecommendations title="Trending Now" endpoint="/recommendations/trending" sourceContext="homepage" />
       <CategoryTiles categories={categories} />

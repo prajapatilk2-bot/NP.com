@@ -10,16 +10,17 @@ export const GA4_ID = clean(process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID);
 export const GOOGLE_ADS_ID = clean(process.env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID);
 export const GOOGLE_ADS_LABEL = clean(process.env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_LABEL);
 export const TIKTOK_PIXEL_ID = clean(process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID);
+export const PINTEREST_PIXEL_ID = clean(process.env.NEXT_PUBLIC_PINTEREST_PIXEL_ID);
 
 type Fn = (...args: unknown[]) => void;
 declare global {
-  interface Window { fbq?: Fn; gtag?: Fn; ttq?: { track?: Fn; page?: Fn; load?: Fn } }
+  interface Window { fbq?: Fn; gtag?: Fn; ttq?: { track?: Fn; page?: Fn; load?: Fn }; pintrk?: Fn }
 }
 const live = () => typeof window !== "undefined" && hasAdConsent();
 
-type Pixel = "meta" | "gtag" | "ttq";
+type Pixel = "meta" | "gtag" | "ttq" | "pin";
 const READY: Record<Pixel, () => boolean> = {
-  meta: () => typeof window.fbq === "function", gtag: () => typeof window.gtag === "function", ttq: () => typeof window.ttq?.track === "function",
+  meta: () => typeof window.fbq === "function", gtag: () => typeof window.gtag === "function", ttq: () => typeof window.ttq?.track === "function", pin: () => typeof window.pintrk === "function",
 };
 const pending: { pixel: Pixel; run: () => void }[] = [];
 
@@ -46,7 +47,7 @@ export function flushPixelQueue(): void {
 /** True while queued events remain, or a configured pixel has not defined its API yet. */
 export function pixelsStillLoading(): boolean {
   try {
-    return pending.length > 0 || (!!META_PIXEL_ID && !READY.meta()) || (!!(GA4_ID || GOOGLE_ADS_ID) && !READY.gtag()) || (!!TIKTOK_PIXEL_ID && !READY.ttq());
+    return pending.length > 0 || (!!META_PIXEL_ID && !READY.meta()) || (!!(GA4_ID || GOOGLE_ADS_ID) && !READY.gtag()) || (!!TIKTOK_PIXEL_ID && !READY.ttq()) || (!!PINTEREST_PIXEL_ID && !READY.pin());
   } catch { return false; }
 }
 
@@ -65,4 +66,12 @@ export function ttqTrack(event: string, params: Record<string, unknown>, eventId
 }
 export function ttqPage(): void {
   try { if (live() && TIKTOK_PIXEL_ID) window.ttq?.page?.(); } catch { /* ignore */ }
+}
+
+/** Pinterest Tag: pintrk('track', event, data). Silent no-op when the tag is not configured or not loaded. */
+export function pintrkTrack(event: string, params?: Record<string, unknown>): void {
+  if (PINTEREST_PIXEL_ID) emit("pin", () => window.pintrk?.("track", event, params));
+}
+export function pintrkPage(): void {
+  try { if (live() && PINTEREST_PIXEL_ID) window.pintrk?.("page"); } catch { /* ignore */ }
 }

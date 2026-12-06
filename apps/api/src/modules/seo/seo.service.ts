@@ -35,13 +35,15 @@ export class SeoService {
   }
 
   async sitemapData() {
-    const [products, categories] = await Promise.all([
+    const [products, categories, blog] = await Promise.all([
       this.prisma.product.findMany({ where: { isActive: true }, select: { slug: true, updatedAt: true, isFeatured: true }, orderBy: { updatedAt: "desc" } }),
       this.prisma.productCategory.findMany({ where: { isActive: true }, select: { slug: true, updatedAt: true } }),
+      this.prisma.blogPost.findMany({ where: { status: "PUBLISHED" }, select: { slug: true, updatedAt: true }, orderBy: { publishedAt: "desc" } }),
     ]);
     return {
       products: products.map((p) => ({ slug: p.slug, updatedAt: p.updatedAt, priority: p.isFeatured ? 0.8 : 0.7 })),
       categories: categories.map((c) => ({ slug: c.slug, updatedAt: c.updatedAt })),
+      blog: blog.map((b) => ({ slug: b.slug, updatedAt: b.updatedAt })),
       staticPages: STATIC_PAGES,
     };
   }

@@ -38,6 +38,7 @@ import { SeoModule } from "./modules/seo/seo.module";
 import { RecommendationsModule } from "./modules/recommendations/recommendations.module";
 import { SegmentsModule } from "./modules/segments/segments.module";
 import { SettingsModule } from "./modules/settings/settings.module";
+import { MarketingModule } from "./modules/marketing/marketing.module";
 
 @Module({
   imports: [
@@ -77,6 +78,7 @@ import { SettingsModule } from "./modules/settings/settings.module";
     AutomationModule,
     RecommendationsModule,
     SeoModule,
+    MarketingModule,
     PredictiveModule,
     ShippingModule,
     MobileModule,

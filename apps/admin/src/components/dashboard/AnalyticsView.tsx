@@ -11,6 +11,7 @@ import { Input, Select } from "@/components/ui/FormField";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
+import { TrafficSources } from "@/components/marketing/TrafficSources";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { usePaged } from "@/hooks/usePaged";
 import { getAnalyticsEvents, getCohorts, getFunnel, getOverview, getRevenue, getTopProducts, getTrafficSources, type CohortRow, type Funnel, type Period, type RevenuePoint, type TopProduct, type TrafficSource } from "@/lib/api/analytics";
@@ -245,7 +246,7 @@ export function AnalyticsView() {
         <TabsContent value="revenue"><RevenueTab /></TabsContent>
         <TabsContent value="funnel"><FunnelTab /></TabsContent>
         <TabsContent value="products"><ProductsTab /></TabsContent>
-        <TabsContent value="traffic"><TrafficTab /></TabsContent>
+        <TabsContent value="traffic"><TrafficTab /><TrafficSources /></TabsContent>
         <TabsContent value="cohorts"><CohortsTab /></TabsContent>
         <TabsContent value="events"><EventsTab /></TabsContent>
       </Tabs>

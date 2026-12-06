@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FaqAccordion } from "@/components/product/FaqAccordion";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { CatalogView } from "@/components/product/CatalogView";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { getCategory } from "@/lib/api/categories";
@@ -60,6 +61,7 @@ export default async function CategoryPage({ params, searchParams }: { params: {
       <Breadcrumb items={[{ label: "Home", href: "/" }, ...breadcrumbs.map((b, i) => ({ label: b.name, href: i < breadcrumbs.length - 1 ? `/category/${b.slug}` : undefined }))]} />
       <h1 className="mt-4 font-display text-3xl font-extrabold text-secondary">{category.name}</h1>
       {category.description && <p className="mb-6 mt-2 max-w-2xl text-zinc-600">{category.description}</p>}
+      <AdSlot placement="category" categoryIds={[category.id]} maxAds={1} className="mb-4" />
       {result && itemListSchema(category.name, result.data.slice(0, 10).map((x) => ({ url: `${SITE_URL}/products/${x.slug}` })))}
       {faq.length > 0 && faqSchema(faq)}
       <div className="mt-6"><CatalogView result={result} error={listError} basePath={`/category/${category.slug}`} query={q} /></div>

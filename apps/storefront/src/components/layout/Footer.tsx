@@ -29,6 +29,7 @@ export function Footer({ categories }: { categories: Category[] }) {
         <div>
           <h2 className="font-display font-bold">Help</h2>
           <ul className="mt-3 space-y-2">
+            <li><Link href="/blog" className={col}>Blog</Link></li>
             <li><Link href="/about" className={col}>About us</Link></li>
             <li><Link href="/contact" className={col}>Contact us</Link></li>
             <li><Link href="/track-order" className={col}>Track your order</Link></li>

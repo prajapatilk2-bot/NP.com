@@ -18,7 +18,7 @@ import { unwrap } from "@/lib/api/client";
 import { EVENT_STATUSES, getIntegrationStatus, listIntegrationEvents, PLATFORM_ENUMS, retryIntegrationEvent, type IntegrationEvent } from "@/lib/api/integrations";
 import { formatDateTime, statusLabel } from "@/lib/format";
 
-const PLATFORM_TONE: Record<string, string> = { META: "bg-blue-100 text-blue-700", GOOGLE: "bg-red-100 text-red-700", TIKTOK: "bg-zinc-800 text-white" };
+const PLATFORM_TONE: Record<string, string> = { META: "bg-blue-100 text-blue-700", GOOGLE: "bg-red-100 text-red-700", TIKTOK: "bg-zinc-800 text-white", PINTEREST: "bg-rose-100 text-rose-700" };
 const TONE_STATUS: Record<string, string> = { SENT: "PAID", PENDING: "PENDING", RETRYING: "PROCESSING", FAILED: "FAILED", DEAD: "CANCELLED" }; // reuse StatusBadge colours
 
 export function IntegrationEvents() {
