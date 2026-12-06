@@ -40,9 +40,11 @@ export function SuccessView({ orderNumber }: { orderNumber: string }) {
     <div className="mx-auto max-w-lg px-4 py-14 text-center">
       <CheckCircle2 className="mx-auto h-16 w-16 text-success" aria-hidden />
       <h1 className="mt-4 font-display text-3xl font-extrabold text-secondary">Thank you for your order!</h1>
-      <p className="mt-2 text-zinc-600">Order <span className="font-semibold">{orderNumber}</span> is confirmed.</p>
+      <p className="mt-2 text-zinc-600">Order <span className="font-semibold">{orderNumber}</span> {order?.paymentMethod === "COD" ? "is placed. We will message you on WhatsApp to confirm it before dispatch." : "is confirmed."}</p>
       {!loaded ? <Skeleton className="mx-auto mt-6 h-20 w-full rounded-xl" /> : order && (
-        <div className="card mt-6 space-y-1 p-4 text-sm text-left"><p>Total paid: <b>{formatINR(order.totalAmount)}</b></p><p>Payment: {statusLabel(order.paymentStatus)}</p><p>{order.items.length} item{order.items.length === 1 ? "" : "s"}</p></div>
+        <div className="card mt-6 space-y-1 p-4 text-sm text-left">{order.paymentMethod === "COD" || order.paymentMethod === "PARTIAL_COD"
+          ? <><p>Order total: <b>{formatINR(order.totalAmount)}</b></p>{order.paymentMethod === "PARTIAL_COD" && order.payments?.[0] && <p>Advance paid: <b>{formatINR(order.payments[0].amount)}</b> · Due on delivery: <b>{formatINR(Number(order.totalAmount) - Number(order.payments[0].amount))}</b></p>}{order.paymentMethod === "COD" && <p>Pay <b>{formatINR(order.totalAmount)}</b> on delivery</p>}</>
+          : <><p>Total paid: <b>{formatINR(order.totalAmount)}</b></p><p>Payment: {statusLabel(order.paymentStatus)}</p></>}<p>{order.items.length} item{order.items.length === 1 ? "" : "s"}</p></div>
       )}
       <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row"><Button asChild><Link href={`/account/orders/${orderNumber}`}>View order</Link></Button><Button asChild variant="outline"><Link href="/products">Continue shopping</Link></Button></div>
     </div>

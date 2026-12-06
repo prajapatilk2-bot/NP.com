@@ -13,7 +13,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
-import { useRazorpay } from "@/hooks/useRazorpay";
+import { TokenResult, useRazorpay } from "@/hooks/useRazorpay";
+import { getPartialCodConfig } from "@/lib/api/shipping";
 import { cn } from "@/lib/cn";
 import { useAdPixels } from "@/hooks/useAdPixels";
 import { track } from "@/lib/analytics";
@@ -32,7 +33,7 @@ export function CheckoutView() {
   const { user } = useAuth();
   const { cart, isLoading: cartLoading, refresh } = useCart();
   const { addToast } = useToast();
-  const { pay, paying } = useRazorpay();
+  const { pay, payToken, paying } = useRazorpay();
   const { data: saved, isLoading: addrLoading, mutate } = useSWR<Address[]>("addresses", async () => (await getAddresses()).data ?? []);
   const [step, setStep] = useState<Step>(0);
   const [addressId, setAddressId] = useState<string | null>(null);
@@ -43,6 +44,13 @@ export function CheckoutView() {
   // Once an order exists the cart is consumed server-side: retries must re-pay THIS order, never create another.
   const [order, setOrder] = useState<CreatedOrder | null>(null);
   const started = useRef(false);
+  // Payment option: partial COD (token now, rest on delivery) is preferred; full COD / prepaid always available.
+  type Method = "PARTIAL_COD" | "COD" | "PREPAID";
+  const [method, setMethod] = useState<Method | null>(null);
+  const [pendingRef] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now())));
+  // A paid token is kept so a failed order submission can be retried WITHOUT charging the customer again.
+  const [token, setToken] = useState<Extract<TokenResult, { status: "paid" }> | null>(null);
+  const { data: cod } = useSWR(step === 2 && cart ? ["partial-cod", cart.total] : null, async () => (await getPartialCodConfig(cart!.total)).data ?? null);
   const pixels = useAdPixels();
 
   useEffect(() => {
@@ -72,12 +80,33 @@ export function CheckoutView() {
     setError(r.message);
   };
 
+  const addrBody = () => (addressId ? { shippingAddressId: addressId, billingAddressId: addressId } : { shippingAddress: newAddress!, billingAddress: newAddress! });
+  const partialOn = !!cod?.enabled;
+  const codOn = cod ? cod.codEnabled : false;
+  const chosenMethod: Method = method ?? (partialOn ? "PARTIAL_COD" : "PREPAID");
+
+  /** COD and partial COD: the order is created in one call; there is no further payment step on our side. */
+  const placeCod = async (m: "COD" | "PARTIAL_COD") => {
+    if (!cart?.id) { setError("Your cart could not be found."); return; }
+    let t = token;
+    if (m === "PARTIAL_COD" && !t) {
+      const r = await payToken({ pendingRef, amount: cod!.amount, cartId: cart.id }, user);
+      if (r.status !== "paid") { setError(r.message); return; }
+      t = r; setToken(r);
+    }
+    const r = await createOrder({ cartId: cart.id, ...addrBody(), paymentMethod: m, ...(m === "PARTIAL_COD" && t ? { tokenAmount: t.tokenAmount, tokenPaymentId: t.tokenPaymentId, tokenOrderId: t.tokenOrderId, tokenSignature: t.tokenSignature } : {}) });
+    if (r.error) { setError(m === "PARTIAL_COD" ? `${r.error.message} Your payment is safe — press the button again to retry, or contact support.` : r.error.message); return; }
+    await refresh();
+    router.replace(`/checkout/success/${r.data.orderNumber}`);
+  };
+
   const place = async () => {
     if (placing || paying) return;
     saveWaOptIn();
     setError(null);
     setPlacing(true);
     try {
+      if (!order && chosenMethod !== "PREPAID") { await placeCod(chosenMethod === "COD" && codOn ? "COD" : chosenMethod === "PARTIAL_COD" && partialOn ? "PARTIAL_COD" : "COD"); return; }
       if (order) { await payNow(order); return; }
       if (!cart?.id) { setError("Your cart could not be found."); return; }
       const r = await createOrder({ cartId: cart.id, ...(addressId ? { shippingAddressId: addressId, billingAddressId: addressId } : { shippingAddress: newAddress!, billingAddress: newAddress! }) });
@@ -144,11 +173,38 @@ export function CheckoutView() {
           {step === 2 && (
             <>
               <h2 className="font-display text-xl font-bold">Payment</h2>
-              <p className="text-sm text-zinc-600">Pay securely with UPI, cards, netbanking or wallets via Razorpay.</p>
+              {order ? <p className="text-sm text-zinc-600">Pay securely with UPI, cards, netbanking or wallets via Razorpay.</p> : (
+                <fieldset className="space-y-3" aria-label="Payment method">
+                  {cod === undefined && <Skeleton className="h-20 w-full rounded-2xl" />}
+                  {partialOn && cod && (
+                    <label className={cn("relative block cursor-pointer rounded-2xl border-2 p-4", chosenMethod === "PARTIAL_COD" ? "border-primary bg-primary/5" : "border-zinc-200")}>
+                      <span className="absolute -top-2.5 right-4 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">Recommended</span>
+                      <input type="radio" name="pm" className="mr-3 accent-primary" checked={chosenMethod === "PARTIAL_COD"} onChange={() => setMethod("PARTIAL_COD")} />
+                      <span className="font-semibold">Pay {formatINR(cod.amount)} now + rest on delivery</span>
+                      <span className="mt-1 block pl-6 text-sm text-zinc-600">Secure your order with a small advance{cart ? ` · ${formatINR(Math.max(0, cart.total - cod.amount))} due on delivery` : ""}</span>
+                    </label>
+                  )}
+                  {codOn && (
+                    <label className={cn("block cursor-pointer rounded-2xl border-2 p-4", chosenMethod === "COD" ? "border-primary bg-primary/5" : "border-zinc-200")}>
+                      <input type="radio" name="pm" className="mr-3 accent-primary" checked={chosenMethod === "COD"} onChange={() => setMethod("COD")} />
+                      <span className="font-semibold">Full Cash on Delivery</span>
+                      <span className="mt-1 block pl-6 text-sm text-zinc-600">We will confirm your order on WhatsApp before dispatch.</span>
+                    </label>
+                  )}
+                  <label className={cn("block cursor-pointer rounded-2xl border-2 p-4", chosenMethod === "PREPAID" ? "border-primary bg-primary/5" : "border-zinc-200")}>
+                    <input type="radio" name="pm" className="mr-3 accent-primary" checked={chosenMethod === "PREPAID"} onChange={() => setMethod("PREPAID")} />
+                    <span className="font-semibold">Pay Full Amount Now</span>
+                    <span className="mt-1 block pl-6 text-sm text-zinc-600">UPI, cards, netbanking or wallets via Razorpay.</span>
+                  </label>
+                </fieldset>
+              )}
+              {token && <p className="text-sm text-success">Advance of {formatINR(token.tokenAmount)} received. Finish placing your order below.</p>}
               {error && <p role="alert" className="rounded-xl bg-error/10 p-3 text-sm text-error">{error}</p>}
               <div className="flex gap-3">
-                {!order && <Button variant="outline" onClick={() => goto(1)} disabled={busy}>Back</Button>}
-                <Button size="lg" loading={busy} disabled={busy} onClick={place}>{order ? "Retry payment" : `Pay ${cart ? formatINR(cart.total) : ""}`}</Button>
+                {!order && <Button variant="outline" onClick={() => goto(1)} disabled={busy || !!token}>Back</Button>}
+                <Button size="lg" loading={busy} disabled={busy || (!order && cod === undefined)} onClick={place}>
+                  {order ? "Retry payment" : token ? "Place order" : chosenMethod === "PARTIAL_COD" && cod ? `Pay ${formatINR(cod.amount)} & place order` : chosenMethod === "COD" ? "Place order (Cash on Delivery)" : `Pay ${cart ? formatINR(cart.total) : ""}`}
+                </Button>
               </div>
               {order && <p className="text-xs text-zinc-500">Order {order.orderNumber} is created and awaiting payment. You can also find it under <Link href="/account/orders" className="underline">your orders</Link>.</p>}
             </>

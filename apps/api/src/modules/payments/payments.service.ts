@@ -1,3 +1,6 @@
+import { InjectQueue } from "@nestjs/bull";
+import type { Queue } from "bull";
+import { Q_AUTOMATION } from "../shipping/shipping.constants";
 import { RecommendationsService } from "../recommendations/recommendations.service";
 import { TriggerService } from "../automation/trigger.service";
 import { AttributionService } from "../advertising/attribution/attribution.service";
@@ -34,6 +37,7 @@ export class PaymentsService {
     private readonly integrations: IntegrationsService,
     private readonly automation: TriggerService,
     private readonly recommendations: RecommendationsService,
+    @InjectQueue(Q_AUTOMATION) private readonly shippingQueue: Queue,
   ) {}
 
   // ── create Razorpay order ───────────────────────────────────────────────
@@ -84,6 +88,7 @@ export class PaymentsService {
    */
   async markPaid(paymentId: string, p: { providerPaymentId: string; method?: PaymentMethodType }) {
     let paidOrderId: string | undefined;
+    let confirmedNow = false;
     await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
       paidOrderId = payment.orderId;
@@ -101,6 +106,7 @@ export class PaymentsService {
         data: { status: OrderStatus.CONFIRMED, paymentStatus: PaymentStatus.PAID },
       });
       if (confirmed.count === 1) {
+        confirmedNow = true;
         const items = await tx.orderItem.findMany({ where: { orderId: payment.orderId } });
         for (const it of items) await this.inventory.commitReservation(it.variantId, it.quantity, tx);
         await tx.orderStatusHistory.create({ data: { orderId: payment.orderId, fromStatus: OrderStatus.PENDING, toStatus: OrderStatus.CONFIRMED, note: "Payment captured", createdBy: "payment" } });
@@ -115,6 +121,8 @@ export class PaymentsService {
     });
     // Attribution runs after the payment is committed; it only records a conversion when a real click/impression exists.
     if (paidOrderId) { this.attribution.attributeInBackground(paidOrderId); this.integrations.onOrderConfirmedInBackground(paidOrderId); this.automation.fireOrderPlaced(paidOrderId); this.recommendations.markConvertedInBackground(paidOrderId); }
+    // Prepaid order confirmed → start the shipping pipeline. Fire-and-forget: it must never affect the payment response.
+    if (paidOrderId && confirmedNow) this.shippingQueue.add({ orderId: paidOrderId, stage: "START" }, { jobId: `start-${paidOrderId}`, removeOnComplete: true, removeOnFail: 50, attempts: 1 }).catch((e: Error) => this.logger.error(`could not enqueue shipping for ${paidOrderId}: ${e.message}`));
   }
 
   // ── webhook ─────────────────────────────────────────────────────────────
@@ -174,7 +182,8 @@ export class PaymentsService {
 
   // ── admin refund ────────────────────────────────────────────────────────
 
-  async refund(orderId: string, dto: RefundDto, admin: AuthUser) {
+  /** `admin` null = system-initiated (e.g. RTO automation). */
+  async refund(orderId: string, dto: RefundDto, admin: AuthUser | null) {
     await this.razorpay.assertConfigured();
     const payment = await this.prisma.payment.findFirst({ where: { orderId, status: { in: [PaymentTransactionStatus.CAPTURED, PaymentTransactionStatus.REFUNDED] }, providerPaymentId: { not: null } }, orderBy: { capturedAt: "desc" } });
     if (!payment?.providerPaymentId) throw new NotFoundException("No captured payment found for this order");
@@ -186,7 +195,7 @@ export class PaymentsService {
       const remaining = new Prisma.Decimal(payment.amount).minus(committed._sum.amount ?? 0);
       if (new Prisma.Decimal(dto.amount).gt(remaining)) throw new BadRequestException(`Refund exceeds refundable amount (₹${remaining.toFixed(2)} remaining)`);
       const created = await tx.refund.create({ data: { paymentId: payment.id, orderId, amount: dto.amount, reason: dto.reason, status: RefundStatus.PENDING } });
-      await tx.auditLog.create({ data: { adminUserId: admin.id, action: "REFUND_INITIATED", entity: "Refund", entityId: created.id, after: toJson({ orderId, amount: dto.amount, reason: dto.reason }) } });
+      await tx.auditLog.create({ data: { adminUserId: admin?.id ?? null, action: "REFUND_INITIATED", entity: "Refund", entityId: created.id, after: toJson({ orderId, amount: dto.amount, reason: dto.reason }) } });
       return created;
     });
 

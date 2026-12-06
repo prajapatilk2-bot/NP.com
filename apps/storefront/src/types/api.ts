@@ -175,6 +175,7 @@ export interface Order {
   orderNumber: string;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
+  paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD";
   fulfillmentStatus: string;
   subtotal: Money;
   discountAmount: Money;

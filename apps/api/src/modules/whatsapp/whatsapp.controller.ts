@@ -63,7 +63,7 @@ export class AdminWhatsAppController {
 
 /** Public: called by Meta. Authenticated by the verify token (GET) and the X-Hub-Signature-256 HMAC (POST), not by JWT. */
 @ApiTags("WhatsApp")
-@Controller("whatsapp/webhook")
+@Controller(["whatsapp/webhook", "whatsapp/incoming"])
 export class WhatsAppWebhookController {
   constructor(private readonly wa: WhatsAppService) {}
 

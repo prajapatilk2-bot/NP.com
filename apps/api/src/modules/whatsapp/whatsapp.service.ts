@@ -25,6 +25,37 @@ export class WhatsAppService {
 
   isConfigured() { return this.config.isConfigured(); }
 
+  private inboundHandlers: Array<(phone: string, text: string) => Promise<void>> = [];
+  /** Other modules (shipping: COD / NDR replies) subscribe to inbound customer messages without a module dependency. */
+  registerInboundHandler(fn: (phone: string, text: string) => Promise<void>) { this.inboundHandlers.push(fn); }
+
+  /**
+   * Operational (transactional) message to any phone — order confirmations, shipping updates, staff alerts. Does NOT require marketing
+   * consent (it is not marketing). Logged to WhatsAppMessage only when a customerId is known. NEVER throws.
+   */
+  async sendTransactional(phone: string, templateName: string, params: string[], customerId?: string | null): Promise<SendResult> {
+    try {
+      if (!(await this.config.isConfigured())) return { success: false, skipped: true, error: "Not configured" };
+      const to = formatWhatsAppPhone(phone);
+      if (!to) return { success: false, skipped: true, error: "No valid phone number" };
+      const template = await this.prisma.whatsAppTemplate.findUnique({ where: { name: templateName } });
+      if (!template || !template.isActive) return { success: false, skipped: true, error: "Template not found or inactive" };
+      const msg = customerId ? await this.prisma.whatsAppMessage.create({ data: { customerId, templateId: template.id, phone: to, params: toJson(params), status: MessageStatus.QUEUED } }) : null;
+      try {
+        const metaId = await this.post(to.slice(1), template, params.slice(0, template.paramCount));
+        if (msg) await this.prisma.whatsAppMessage.update({ where: { id: msg.id }, data: { status: MessageStatus.SENT, metaMessageId: metaId ?? null, sentAt: new Date() } });
+        return { success: true, messageId: msg?.id, metaMessageId: metaId };
+      } catch (e) {
+        const error = scrub((e as Error).message);
+        if (msg) await this.prisma.whatsAppMessage.update({ where: { id: msg.id }, data: { status: MessageStatus.FAILED, errorMessage: error } });
+        return { success: false, messageId: msg?.id, error };
+      }
+    } catch (e) {
+      this.logger.warn(`sendTransactional failed: ${scrub((e as Error).message)}`);
+      return { success: false, error: scrub((e as Error).message) };
+    }
+  }
+
   private async post(phoneDigits: string, template: { templateId: string; language: string }, params: string[]) {
     const v = await this.config.all();
     const body = {
@@ -100,7 +131,7 @@ export class WhatsAppService {
   async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined, body: unknown): Promise<boolean> {
     try {
       if (!(await this.validSignature(rawBody, signature))) { this.logger.warn("WhatsApp webhook rejected: bad or missing signature"); return false; }
-      type Change = { value?: { statuses?: { id?: string; status?: string; errors?: { title?: string }[] }[]; messages?: { from?: string; type?: string }[] } };
+      type Change = { value?: { statuses?: { id?: string; status?: string; errors?: { title?: string }[] }[]; messages?: { from?: string; type?: string; text?: { body?: string }; button?: { text?: string; payload?: string }; interactive?: { button_reply?: { title?: string; id?: string } } }[] } };
       const changes = ((body as { entry?: { changes?: Change[] }[] })?.entry ?? []).flatMap((e) => e.changes ?? []);
       for (const c of changes) {
         for (const s of c.value?.statuses ?? []) {
@@ -110,7 +141,11 @@ export class WhatsAppService {
           else if (s.status === "read") await this.prisma.whatsAppMessage.updateMany({ where: { metaMessageId: s.id }, data: { status: MessageStatus.READ, readAt: now } });
           else if (s.status === "failed") await this.prisma.whatsAppMessage.updateMany({ where: { metaMessageId: s.id }, data: { status: MessageStatus.FAILED, errorMessage: scrub(s.errors?.[0]?.title ?? "delivery failed") } });
         }
-        for (const m of c.value?.messages ?? []) this.logger.log(`WhatsApp inbound ${m.type ?? "message"} (no auto-reply)`); // sender number deliberately not logged
+        for (const m of c.value?.messages ?? []) {
+          this.logger.log(`WhatsApp inbound ${m.type ?? "message"}`); // sender number deliberately not logged
+          const text = m.text?.body ?? m.button?.text ?? m.button?.payload ?? m.interactive?.button_reply?.title ?? m.interactive?.button_reply?.id ?? "";
+          if (m.from && text) for (const h of this.inboundHandlers) h(m.from, text).catch((e: Error) => this.logger.warn(`inbound handler failed: ${scrub(e.message)}`));
+        }
       }
       return true;
     } catch (e) {

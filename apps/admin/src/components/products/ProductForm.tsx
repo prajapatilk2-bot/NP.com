@@ -20,6 +20,7 @@ import { listCategories } from "@/lib/api/categories";
 import { unwrap } from "@/lib/api/client";
 import { addImage, createProduct, createVariant, deleteImage, deleteVariant, reorderImages, updateProduct, updateVariant, type VariantInput } from "@/lib/api/products";
 import { SeoPanel } from "@/components/seo/SeoPanel";
+import { ProductDimensions } from "@/components/shipping/ProductDimensions";
 import { slugify } from "@/lib/format";
 import type { Product } from "@/types/api";
 import { flattenCategories } from "./ProductsList";
@@ -115,6 +116,7 @@ export function ProductForm({ product }: { product?: Product }) {
           <TabsTrigger value="variants">Variants{tabErr(["variants"]) && " •"}</TabsTrigger>
           <TabsTrigger value="images">Images{tabErr(["images"]) && " •"}</TabsTrigger>
           <TabsTrigger value="seo">SEO</TabsTrigger>
+          <TabsTrigger value="shipping">Shipping</TabsTrigger>
         </TabsList>
 
         <TabsContent value="basic" className="card space-y-4 p-5">
@@ -186,6 +188,9 @@ export function ProductForm({ product }: { product?: Product }) {
               <p className="text-xs text-zinc-500">Save the product first to add OG image, canonical URL and FAQ items.</p>
             </div>
           )}
+        </TabsContent>
+        <TabsContent value="shipping">
+          {original ? <ProductDimensions productId={original.id} initial={original} /> : <p className="card p-5 text-sm text-zinc-500">Save the product first, then add its shipping dimensions here.</p>}
         </TabsContent>
       </Tabs>
 

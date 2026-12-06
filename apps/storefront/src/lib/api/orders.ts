@@ -10,6 +10,11 @@ export interface CreateOrderInput {
   billingAddressId?: string;
   billingAddress?: AddressInput;
   notes?: string;
+  paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD";
+  tokenAmount?: number;
+  tokenPaymentId?: string;
+  tokenOrderId?: string;
+  tokenSignature?: string;
 }
 
 export const createOrder = (input: CreateOrderInput) => apiFetch<CreatedOrder>("/orders", { ...NS, method: "POST", body: input });

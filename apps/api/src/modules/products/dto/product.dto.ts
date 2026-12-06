@@ -97,3 +97,10 @@ export class ProductVariantParamDto {
 export class SlugParamDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(150) slug!: string;
 }
+
+export class UpdateDimensionsDto {
+  @ApiProperty({ description: "cm" }) @Type(() => Number) @IsNumber() @Min(0.1) lengthCm!: number;
+  @ApiProperty({ description: "cm" }) @Type(() => Number) @IsNumber() @Min(0.1) widthCm!: number;
+  @ApiProperty({ description: "cm" }) @Type(() => Number) @IsNumber() @Min(0.1) heightCm!: number;
+  @ApiProperty({ description: "grams (one unit)" }) @Type(() => Number) @IsNumber() @Min(1) weightGrams!: number;
+}

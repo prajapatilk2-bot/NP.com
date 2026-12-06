@@ -4,7 +4,7 @@ import { paginated, skipTake } from "../../common/dto/pagination.dto";
 import type { ReorderItemDto } from "../../common/dto/reorder.dto";
 import { toJson } from "../../common/utils/json.util";
 import { slugify } from "../../common/utils/slug.util";
-import type { AddImageDto, CreateProductDto, CreateVariantDto, ProductQueryDto, SearchQueryDto, UpdateProductDto, UpdateVariantDto } from "./dto/product.dto";
+import type { AddImageDto, CreateProductDto, CreateVariantDto, ProductQueryDto, SearchQueryDto, UpdateDimensionsDto, UpdateProductDto, UpdateVariantDto } from "./dto/product.dto";
 
 const LIST_INCLUDE = {
   images: { orderBy: { sortOrder: "asc" as const }, take: 2 },
@@ -144,6 +144,11 @@ export class ProductsService {
   }
 
   /** Soft delete: orders and carts keep referencing the product. */
+  async updateDimensions(id: string, dto: UpdateDimensionsDto) {
+    if (!(await this.prisma.product.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException("Product not found");
+    return this.prisma.product.update({ where: { id }, data: { lengthCm: dto.lengthCm, widthCm: dto.widthCm, heightCm: dto.heightCm, weightGrams: dto.weightGrams }, select: { id: true, name: true, lengthCm: true, widthCm: true, heightCm: true, weightGrams: true } });
+  }
+
   async softDelete(id: string) {
     await this.prisma.product.update({ where: { id }, data: { isActive: false } });
     return { id, isActive: false };

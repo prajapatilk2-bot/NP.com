@@ -12,7 +12,7 @@ import { PaginationDto } from "../../common/dto/pagination.dto";
 import { RateLimit } from "../../common/guards/rate-limit.guard";
 import type { AuthUser } from "../../common/types/auth-user";
 import { CartService } from "../cart/cart.service";
-import { AddOrderNoteDto, AdminOrderQueryDto, CreateOrderDto, OrderNumberParamDto, TrackOrderQueryDto, UpdateFulfillmentDto, UpdateOrderStatusDto } from "./dto/order.dto";
+import { AddOrderNoteDto, AdminOrderQueryDto, CreateOrderDto, CreateTokenOrderDto, OrderNumberParamDto, TrackOrderQueryDto, UpdateFulfillmentDto, UpdateOrderStatusDto } from "./dto/order.dto";
 import { OrdersService } from "./orders.service";
 
 @ApiTags("Orders")
@@ -54,6 +54,19 @@ export class OrdersController {
   @ApiDoc("Cancel an order (only PENDING or CONFIRMED)", { errors: [401, 403, 404, 409] })
   cancel(@CurrentCustomer() user: AuthUser, @Param() { orderNumber }: OrderNumberParamDto) {
     return this.orders.customerCancel(user.id, orderNumber);
+  }
+}
+
+@ApiTags("Payments")
+@Controller("payments")
+export class TokenOrderController {
+  constructor(private readonly orders: OrdersService) {}
+
+  @Public() @ApiBearerAuth() @ApiHeader({ name: "X-Guest-Token", required: false }) @RateLimit({ bucket: "payments-token", limit: 20, windowMs: 15 * 60 * 1000 })
+  @Post("create-token-order") @HttpCode(200)
+  @ApiDoc("Create a Razorpay order for the partial-COD token amount only", { description: "{ razorpayOrderId, amount (paise), tokenAmount, keyId, remainingAmount }. Then POST /orders with paymentMethod PARTIAL_COD.", errors: [400, 404, 409, 502, 503] })
+  create(@Body() dto: CreateTokenOrderDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt?: string) {
+    return this.orders.createTokenOrder(user, CartService.refFrom(user, gt), dto);
   }
 }
 
