@@ -1,15 +1,15 @@
 import { apiFetch, qs, type Paginated } from "./client";
 
-export type IntegrationPlatform = "meta" | "google" | "tiktok";
+export type IntegrationPlatform = "meta" | "google" | "tiktok" | "pinterest";
 export type EventStatus = "PENDING" | "SENT" | "FAILED" | "RETRYING" | "DEAD";
 export const EVENT_STATUSES: EventStatus[] = ["PENDING", "SENT", "FAILED", "RETRYING", "DEAD"];
-export const PLATFORM_ENUMS = ["META", "GOOGLE", "TIKTOK"] as const;
+export const PLATFORM_ENUMS = ["META", "GOOGLE", "TIKTOK", "PINTEREST"] as const;
 
 export interface PlatformStatus { configured: boolean; eventsSentToday: number; failedToday: number; dead: number }
 export type IntegrationStatus = Record<IntegrationPlatform, PlatformStatus> & { deadTotal: number };
 export interface TestResult { success: boolean; response?: unknown; error?: string }
 export interface IntegrationEvent {
-  id: string; platform: "META" | "GOOGLE" | "TIKTOK"; eventName: string; eventId: string; payload: unknown; status: EventStatus;
+  id: string; platform: "META" | "GOOGLE" | "TIKTOK" | "PINTEREST"; eventName: string; eventId: string; payload: unknown; status: EventStatus;
   errorMessage: string | null; attempts: number; sentAt: string | null; createdAt: string; updatedAt: string;
 }
 
@@ -60,6 +60,16 @@ export const PLATFORMS: PlatformDef[] = [
     sections: [{ title: "TikTok credentials", fields: [
       { key: "integration.tiktok_pixel_id", label: "Pixel ID", hint: "Public. The browser pixel loads from NEXT_PUBLIC_TIKTOK_PIXEL_ID at build time." },
       { key: "integration.tiktok_access_token", label: "Events API Access Token", secret: true },
+    ] }],
+  },
+  {
+    id: "pinterest", name: "Pinterest", blurb: "Pinterest Tag + Conversions API, catalog feed",
+    testNote: "Sends a test page_visit through the Conversions API (test mode — not counted). The catalog feed is served at /api/v1/feeds/pinterest-catalog.json.",
+    sections: [{ title: "Pinterest credentials", fields: [
+      { key: "integration.pinterest_pixel_id", label: "Pinterest Tag ID", hint: "Public. The browser tag loads from NEXT_PUBLIC_PINTEREST_PIXEL_ID at build time." },
+      { key: "integration.pinterest_access_token", label: "Conversions API Access Token (OAuth)", secret: true },
+      { key: "integration.pinterest_ad_account_id", label: "Ad Account ID" },
+      { key: "integration.pinterest_app_secret", label: "App Secret", secret: true },
     ] }],
   },
 ];

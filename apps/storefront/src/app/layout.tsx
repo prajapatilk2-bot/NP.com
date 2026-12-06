@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
+import { UtmCapture } from "@/components/layout/UtmCapture";
 import { PageViewTracker } from "@/components/layout/PageViewTracker";
 import { ConsentBanner } from "@/components/ConsentBanner";
 import { ScriptsLoader } from "@/components/analytics/ScriptsLoader";
@@ -45,6 +46,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <Footer categories={categories} />
               <CartDrawer />
               <PageViewTracker />
+              <UtmCapture />
             </RecoSettingsProvider>
             </CartProvider>
           </AuthProvider>

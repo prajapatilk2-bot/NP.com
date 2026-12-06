@@ -131,6 +131,16 @@ export function OrderDetailView({ id }: { id: string }) {
         {order.refunds.length > 0 && <ul className="mt-3 divide-y divide-zinc-100 border-t border-zinc-100">{order.refunds.map((r) => <li key={r.id} className="flex justify-between py-1.5"><span>Refund {formatINR(r.amount)} — {r.reason ?? "—"}</span><span className="text-zinc-500">{statusLabel(r.status)} · {formatDateTime(r.createdAt)}</span></li>)}</ul>}
       </section>
 
+      {(order.utmSource || order.utmMedium || order.utmCampaign || order.utmContent || order.utmTerm) && (
+        <section className="card mt-4 p-4 text-sm" aria-label="Marketing attribution"><h2 className="mb-3 font-semibold text-secondary">Marketing attribution (UTM)</h2>
+          <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-5">
+            {([["Source", order.utmSource], ["Medium", order.utmMedium], ["Campaign", order.utmCampaign], ["Content", order.utmContent], ["Term", order.utmTerm]] as const).map(([k, v]) => (
+              <div key={k}><dt className="text-xs text-zinc-500">{k}</dt><dd className="break-words font-medium">{v || "—"}</dd></div>
+            ))}
+          </dl>
+        </section>
+      )}
+
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <section className="card p-4 text-sm"><h2 className="mb-3 font-semibold text-secondary">Status history</h2>
           <ol className="space-y-3 border-l-2 border-zinc-200 pl-4">{order.statusHistory.map((h) => <li key={h.id}><p className="font-medium">{h.fromStatus ? `${statusLabel(h.fromStatus)} → ` : ""}{statusLabel(h.toStatus)}</p>{h.note && <p className="text-zinc-600">{h.note}</p>}<p className="text-xs text-zinc-400">{formatDateTime(h.createdAt)}</p></li>)}</ol></section>

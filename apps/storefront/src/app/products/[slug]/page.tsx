@@ -9,6 +9,8 @@ import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { getProduct, getRelated } from "@/lib/api/products";
 import { toNumber } from "@/lib/format";
 import { toCardProduct } from "@/lib/product-utils";
+import { AdSlot } from "@/components/ads/AdSlot";
+import { ProductReviews } from "@/components/reviews/ProductReviews";
 import { FaqAccordion } from "@/components/product/FaqAccordion";
 import { getSeoSettings } from "@/lib/api/seo";
 import { buildMetadata } from "@/lib/seo";
@@ -48,14 +50,14 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      {productSchema({ name: p.name, description: p.shortDescription ?? p.metaDescription, images: p.images.map((i) => i.url), sku: p.variants[0]?.sku, minPrice: p.minPrice === null ? null : toNumber(p.minPrice), maxPrice: p.maxPrice === null ? null : toNumber(p.maxPrice), offerCount: p.variants.length, inStock: inStockVariants.length > 0 }, url)}
+      {productSchema({ name: p.name, description: p.shortDescription ?? p.metaDescription, images: p.images.map((i) => i.url), sku: p.variants[0]?.sku, minPrice: p.minPrice === null ? null : toNumber(p.minPrice), maxPrice: p.maxPrice === null ? null : toNumber(p.maxPrice), offerCount: p.variants.length, inStock: inStockVariants.length > 0, rating: p.averageRating != null && (p.reviewCount ?? 0) > 0 ? { value: p.averageRating, count: p.reviewCount ?? 0 } : null }, url)}
       {faq.length > 0 && faqSchema(faq)}
       <Breadcrumb items={[{ label: "Home", href: "/" }, ...(cat ? [{ label: cat.name, href: `/category/${cat.slug}` }] : [{ label: "Products", href: "/products" }]), { label: p.name }]} />
       <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-12">
         <ProductImageGallery images={p.images} name={p.name} />
         <div className="space-y-5">
-          <h1 className="font-display text-3xl font-extrabold text-secondary">{p.name}</h1>
-          {p.shortDescription && <p className="text-zinc-600">{p.shortDescription}</p>}
+          <h1 className="product-title font-display text-3xl font-extrabold text-secondary">{p.name}</h1>
+          {p.shortDescription && <p className="product-description-lead text-zinc-600">{p.shortDescription}</p>}
           <ProductPurchase product={p} />
         </div>
       </div>
@@ -67,7 +69,9 @@ export default async function ProductPage({ params }: { params: { slug: string }
           <div className="prose prose-zinc mt-3 max-w-none text-zinc-700 [&_h2]:mt-4 [&_h2]:font-bold [&_h3]:mt-3 [&_h3]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:mt-3" dangerouslySetInnerHTML={{ __html: html }} />
         </section>
       )}
+      <AdSlot placement="pdp" categoryIds={p.categories.map((c) => c.id)} className="mt-10 max-w-3xl" />
       <FaqAccordion items={faq} />
+      <ProductReviews productId={p.id} />
       <ProductRecommendations title="Customers Also Bought" endpoint={`/products/${p.id}/bought-together`} sourceContext="pdp" />
       <ProductRecommendations title="You May Also Like" endpoint={`/products/${p.id}/similar`} sourceContext="pdp"
         fallback={related.length > 0 ? ( // the catalogue's static "related" list, until recommendation scores exist

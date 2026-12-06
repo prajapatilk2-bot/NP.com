@@ -13,9 +13,10 @@ import { IntegrationConfigService } from "./integration-config.service";
 import { IntegrationEventsQueryDto, PlatformParamDto } from "./dto/integrations.dto";
 import type { TestResult } from "./integrations.types";
 import { MetaService } from "./meta/meta.service";
+import { PinterestService } from "./pinterest/pinterest.service";
 import { TikTokService } from "./tiktok/tiktok.service";
 
-const PLATFORMS = [AdPlatform.META, AdPlatform.GOOGLE, AdPlatform.TIKTOK] as const;
+const PLATFORMS = [AdPlatform.META, AdPlatform.GOOGLE, AdPlatform.TIKTOK, AdPlatform.PINTEREST] as const;
 const FAILED: IntegrationEventStatus[] = [IntegrationEventStatus.FAILED, IntegrationEventStatus.RETRYING, IntegrationEventStatus.DEAD];
 
 /** Credentials and event payloads (hashed PII) are involved, so everything here is admin-only. */
@@ -26,7 +27,7 @@ const FAILED: IntegrationEventStatus[] = [IntegrationEventStatus.FAILED, Integra
 export class IntegrationsController {
   constructor(
     private readonly prisma: PrismaClient, private readonly config: IntegrationConfigService, private readonly queue: IntegrationEventQueueService,
-    private readonly meta: MetaService, private readonly google: GoogleService, private readonly tiktok: TikTokService,
+    private readonly meta: MetaService, private readonly google: GoogleService, private readonly tiktok: TikTokService, private readonly pinterest: PinterestService,
   ) {}
 
   @Get("status")
@@ -51,7 +52,7 @@ export class IntegrationsController {
   @Post(":platform/test") @HttpCode(200)
   @ApiDoc("Send a test PageView through the platform's server API (does not touch the event log)", { errors: [400, 401, 403] })
   async test(@Param() { platform }: PlatformParamDto): Promise<TestResult> {
-    return platform === "meta" ? this.meta.sendTest() : platform === "google" ? this.google.sendTest() : this.tiktok.sendTest();
+    return platform === "meta" ? this.meta.sendTest() : platform === "google" ? this.google.sendTest() : platform === "pinterest" ? this.pinterest.sendTest() : this.tiktok.sendTest();
   }
 
   @Get("events")

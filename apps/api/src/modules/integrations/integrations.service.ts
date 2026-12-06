@@ -5,6 +5,7 @@ import { GoogleService } from "./google/google.service";
 import { IntegrationConfigService } from "./integration-config.service";
 import type { AdContext, DomainEvent, DomainEventType, UserInfo } from "./integrations.types";
 import { MetaService } from "./meta/meta.service";
+import { PinterestService } from "./pinterest/pinterest.service";
 import { TikTokService } from "./tiktok/tiktok.service";
 
 const HANDLED: Record<string, DomainEventType> = { PAGE_VIEW: "PAGE_VIEW", PRODUCT_VIEW: "PRODUCT_VIEW", ADD_TO_CART: "ADD_TO_CART", CHECKOUT_STARTED: "CHECKOUT_STARTED", SEARCH: "SEARCH" };
@@ -26,7 +27,7 @@ export class IntegrationsService {
 
   constructor(
     private readonly prisma: PrismaClient, private readonly config: ConfigService, private readonly settings: IntegrationConfigService,
-    private readonly meta: MetaService, private readonly google: GoogleService, private readonly tiktok: TikTokService,
+    private readonly meta: MetaService, private readonly google: GoogleService, private readonly tiktok: TikTokService, private readonly pinterest: PinterestService,
   ) {}
 
   private frontend(path: string): string {
@@ -40,7 +41,7 @@ export class IntegrationsService {
   }
 
   async dispatch(ev: DomainEvent): Promise<void> {
-    await Promise.allSettled([this.meta.sendEvent(ev), this.google.sendGA4Event(ev), this.tiktok.sendEvent(ev), ev.type === "PURCHASE" ? this.google.sendAdConversion(ev) : Promise.resolve()]);
+    await Promise.allSettled([this.meta.sendEvent(ev), this.google.sendGA4Event(ev), this.tiktok.sendEvent(ev), this.pinterest.sendEvent(ev), ev.type === "PURCHASE" ? this.google.sendAdConversion(ev) : Promise.resolve()]);
   }
 
   /** Called from analytics ingest. Only consented visitors; PURCHASE is deliberately ignored here (sent from the confirmed order). */

@@ -9,7 +9,7 @@ import { MIN_IMPRESSIONS } from "@/lib/constants";
 import type { AdPlatform, Performance } from "@/lib/api/advertising";
 
 const PL: Record<AdPlatform, { label: string; cls: string }> = {
-  META: { label: "Meta", cls: "bg-blue-100 text-blue-700" }, GOOGLE: { label: "Google", cls: "bg-red-100 text-red-700" }, TIKTOK: { label: "TikTok", cls: "bg-zinc-800 text-white" },
+  META: { label: "Meta", cls: "bg-blue-100 text-blue-700" }, GOOGLE: { label: "Google", cls: "bg-red-100 text-red-700" }, TIKTOK: { label: "TikTok", cls: "bg-zinc-800 text-white" }, PINTEREST: { label: "Pinterest", cls: "bg-rose-100 text-rose-700" },
   WHATSAPP: { label: "WhatsApp", cls: "bg-green-100 text-green-700" }, EMAIL: { label: "Email", cls: "bg-amber-100 text-amber-700" }, SMS: { label: "SMS", cls: "bg-purple-100 text-purple-700" }, INTERNAL: { label: "Site", cls: "bg-orange-100 text-orange-700" },
 };
 export const platformLabel = (p: AdPlatform) => PL[p].label;

@@ -4,7 +4,7 @@ import { IsDate, IsEnum, IsIn, IsOptional } from "class-validator";
 import { AdPlatform, IntegrationEventStatus } from "@nutropact/database";
 import { PaginationDto } from "../../../common/dto/pagination.dto";
 
-export const PLATFORM_PARAMS = ["meta", "google", "tiktok"] as const;
+export const PLATFORM_PARAMS = ["meta", "google", "tiktok", "pinterest"] as const;
 export class PlatformParamDto {
   @IsIn(PLATFORM_PARAMS) platform!: (typeof PLATFORM_PARAMS)[number];
 }

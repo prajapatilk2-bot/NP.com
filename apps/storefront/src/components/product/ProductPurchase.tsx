@@ -22,7 +22,7 @@ export function ProductPurchase({ product }: { product: Product }) {
   useEffect(() => {
     const price = product.minPrice ?? (first ? Number(first.price) : null);
     const eventId = track("PRODUCT_VIEW", { productId: product.id, name: product.name, ...(price != null ? { price } : {}) });
-    pixels.viewContent({ productId: product.id, name: product.name, price, eventId });
+    pixels.viewContent({ productId: product.id, name: product.name, price, eventId, category: product.categories?.[0]?.name });
   }, [product.id, product.name]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setQty((q) => Math.min(q, Math.max(1, variant?.availableQuantity ?? 1))); }, [variant]);
 

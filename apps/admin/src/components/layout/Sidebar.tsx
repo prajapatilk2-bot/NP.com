@@ -1,9 +1,11 @@
 "use client";
 
-import { Activity, BarChart3, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, MessageCircle, Package, ScrollText, Settings, ShoppingCart, Search, Sparkles, Tag, TrendingUp, Target, Users, Warehouse, Truck, PackageCheck, AlertTriangle, RotateCcw, Phone, MapPin, Workflow, X } from "lucide-react";
+import { Activity, BarChart3, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, MessageCircle, Package, ScrollText, Settings, ShoppingCart, Search, Sparkles, Tag, TrendingUp, Target, Users, Warehouse, Truck, PackageCheck, AlertTriangle, RotateCcw, Phone, MapPin, Workflow, X, Star, PenLine, Moon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import useSWR from "swr";
+import { listReviews } from "@/lib/api/marketing";
 import { RequireRole } from "@/components/RequireRole";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/cn";
@@ -15,7 +17,7 @@ const WRITERS: AdminRole[] = ["SUPER_ADMIN", "ADMIN", "MANAGER"]; // the adverti
 export const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Overview", items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }, { href: "/visitors", label: "Visitors", icon: Activity }] },
   { group: "Commerce", items: [
-    { href: "/products", label: "Products", icon: Package }, { href: "/categories", label: "Categories", icon: FolderTree },
+    { href: "/products", label: "Products", icon: Package }, { href: "/reviews", label: "Reviews", icon: Star }, { href: "/categories", label: "Categories", icon: FolderTree },
     { href: "/inventory", label: "Inventory", icon: Warehouse }, { href: "/orders", label: "Orders", icon: ShoppingCart },
     { href: "/customers", label: "Customers", icon: Users }, { href: "/coupons", label: "Coupons", icon: Tag },
   ] },
@@ -32,7 +34,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     { href: "/advertising/attribution", label: "Attribution", icon: GitMerge, roles: WRITERS },
   ] },
   { group: "Personalisation", items: [{ href: "/recommendations", label: "Recommendations", icon: Sparkles, roles: WRITERS }] },
-  { group: "Marketing", items: [{ href: "/automation", label: "Automation", icon: Workflow, roles: WRITERS }, { href: "/automation/whatsapp", label: "WhatsApp", icon: MessageCircle, roles: ADMINS }, { href: "/seo", label: "SEO", icon: Search, roles: WRITERS }] },
+  { group: "Marketing", items: [{ href: "/automation", label: "Automation", icon: Workflow, roles: WRITERS }, { href: "/automation/whatsapp", label: "WhatsApp", icon: MessageCircle, roles: ADMINS }, { href: "/seo", label: "SEO", icon: Search, roles: WRITERS }, { href: "/blog", label: "Blog", icon: PenLine }, { href: "/sleeping-ads", label: "Sleeping Ads", icon: Moon, roles: WRITERS }] },
   { group: "Content", items: [{ href: "/cms/pages", label: "CMS Pages", icon: FileText }, { href: "/cms/banners", label: "Banners", icon: ImageIcon }, { href: "/cms/navigation", label: "Navigation", icon: Menu }] },
   { group: "Growth", items: [{ href: "/analytics", label: "Analytics", icon: BarChart3 }, { href: "/analytics/predictive", label: "Predictive", icon: TrendingUp, roles: WRITERS }] },
   { group: "Settings", items: [{ href: "/integrations", label: "Integrations", icon: Plug, roles: ADMINS }, { href: "/settings", label: "Settings", icon: Settings, roles: ADMINS }, { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, roles: ADMINS }] },
@@ -43,6 +45,7 @@ export const TITLES: [string, string][] = NAV.flatMap((g) => g.items.map((i) => 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
   const { admin, logout } = useAuth();
+  const pending = useSWR(admin ? "sidebar-pending-reviews" : null, async () => (await listReviews({ limit: 1, status: "PENDING" })).data?.pendingCount ?? 0, { refreshInterval: 120_000, revalidateOnFocus: false });
   useEffect(onClose, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   const active = (href: string) => (href === "/automation" ? pathname === href || pathname.startsWith("/automation/workflows") : false) || pathname === href || (href !== "/dashboard" && href !== "/shipping" && pathname.startsWith(`${href}/`) && !(href === "/analytics" && pathname.startsWith("/analytics/predictive"))) || (href === "/cms/pages" && false);
   const initials = admin ? `${admin.firstName[0] ?? ""}${admin.lastName[0] ?? ""}`.toUpperCase() : "";
@@ -61,6 +64,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
               <RequireRole key={i.href} role={i.roles ?? ["VIEWER", "MANAGER", "ADMIN", "SUPER_ADMIN"]}>
                 <Link href={i.href} title={i.label} aria-current={active(i.href) ? "page" : undefined} className={cn("flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium hover:bg-white/10 hover:text-white md:justify-center xl:justify-start", open && "!justify-start", active(i.href) && "bg-primary text-white hover:bg-primary")}>
                   <i.icon className="h-5 w-5 shrink-0" aria-hidden /><span className={cn("md:hidden xl:inline", open && "!inline")}>{i.label}</span>
+                  {i.href === "/reviews" && (pending.data ?? 0) > 0 && <span aria-label={`${pending.data} pending`} className="ml-auto rounded-full bg-warning px-1.5 text-[11px] font-bold text-white md:hidden xl:inline">{pending.data}</span>}
                 </Link>
               </RequireRole>
             ));

@@ -40,6 +40,8 @@ export interface Product {
   ogImage?: string | null;
   canonicalUrl?: string | null;
   faqItems?: unknown;
+  reviewCount?: number;
+  averageRating?: number | null;
   tags: string[];
   images: ProductImage[];
   variants: ProductVariant[];

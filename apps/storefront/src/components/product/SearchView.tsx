@@ -1,5 +1,6 @@
 "use client";
 
+import { AdSlot } from "@/components/ads/AdSlot";
 import { SearchX } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -36,6 +37,7 @@ export function SearchView() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       <h1 className="mb-6 font-display text-3xl font-extrabold text-secondary">{q ? <>Results for “{q}”</> : "Search"}</h1>
+      <AdSlot placement="search" maxAds={1} className="mb-6" />
       {!q ? <EmptyState icon={SearchX} heading="What are you looking for?" subtext="Use the search box above to find products." />
         : loading ? <ProductGridSkeleton count={8} />
         : error ? <EmptyState icon={SearchX} heading="Search is unavailable" subtext="Please try again in a moment." />

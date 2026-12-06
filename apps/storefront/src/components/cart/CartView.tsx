@@ -1,5 +1,6 @@
 "use client";
 
+import { AdSlot } from "@/components/ads/AdSlot";
 import Link from "next/link";
 import { ShoppingBag } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -44,6 +45,7 @@ export function CartView() {
             </form>
             {cart.appliedCoupon && <p className="flex items-center justify-between text-sm text-success">Applied: {cart.appliedCoupon.code}<button type="button" onClick={() => void removeCoupon()} className="text-xs text-zinc-500 underline">Remove</button></p>}
             {cart.couponMessage && !cart.appliedCoupon && <p className="text-sm text-warning">{cart.couponMessage}</p>}
+            <AdSlot placement="cart" maxAds={1} cartValue={Number(cart.subtotal)} />
             <CartSummary cart={cart} />
             {cart.hasUnavailableItems && <p className="text-sm text-error">Remove unavailable items to continue.</p>}
             <Button asChild size="lg" className="w-full" disabled={cart.hasUnavailableItems}><Link href="/checkout">Proceed to checkout</Link></Button>

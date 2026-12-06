@@ -113,6 +113,8 @@ export class OrdersService {
             orderNumber, customerId: customerId ?? null,
             guestEmail: customerId ? null : dto.guestEmail, guestPhone: customerId ? null : dto.guestPhone,
             subtotal, discountAmount, shippingAmount, taxAmount, totalAmount, currency: "INR", paymentMethod: method,
+            utmSource: dto.utm?.source?.trim() || null, utmMedium: dto.utm?.medium?.trim() || null, utmCampaign: dto.utm?.campaign?.trim() || null,
+            utmContent: dto.utm?.content?.trim() || null, utmTerm: dto.utm?.term?.trim() || null,
             ...(method === "PARTIAL_COD" ? { status: OrderStatus.CONFIRMED } : {}), // token verified → confirmed immediately (balance is collected on delivery)
             // Remembered (only when the visitor consented, i.e. the header was sent) so ad attribution can find clicks for guest orders too.
             ...(anonymousId || ad ? { metadata: toJson({ ...(anonymousId ? { anonymousId } : {}), ...(ad ? { adContext: ad } : {}) }) } : {}), // adContext only exists for buyers who consented to ad tracking (the storefront sends X-Ad-Cookies only then)

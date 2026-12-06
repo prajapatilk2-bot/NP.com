@@ -7,7 +7,17 @@ import { PaginationDto } from "../../../common/dto/pagination.dto";
 
 const lower = ({ value }: { value: unknown }) => (typeof value === "string" ? value.trim().toLowerCase() : value);
 
+export class UtmDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) source?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) medium?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(150) campaign?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(150) content?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(150) term?: string;
+}
+
 export class CreateOrderDto {
+  @ApiPropertyOptional({ type: UtmDto, description: "UTM params captured from the landing URL (never inferred)" }) @IsOptional() @ValidateNested() @Type(() => UtmDto) utm?: UtmDto;
+
   @ApiPropertyOptional({ description: "Defaults to the caller's own cart (customer JWT or X-Guest-Token)" }) @IsOptional() @IsString() @IsNotEmpty() cartId?: string;
 
   @ApiPropertyOptional({ description: "Saved address id (logged-in customers). Provide this OR shippingAddress." }) @IsOptional() @IsString() shippingAddressId?: string;

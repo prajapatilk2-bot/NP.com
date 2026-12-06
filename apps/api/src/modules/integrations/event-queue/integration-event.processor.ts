@@ -6,6 +6,7 @@ import { GoogleService } from "../google/google.service";
 import { INTEGRATION_QUEUE, MAX_ATTEMPTS, RETRY_DELAYS_MS } from "../integrations.constants";
 import { scrub } from "../integrations.util";
 import { MetaService } from "../meta/meta.service";
+import { PinterestService } from "../pinterest/pinterest.service";
 import { TikTokService } from "../tiktok/tiktok.service";
 import { IntegrationEventQueueService, type IntegrationJob } from "./integration-event-queue.service";
 
@@ -19,7 +20,7 @@ export class IntegrationEventProcessor {
 
   constructor(
     private readonly prisma: PrismaClient, private readonly queue: IntegrationEventQueueService,
-    private readonly meta: MetaService, private readonly google: GoogleService, private readonly tiktok: TikTokService,
+    private readonly meta: MetaService, private readonly google: GoogleService, private readonly tiktok: TikTokService, private readonly pinterest: PinterestService,
   ) {}
 
   @Process({ concurrency: 3 })
@@ -32,6 +33,7 @@ export class IntegrationEventProcessor {
       if (platform === AdPlatform.META) await this.meta.deliver(payload);
       else if (platform === AdPlatform.GOOGLE) await this.google.deliver(payload);
       else if (platform === AdPlatform.TIKTOK) await this.tiktok.deliver(payload);
+      else if (platform === AdPlatform.PINTEREST) await this.pinterest.deliver(payload);
       else throw new Error(`unsupported platform ${platform}`);
       await this.prisma.integrationEventLog.update({ where: { id: logId }, data: { status: IntegrationEventStatus.SENT, attempts, sentAt: new Date(), errorMessage: null } });
     } catch (e) {

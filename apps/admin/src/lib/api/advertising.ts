@@ -4,14 +4,14 @@ export type CreativeType = "IMAGE" | "VIDEO" | "CAROUSEL";
 export type CreativeStatus = "DRAFT" | "ACTIVE" | "PAUSED" | "ARCHIVED";
 export type CampaignObjective = "AWARENESS" | "TRAFFIC" | "CONVERSIONS" | "RETARGETING" | "ABANDONED_CART" | "PRODUCT_INTEREST" | "REPEAT_PURCHASE" | "WIN_BACK";
 export type CampaignStatus = "DRAFT" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "COMPLETED" | "CANCELLED";
-export type AdPlatform = "META" | "GOOGLE" | "TIKTOK" | "WHATSAPP" | "EMAIL" | "SMS" | "INTERNAL";
+export type AdPlatform = "META" | "GOOGLE" | "TIKTOK" | "PINTEREST" | "WHATSAPP" | "EMAIL" | "SMS" | "INTERNAL";
 export type AttributionModel = "LAST_CLICK" | "FIRST_CLICK" | "LINEAR" | "VIEW_THROUGH";
 
 export const CREATIVE_TYPES: CreativeType[] = ["IMAGE", "VIDEO", "CAROUSEL"];
 export const CREATIVE_STATUSES: CreativeStatus[] = ["DRAFT", "ACTIVE", "PAUSED", "ARCHIVED"];
 export const OBJECTIVES: CampaignObjective[] = ["AWARENESS", "TRAFFIC", "CONVERSIONS", "RETARGETING", "ABANDONED_CART", "PRODUCT_INTEREST", "REPEAT_PURCHASE", "WIN_BACK"];
 export const CAMPAIGN_STATUSES: CampaignStatus[] = ["DRAFT", "SCHEDULED", "ACTIVE", "PAUSED", "COMPLETED", "CANCELLED"];
-export const PLATFORMS: AdPlatform[] = ["META", "GOOGLE", "TIKTOK", "WHATSAPP", "EMAIL", "SMS", "INTERNAL"];
+export const PLATFORMS: AdPlatform[] = ["META", "GOOGLE", "TIKTOK", "PINTEREST", "WHATSAPP", "EMAIL", "SMS", "INTERNAL"];
 export const ATTRIBUTION_MODELS: AttributionModel[] = ["LAST_CLICK", "VIEW_THROUGH"]; // FIRST_CLICK / LINEAR are accepted by the API but not computed yet (TODO)
 export const CTA_OPTIONS = ["Shop Now", "Learn More", "Buy Now", "Order Now", "Get Offer", "Sign Up"];
 

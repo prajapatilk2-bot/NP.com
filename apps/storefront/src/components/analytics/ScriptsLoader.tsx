@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { CONSENT_EVENT, getConsent } from "@/lib/consent";
-import { fbqPageView, flushPixelQueue, GA4_ID, GOOGLE_ADS_ID, gtagEvent, META_PIXEL_ID, pixelsStillLoading, TIKTOK_PIXEL_ID, ttqPage } from "@/lib/pixels";
+import { fbqPageView, flushPixelQueue, GA4_ID, GOOGLE_ADS_ID, gtagEvent, META_PIXEL_ID, pintrkPage, PINTEREST_PIXEL_ID, pixelsStillLoading, TIKTOK_PIXEL_ID, ttqPage } from "@/lib/pixels";
 
 /**
  * Ad / analytics pixels. Rendered after the page inside <Suspense>, every script uses strategy="lazyOnload" (after the load event,
@@ -26,6 +26,7 @@ export function ScriptsLoader() {
     fbqPageView();
     gtagEvent("page_view", { page_path: pathname, page_location: window.location.href });
     ttqPage();
+    pintrkPage();
   }, [pathname]);
 
   // Replays events that fired before the lazy-loaded snippets existed (onReady below is the fast path; this poll is the safety net).
@@ -53,6 +54,9 @@ export function ScriptsLoader() {
       )}
       {TIKTOK_PIXEL_ID && (
         <Script id="tiktok-pixel" strategy="lazyOnload" onReady={flushPixelQueue}>{`!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=i,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};var o=document.createElement("script");o.type="text/javascript",o.async=!0,o.src=i+"?sdkid="+e+"&lib="+t;var a=document.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};ttq.load('${TIKTOK_PIXEL_ID}');ttq.page();}(window,document,'ttq');`}</Script>
+      )}
+      {PINTEREST_PIXEL_ID && (
+        <Script id="pinterest-tag" strategy="lazyOnload" onReady={flushPixelQueue}>{`!function(e){if(!window.pintrk){window.pintrk=function(){window.pintrk.queue.push(Array.prototype.slice.call(arguments))};var n=window.pintrk;n.queue=[],n.version="3.0";var t=document.createElement("script");t.async=!0,t.src=e;var r=document.getElementsByTagName("script")[0];r.parentNode.insertBefore(t,r)}}("https://s.pinimg.com/ct/core.js");pintrk('load','${PINTEREST_PIXEL_ID}');pintrk('page');`}</Script>
       )}
     </>
   );

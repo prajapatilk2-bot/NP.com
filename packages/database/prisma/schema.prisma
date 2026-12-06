@@ -122,9 +122,12 @@ model Product {
   canonicalUrl     String?
   faqItems         Json?
   tags             String[]
+  reviewCount      Int      @default(0)
+  averageRating    Float?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  reviews          ProductReview[]
   variants         ProductVariant[]
   images           ProductImage[]
   categoryMaps     ProductCategoryMap[]
@@ -276,6 +279,7 @@ model Customer {
   sessions       CustomerSession[]
   addresses      CustomerAddress[]
   orders         Order[]
+  reviews        ProductReview[]
   carts          Cart[]
   wishlistItems  WishlistItem[]
   couponUsages   CouponUsage[]
@@ -403,6 +407,11 @@ model Order {
   metadata          Json              @default("{}")
   /// PREPAID (Razorpay), COD (full cash on delivery) or PARTIAL_COD (token paid upfront, rest on delivery).
   paymentMethod     String            @default("PREPAID")
+  utmSource         String?
+  utmMedium         String?
+  utmCampaign       String?
+  utmContent        String?
+  utmTerm           String?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
@@ -416,6 +425,7 @@ model Order {
   statusHistory OrderStatusHistory[]
   attribution   ConversionAttribution?
   couponUsages  CouponUsage[]
+  reviews       ProductReview[]
 
   @@index([orderNumber])
   @@index([customerId])
@@ -810,6 +820,7 @@ enum AdPlatform {
   META
   GOOGLE
   TIKTOK
+  PINTEREST
   WHATSAPP
   EMAIL
   SMS
@@ -1457,4 +1468,120 @@ model PartialCodPayment {
 
   @@index([status])
   @@index([razorpayPaymentId])
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum SleepingAdStatus {
+  SLEEPING
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum SleepingAdType {
+  BANNER
+  POPUP
+  SIDEBAR
+}
+
+model ProductReview {
+  id           String       @id @default(cuid())
+  productId    String
+  customerId   String?
+  orderId      String?
+  rating       Int
+  title        String?
+  body         String?
+  images       String[]
+  status       ReviewStatus @default(PENDING)
+  isVerified   Boolean      @default(false)
+  helpfulCount Int          @default(0)
+  adminReply   String?
+  publishedAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  product  Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  order    Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([productId, status])
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model BlogPost {
+  id              String         @id @default(cuid())
+  title           String
+  slug            String         @unique
+  excerpt         String?
+  /// TipTap JSON document.
+  content         Json
+  contentHtml     String?
+  coverImage      String?
+  status          BlogPostStatus @default(DRAFT)
+  publishedAt     DateTime?
+  authorName      String?
+  authorAvatarUrl String?
+  metaTitle       String?
+  metaDescription String?
+  faqItems        Json?
+  tags            String[]
+  readTimeMinutes Int?
+  /// manual | notion | wordpress | markdown
+  source          String?
+  sourceUrl       String?
+  viewCount       Int            @default(0)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([status, publishedAt])
+  @@index([slug])
+}
+
+model SleepingAd {
+  id                String           @id @default(cuid())
+  name              String
+  status            SleepingAdStatus @default(SLEEPING)
+  adType            SleepingAdType   @default(BANNER)
+  imageUrl          String?
+  headline          String
+  subtext           String?
+  ctaText           String           @default("Shop Now")
+  ctaUrl            String
+  backgroundColor   String?
+  badgeText         String?
+  /// homepage, pdp, cart, category, search, checkout, post_purchase
+  placements        String[]
+  targetCategoryIds String[]
+  targetSegmentIds  String[]
+  targetNewVisitor  Boolean          @default(false)
+  targetMinOrders   Int?
+  targetCartMin     Float?
+  showAfterSeconds  Int              @default(0)
+  exitIntentOnly    Boolean          @default(false)
+  maxPerSession     Int              @default(1)
+  priority          Int              @default(0)
+  weight            Int              @default(100)
+  startDate         DateTime?
+  endDate           DateTime?
+  impressions       Int              @default(0)
+  clicks            Int              @default(0)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([status])
+  @@index([adType])
 }
