@@ -31,6 +31,7 @@ import { ConsentModule } from "./modules/consent/consent.module";
 import { WhatsAppModule } from "./modules/whatsapp/whatsapp.module";
 import { CmsModule } from "./modules/cms/cms.module";
 import { CouponsModule } from "./modules/coupons/coupons.module";
+import { PromotionsModule } from "./modules/promotions/promotions.module";
 import { CustomersModule } from "./modules/customers/customers.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrdersModule } from "./modules/orders/orders.module";
@@ -80,6 +81,7 @@ import { UploadsModule } from "./modules/uploads/uploads.module";
     OrdersModule,
     PaymentsModule,
     CouponsModule,
+    PromotionsModule,
     CustomersModule,
     CmsModule,
     AnalyticsModule,
