@@ -85,13 +85,13 @@ export interface UpdateAdminUserPayload {
   password?: string;
 }
 
-export interface AdminUserQuery {
+export type AdminUserQuery = {
   page?: number;
   limit?: number;
   role?: AdminRole;
   search?: string;
   isActive?: boolean;
-}
+};
 
 export const listTeam = (q: AdminUserQuery = {}) =>
   apiFetch<Paginated<AdminUserRow>>(`/admin/team${qs(q)}`);
