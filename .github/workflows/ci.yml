@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Baked into the Next.js bundles at build time (the test job starts the API on :3001).
+  NEXT_PUBLIC_API_URL: http://localhost:3001/api/v1
+  NEXT_PUBLIC_ADMIN_API_URL: http://localhost:3001/api/v1
+  NEXT_PUBLIC_STOREFRONT_URL: http://localhost:3000
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # No `version:` — pnpm/action-setup reads the repo's `packageManager` field (pnpm@10.x) so CI and the lockfile agree.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @nutropact/database db:generate
+      - name: .env.example documents every variable the code reads
+        run: bash scripts/check-env-example.sh
+      - run: pnpm --filter @nutropact/api exec tsc --noEmit
+      - run: pnpm --filter @nutropact/storefront exec tsc --noEmit
+      - run: pnpm --filter @nutropact/admin exec tsc --noEmit
+
+  build:
+    needs: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            apps/storefront/.next/cache
+            apps/admin/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @nutropact/database db:generate
+      - run: pnpm --filter @nutropact/storefront build
+      - run: pnpm --filter @nutropact/admin build
+      - run: pnpm --filter @nutropact/api build
+      # The test job runs the exact build output rather than rebuilding it.
+      - uses: actions/upload-artifact@v4
+        with: { name: api-dist, path: apps/api/dist, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: storefront-next, path: apps/storefront/.next, include-hidden-files: true, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: admin-next, path: apps/admin/.next, include-hidden-files: true, retention-days: 1 }
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: nutropact_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nutropact_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/nutropact_test
+      REDIS_URL: redis://localhost:6379
+      # Throwaway CI-only values. Real secrets never belong in this file; APP_ENCRYPTION_KEY here is NOT any environment's key.
+      JWT_SECRET: ci-jwt-secret-32-chars-minimum-pad
+      JWT_REFRESH_SECRET: ci-refresh-secret-also-32-chars-min
+      APP_ENCRYPTION_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+      NODE_ENV: test
+      PORT: "3001"
+      STOREFRONT_URL: http://localhost:3000
+      ADMIN_URL: http://localhost:3002
+      FRONTEND_URL: http://localhost:3000
+      RAZORPAY_KEY_ID: rzp_test_placeholder
+      RAZORPAY_KEY_SECRET: placeholder_secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @nutropact/database db:generate
+      - uses: actions/download-artifact@v4
+        with: { name: api-dist, path: apps/api/dist }
+      - uses: actions/download-artifact@v4
+        with: { name: storefront-next, path: apps/storefront/.next }
+      - uses: actions/download-artifact@v4
+        with: { name: admin-next, path: apps/admin/.next }
+      - name: Tools the suites shell out to (psql, redis-cli) + Playwright browser for the storefront/admin page checks
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client redis-tools
+          npm install -g playwright
+          playwright install --with-deps chromium
+      - name: Apply migrations
+        run: cd packages/database && npx prisma migrate deploy
+      - name: Seed test data (admin@nutropact.com + demo catalogue)
+        run: pnpm --filter @nutropact/database db:seed
+      - name: Run ALL test suites (built API + built storefront/admin; API restarted per suite)
+        run: bash scripts/ci-test-all.sh
+        env:
+          LOG_DIR: ${{ runner.temp }}/suite-logs
+      - name: Upload suite logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: suite-logs
+          path: ${{ runner.temp }}/suite-logs
+          retention-days: 3

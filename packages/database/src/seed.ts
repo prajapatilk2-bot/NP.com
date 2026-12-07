@@ -10,6 +10,11 @@ const prisma = new PrismaClient();
  */
 const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? "admin@nutropact.com";
 const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? "Admin@123456";
+/**
+ * Production bootstrap: SEED_ADMIN_ONLY=true creates ONLY the first super admin (no demo catalogue, coupons or banners).
+ * It refuses to run without an explicit SEED_ADMIN_PASSWORD so the well-known dev password can never reach a live database.
+ */
+const ADMIN_ONLY = process.env.SEED_ADMIN_ONLY === "true";
 
 type VariantSeed = {
   name: string;
@@ -316,6 +321,13 @@ async function seedMobile() {
 }
 
 async function main() {
+  if (ADMIN_ONLY) {
+    if (!process.env.SEED_ADMIN_PASSWORD || process.env.SEED_ADMIN_PASSWORD.length < 12) throw new Error("SEED_ADMIN_ONLY requires SEED_ADMIN_PASSWORD (min 12 characters)");
+    if (!process.env.SEED_ADMIN_EMAIL) throw new Error("SEED_ADMIN_ONLY requires SEED_ADMIN_EMAIL");
+    await seedAdmin();
+    console.log(`Admin ${ADMIN_EMAIL} created (or already existed). Nothing else was seeded.`);
+    return;
+  }
   await seedAdmin();
   const warehouse = await seedWarehouse();
   const categoryIds = await seedCategories();

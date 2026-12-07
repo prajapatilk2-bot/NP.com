@@ -43,9 +43,11 @@ import { SeoModule } from "./modules/seo/seo.module";
 import { RecommendationsModule } from "./modules/recommendations/recommendations.module";
 import { SegmentsModule } from "./modules/segments/segments.module";
 import { SettingsModule } from "./modules/settings/settings.module";
+import { HealthController } from "./health/health.controller";
 import { MarketingModule } from "./modules/marketing/marketing.module";
 
 @Module({
+  controllers: [HealthController],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,

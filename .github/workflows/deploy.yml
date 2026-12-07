@@ -1,0 +1,43 @@
+name: Deploy
+
+# Render and Vercel deploy themselves through their GitHub integrations whenever main changes — this workflow adds a
+# pre-flight compile check and a log line. Make "typecheck", "build" and "test" (ci.yml) required status checks on main
+# (GitHub → Settings → Branches → Branch protection) so a red build never reaches the deploy hooks.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  notify-deploy-start:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Announce
+        env:
+          ACTOR: ${{ github.actor }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          echo "Deploy to production triggered by: $ACTOR"
+          echo "Commit: $MESSAGE"
+
+  verify-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @nutropact/database db:generate
+      # Verify the API compiles cleanly before Render's Docker build picks it up.
+      - run: pnpm --filter @nutropact/api build

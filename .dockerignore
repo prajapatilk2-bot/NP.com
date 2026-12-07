@@ -1,0 +1,15 @@
+# Keep secrets and bulky local artefacts out of the build context (and therefore out of every image layer).
+.git
+.github
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+dump.rdb
+docker
+*.md
+!packages/**/README.md
