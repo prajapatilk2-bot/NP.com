@@ -52,7 +52,11 @@ export class TokenPaymentService {
     return gateway.id === "razorpay" ? { ...base, razorpayOrderId: gatewayOrderId, keyId: publicKey } : base;
   }
 
-  binding(tokenOrderId: string) { return this.cache.getJson<TokenBinding>(bindingKey(tokenOrderId)); }
+  /** Bindings written before multi-gateway support carry no `gateway` → they were Razorpay. */
+  async binding(tokenOrderId: string): Promise<TokenBinding | null> {
+    const b = await this.cache.getJson<Omit<TokenBinding, "gateway"> & { gateway?: PaymentGatewayId }>(bindingKey(tokenOrderId));
+    return b ? { ...b, gateway: b.gateway ?? "razorpay", pendingRef: b.pendingRef ?? "" } : null;
+  }
   isTokenRef(gatewayOrderId?: string) { return !!gatewayOrderId && gatewayOrderId.endsWith(TOKEN_SUFFIX); }
 
   /** Records a server-verified payment (webhook / return / verify). Returns false when this id is not one of ours (→ not a token order). */
