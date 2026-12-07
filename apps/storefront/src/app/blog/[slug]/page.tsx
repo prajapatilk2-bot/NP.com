@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import DOMPurify from "isomorphic-dompurify";
+import sanitizeHtml from "sanitize-html";
 import { BlogCard, formatPostDate } from "@/components/blog/BlogCard";
 import { FaqAccordion } from "@/components/product/FaqAccordion";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
@@ -13,19 +13,21 @@ import { articleSchema, faqSchema, howToSchema, orderedListSteps, parseFaq } fro
 
 export const revalidate = 120;
 
-/** Defence in depth: the API sanitises at write time, we sanitise again at render time (DOMPurify). */
-const clean = (html: string) => {
-  DOMPurify.removeHook("afterSanitizeAttributes");
-  DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-    if (node.tagName === "A") { node.setAttribute("rel", "noopener noreferrer"); }
+/** Defence in depth: the API sanitises at write time, we sanitise again at render time (sanitize-html). */
+const clean = (html: string) =>
+  sanitizeHtml(html, {
+    allowedTags: ["p", "br", "strong", "em", "u", "s", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "pre", "code", "a", "img", "figure", "figcaption", "table", "thead", "tbody", "tr", "th", "td", "hr", "span", "div"],
+    allowedAttributes: {
+      "a": ["href", "title", "rel"],
+      "img": ["src", "alt", "width", "height", "class"],
+      "*": ["class"],
+    },
+    allowedSchemes: ["https", "http", "mailto"],
+    allowedSchemesByTag: { "a": ["https", "http", "mailto", "#"] },
+    transformTags: {
+      "a": (tagName, attribs) => ({ tagName, attribs: { ...attribs, rel: "noopener noreferrer" } }),
+    },
   });
-  return DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: ["p", "br", "strong", "em", "u", "s", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "pre", "code", "a", "img", "figure", "figcaption", "table", "thead", "tbody", "tr", "th", "td", "hr", "span", "div"],
-    ALLOWED_ATTR: ["href", "src", "alt", "title", "class", "target", "rel", "width", "height"],
-    ALLOW_DATA_ATTR: false,
-    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|\/|#)/i,
-  });
-};
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const { data: post } = await getBlogPost(params.slug);
