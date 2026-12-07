@@ -35,9 +35,16 @@ export class PaymentsController {
 
   /** PayU / CCAvenue / Cashfree send the customer's browser back here (GET or POST). Authenticated by the gateway's hash / encryption. */
   @Public() @RateLimit({ bucket: "payments-return", limit: 60, windowMs: 15 * 60 * 1000 })
-  @Get("return") @Post("return")
-  @ApiDoc("Browser return from a redirect gateway: verifies the payment, updates the order, then 303-redirects to the storefront", { status: 303 })
-  async paymentReturn(@Query("gateway") gateway: string, @Query() query: Record<string, string>, @Req() req: Request, @Res() res: Response) {
+  @Get("return")
+  @ApiDoc("Browser return from a redirect gateway (GET): verifies the payment, updates the order, then 303-redirects to the storefront", { status: 303 })
+  returnGet(@Query("gateway") gateway: string, @Query() query: Record<string, string>, @Req() req: Request, @Res() res: Response) { return this.paymentReturn(gateway, query, req, res); }
+
+  @Public() @RateLimit({ bucket: "payments-return", limit: 60, windowMs: 15 * 60 * 1000 })
+  @Post("return")
+  @ApiDoc("Browser return from a redirect gateway (form POST, e.g. PayU / CCAvenue): same as the GET form", { status: 303 })
+  returnPost(@Query("gateway") gateway: string, @Query() query: Record<string, string>, @Req() req: Request, @Res() res: Response) { return this.paymentReturn(gateway, query, req, res); }
+
+  private async paymentReturn(gateway: string, query: Record<string, string>, req: Request, res: Response) {
     const body = req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body) ? (req.body as Record<string, unknown>) : {};
     const params: Record<string, string> = {};
     for (const [k, v] of Object.entries({ ...query, ...body })) if (typeof v === "string") params[k] = v;
