@@ -1,0 +1,58 @@
+# Render Blueprint — New → Blueprint → pick this repo. Variables marked `sync: false` are prompted for (or set later in
+# Dashboard → nutropact-api → Environment); nothing secret lives in this file. See DEPLOYMENT.md for where each value comes from.
+services:
+  - type: web
+    name: nutropact-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore # closest free region to India
+    branch: main
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3001"
+      # Free instances have 512 MB — keep V8's heap below that so the process is GC'd instead of OOM-killed.
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=400
+
+      # ── Database (Neon) ──
+      - key: DATABASE_URL # pooled connection string (…-pooler… host, ?pgbouncer=true)
+        sync: false
+      - key: DIRECT_URL # direct (non-pooled) string — used only by scripts/db-migrate.sh
+        sync: false
+
+      # ── Redis (Upstash) ──
+      - key: REDIS_URL # the rediss:// (TLS) URL
+        sync: false
+
+      # ── Security (validated at startup — the API refuses to boot without them) ──
+      - key: JWT_SECRET # openssl rand -hex 32
+        sync: false
+      - key: JWT_REFRESH_SECRET # a DIFFERENT openssl rand -hex 32
+        sync: false
+      - key: APP_ENCRYPTION_KEY # exactly 64 hex chars; never change it once data is encrypted
+        sync: false
+
+      # ── Public URLs (CORS allow-list + links in emails/notifications). No trailing slash. ──
+      - key: STOREFRONT_URL
+        sync: false
+      - key: ADMIN_URL
+        sync: false
+      - key: FRONTEND_URL # same value as STOREFRONT_URL (password-reset and tracking links)
+        sync: false
+
+      # ── Payments (Razorpay). Optional at boot: payment endpoints answer 503 until set. ──
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+
+      # WhatsApp, Shiprocket, Google Places and the ad-platform credentials are NOT environment variables:
+      # they are entered in the admin panel (Integrations / Automation / Shipping) and stored AES-256-GCM encrypted.

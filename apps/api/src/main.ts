@@ -58,7 +58,7 @@ async function bootstrap() {
     exposedHeaders: ["X-Guest-Token", "X-Request-ID", "Retry-After"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Anonymous-ID", "X-Request-ID", "X-CSRF-Token", "X-Guest-Token", "X-Ad-Cookies"],
   });
-  app.setGlobalPrefix("api/v1");
+  app.setGlobalPrefix("api/v1", { exclude: ["health"] }); // /health stays at the root for Render / UptimeRobot
   app.useGlobalPipes(createValidationPipe());
   // Later filters take precedence in Nest; AllExceptionsFilter also maps Prisma errors itself.
   app.useGlobalFilters(new AllExceptionsFilter(), new PrismaExceptionFilter());
