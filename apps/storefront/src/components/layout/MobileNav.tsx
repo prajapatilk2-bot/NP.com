@@ -5,12 +5,18 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { SITE_NAME } from "@/lib/site";
-import type { Category } from "@/types/api";
+import { cfg, navItems, safeHref } from "@/lib/nav";
+import type { Category, NavMenu } from "@/types/api";
+import { NavLink } from "./NavLink";
 
 /** Full-screen mobile drawer. */
-export function MobileNav({ open, onOpenChange, categories }: { open: boolean; onOpenChange: (o: boolean) => void; categories: Category[] }) {
+export function MobileNav({ open, onOpenChange, categories, menu }: { open: boolean; onOpenChange: (o: boolean) => void; categories: Category[]; menu?: NavMenu | null }) {
   const { user } = useAuth();
   const close = () => onOpenChange(false);
+  const items = navItems(menu);
+  const b = cfg(menu)?.banner;
+  const bannerSrc = b?.enabled && typeof b.imageUrl === "string" && /^(https?:\/\/|\/)/i.test(b.imageUrl.trim()) ? b.imageUrl.trim() : undefined;
+  const bannerHref = safeHref(b?.href);
   const link = "block py-3 text-lg font-semibold text-secondary hover:text-primary";
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -22,6 +28,21 @@ export function MobileNav({ open, onOpenChange, categories }: { open: boolean; o
             <Dialog.Close aria-label="Close menu" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-zinc-100"><X className="h-6 w-6" /></Dialog.Close>
           </div>
           <nav className="flex-1 px-6 py-4" aria-label="Mobile">
+            {bannerSrc && (() => {
+              // eslint-disable-next-line @next/next/no-img-element
+              const img = <img src={bannerSrc} alt={typeof b?.alt === "string" ? b.alt : ""} className="mb-3 w-full rounded-xl object-cover" loading="lazy" />;
+              return bannerHref ? <Link href={bannerHref} onClick={close} className="block">{img}</Link> : img;
+            })()}
+            {items.length > 0 && items.map((it) => (
+              <div key={it.label + it.href} className="border-b border-zinc-100">
+                <NavLink item={it} onClick={close} className={link} />
+                {it.children.length > 0 && (
+                  <ul className="mb-2 ml-3 space-y-1 border-l border-zinc-200 pl-4">
+                    {it.children.map((ch) => <li key={ch.label + ch.href}><NavLink item={ch} onClick={close} className="block py-1.5 text-zinc-600 hover:text-primary" /></li>)}
+                  </ul>
+                )}
+              </div>
+            ))}
             <Link href="/products" onClick={close} className={link}>All Products</Link>
             {categories.map((c) => (
               <div key={c.id} className="border-t border-zinc-100">

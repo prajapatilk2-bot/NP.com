@@ -139,11 +139,26 @@ export class CmsService {
     return this.prisma.navigationMenu.findMany({ orderBy: { location: "asc" } });
   }
 
+  /** Rejects script-capable URLs anywhere in the menu JSON (hrefs, banner/image urls …) and oversized payloads. Plain text fields are escaped by React on render. */
+  private assertSafeMenu(items: unknown, config: unknown) {
+    const bad = (v: string) => /^\s*(javascript|data|vbscript):/i.test(v);
+    const walk = (v: unknown, key = "", depth = 0): void => {
+      if (depth > 8) throw new BadRequestException("Menu is nested too deeply");
+      if (typeof v === "string") {
+        if (/(href|url|link|image)$/i.test(key) && bad(v)) throw new BadRequestException(`Unsafe URL in "${key}"`);
+      } else if (Array.isArray(v)) v.forEach((x) => walk(x, key, depth + 1));
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, k, depth + 1);
+    };
+    walk(items); walk(config);
+    if (JSON.stringify(items).length + JSON.stringify(config ?? {}).length > 60_000) throw new BadRequestException("Menu is too large");
+  }
+
   updateMenu(location: MenuLocation, dto: UpdateMenuDto) {
+    this.assertSafeMenu(dto.items, dto.config);
     return this.prisma.navigationMenu.upsert({
       where: { location },
-      update: { items: toJson(dto.items), ...(dto.name ? { name: dto.name } : {}), ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}) },
-      create: { location, name: dto.name ?? location.charAt(0).toUpperCase() + location.slice(1), items: toJson(dto.items), isActive: dto.isActive ?? true },
+      update: { items: toJson(dto.items), ...(dto.config !== undefined ? { config: toJson(dto.config) } : {}), ...(dto.name ? { name: dto.name } : {}), ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}) },
+      create: { location, name: dto.name ?? location.charAt(0).toUpperCase() + location.slice(1), items: toJson(dto.items), config: toJson(dto.config ?? {}), isActive: dto.isActive ?? true },
     });
   }
 

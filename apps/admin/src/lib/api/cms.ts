@@ -13,4 +13,4 @@ export const createBanner = (i: BannerInput) => apiFetch<Banner>("/admin/cms/ban
 export const updateBanner = (id: string, i: Partial<BannerInput>) => apiFetch<Banner>(`/admin/cms/banners/${id}`, { method: "PATCH", body: i });
 export const deleteBanner = (id: string) => apiFetch<unknown>(`/admin/cms/banners/${id}`, { method: "DELETE" });
 export const listMenus = () => apiFetch<NavMenu[]>("/admin/cms/menus");
-export const updateMenu = (location: string, items: Record<string, unknown>[]) => apiFetch<NavMenu>(`/admin/cms/menus/${location}`, { method: "PATCH", body: { items } });
+export const updateMenu = (location: string, items: Record<string, unknown>[], config?: Record<string, unknown>) => apiFetch<NavMenu>(`/admin/cms/menus/${location}`, { method: "PATCH", body: config ? { items, config } : { items } });

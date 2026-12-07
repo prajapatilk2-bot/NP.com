@@ -8,11 +8,13 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { cn } from "@/lib/cn";
 import { SITE_NAME } from "@/lib/site";
-import type { Category } from "@/types/api";
+import { cfg, navItems } from "@/lib/nav";
+import type { Category, NavMenu } from "@/types/api";
+import { NavLink } from "./NavLink";
 import { MobileNav } from "./MobileNav";
 
 /** Sticky header: transparent over the home hero, solid white after scroll / on other pages. */
-export function Header({ categories }: { categories: Category[] }) {
+export function Header({ categories, menu, mobileMenu }: { categories: Category[]; menu?: NavMenu | null; mobileMenu?: NavMenu | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const { itemCount, setDrawerOpen } = useCart();
@@ -33,6 +35,10 @@ export function Header({ categories }: { categories: Category[] }) {
 
   const transparent = pathname === "/" && !scrolled && !mega && !mobileOpen;
   const roots = categories.filter((c) => !c.parentId);
+  const cmsItems = navItems(menu);
+  const cta = cfg(menu)?.cta;
+  const ctaHref = cta?.enabled && typeof cta.label === "string" && cta.label.trim() ? navItems({ items: [{ label: cta.label, href: cta.href }] } as NavMenu)[0] : undefined;
+  const ctaCls = cta?.style === "outline" ? "border border-primary text-primary hover:bg-primary/10" : cta?.style === "ghost" ? "text-primary hover:bg-primary/10" : "bg-primary text-white hover:opacity-90";
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -49,6 +55,18 @@ export function Header({ categories }: { categories: Category[] }) {
         <Link href="/" className="font-display text-xl font-extrabold tracking-tight">{SITE_NAME.slice(0, 5)}<span className="text-primary">{SITE_NAME.slice(5)}</span></Link>
 
         <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Primary">
+          {cmsItems.length > 0 ? cmsItems.map((it) => (
+            <div key={it.label + it.href} className="group relative">
+              <NavLink item={it} className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary" />
+              {it.children.length > 0 && (
+                <div className="invisible absolute left-0 top-full z-10 min-w-[12rem] pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+                  <ul className="rounded-xl bg-white p-2 text-secondary shadow-xl ring-1 ring-zinc-100">
+                    {it.children.map((ch) => <li key={ch.label + ch.href}><NavLink item={ch} className="block rounded-lg px-3 py-2 text-sm hover:bg-zinc-50 hover:text-primary" /></li>)}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )) : (<>
           <div className="relative" onMouseEnter={() => setMega(true)} onMouseLeave={() => setMega(false)}>
             <Link href="/products" className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary" onFocus={() => setMega(true)}>Shop <ChevronDown className="h-4 w-4" /></Link>
             {mega && roots.length > 0 && (
@@ -68,6 +86,7 @@ export function Header({ categories }: { categories: Category[] }) {
           </div>
           <Link href="/products?sort=newest" className="rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary">New Arrivals</Link>
           <Link href="/track-order" className="rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary">Track Order</Link>
+        </>)}
         </nav>
 
         <form onSubmit={submit} role="search" className="ml-auto hidden max-w-xs flex-1 md:block">
@@ -79,6 +98,7 @@ export function Header({ categories }: { categories: Category[] }) {
         </form>
 
         <div className="ml-auto flex items-center gap-1 md:ml-2">
+          {ctaHref && <NavLink item={ctaHref} className={cn("mr-1 hidden rounded-full px-4 py-2 text-sm font-semibold transition lg:inline-block", ctaCls)}>{ctaHref.label}</NavLink>}
           <button type="button" aria-label="Search" className={cn(iconBtn, "md:hidden")} onClick={() => setSearchOpen((s) => !s)}>{searchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}</button>
           <Link href="/account/wishlist" aria-label="Wishlist" className={cn(iconBtn, "hidden sm:flex")}><Heart className="h-5 w-5" /></Link>
           <Link href={user ? "/account/dashboard" : "/account/login"} aria-label={user ? "My account" : "Sign in"} className={iconBtn}><User className="h-5 w-5" /></Link>
@@ -93,7 +113,7 @@ export function Header({ categories }: { categories: Category[] }) {
           <input autoFocus aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products…" className="h-11 w-full rounded-full border border-zinc-200 px-4 text-sm text-secondary focus:border-primary focus:outline-none" />
         </form>
       )}
-      <MobileNav open={mobileOpen} onOpenChange={setMobileOpen} categories={roots} />
+      <MobileNav open={mobileOpen} onOpenChange={setMobileOpen} categories={roots} menu={mobileMenu} />
     </header>
   );
 }
