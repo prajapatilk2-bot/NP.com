@@ -35,8 +35,6 @@ const nextConfig = {
   poweredByHeader: false,
   experimental: {
     serverActions: { bodySizeLimit: "2mb" },
-    // jsdom (used by isomorphic-dompurify on the server) must not be bundled.
-    serverComponentsExternalPackages: ["isomorphic-dompurify", "jsdom"],
   },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
