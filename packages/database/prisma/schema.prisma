@@ -625,6 +625,9 @@ model AdminUser {
   lastName     String
   role         AdminRole @default(VIEWER)
   isActive     Boolean   @default(true)
+  /// Granular section-level permissions: { [section]: "write" | "read" | "none" }
+  /// null = use role-based defaults. SUPER_ADMIN always bypasses this.
+  permissions  Json?
   twoFaSecret  String?
   twoFaEnabled Boolean   @default(false)
   lastLoginAt  DateTime?
