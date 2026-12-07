@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Patch, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, Patch, Query, Req, UseGuards } from "@nestjs/common";
 import { Totp2faGuard } from "../../common/security/totp2fa.guard";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { ADMIN_ONLY } from "../../common/constants/roles";
 import { ApiDoc } from "../../common/decorators/api-doc.decorator";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import type { AuthUser } from "../../common/types/auth-user";
 import { AuditLogQueryDto } from "./dto/settings.dto";
@@ -40,4 +41,18 @@ export class AdminSettingsController {
   auditFilters() {
     return this.settings.auditFilters();
   }
+}
+
+@ApiTags("Settings")
+@Controller("public/settings")
+export class PublicSettingsController {
+  constructor(private readonly settings: SettingsService) {}
+
+  @Public() @Get() @Header("Cache-Control", "public, max-age=60")
+  @ApiDoc("Non-secret storefront settings (store info, branding, social, analytics ids, checkout switches, signup form). Never includes credentials, email or payment settings.", { errors: [429] })
+  get() { return this.settings.getPublic(); }
+
+  @Public() @Get("signup") @Header("Cache-Control", "public, max-age=60")
+  @ApiDoc("Registration form configuration: { schema, emailVerifyRequired, phoneOtpRequired }", { errors: [429] })
+  signup() { return this.settings.getSignupConfig(); }
 }

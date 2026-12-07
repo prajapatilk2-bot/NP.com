@@ -1,7 +1,7 @@
 import { Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { v2 as cloudinary } from "cloudinary";
 
-export const UPLOAD_FOLDERS = ["products", "testimonials", "blog", "avatars"] as const;
+export const UPLOAD_FOLDERS = ["products", "testimonials", "blog", "avatars", "branding"] as const;
 export type UploadFolder = (typeof UPLOAD_FOLDERS)[number];
 export type UploadKind = "image" | "video";
 export type UploadResult = { url: string; publicId: string; resourceType: UploadKind; bytes: number; width?: number; height?: number };
