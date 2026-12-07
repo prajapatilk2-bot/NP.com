@@ -24,7 +24,7 @@ export function QuickView({ product, open, onOpenChange }: { product: Product; o
           <SafeImage src={img?.url} alt={img?.altText ?? product.name} fill sizes="(min-width: 640px) 300px, 90vw" className="object-cover" />
         </div>
         <div className="flex flex-col gap-4">
-          <PriceDisplay price={variant?.price ?? product.minPrice} comparePrice={variant?.comparePrice} size="lg" />
+          <PriceDisplay productId={product.id} price={variant?.price ?? product.minPrice} comparePrice={variant?.comparePrice} size="lg" />
           {product.shortDescription && <p className="text-sm text-zinc-600">{product.shortDescription}</p>}
           <ProductVariantSelector variants={product.variants} selectedId={variantId} onSelect={setVariantId} />
           <p className={stock.kind === "out" ? "text-sm font-medium text-error" : stock.kind === "low" ? "text-sm font-medium text-warning" : "text-sm font-medium text-success"}>

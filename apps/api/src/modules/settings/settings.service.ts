@@ -7,10 +7,12 @@ import { SecurityAuditService } from "../../common/security/security-audit.servi
 import { toJson } from "../../common/utils/json.util";
 import { AISENSY_CAMPAIGN_KEY, ENUM_KEYS } from "../../common/providers/provider-keys";
 import { ProviderSettingsService } from "../../common/providers/provider-settings.service";
+import { MailService } from "../../common/mail/mail.service";
 import { WhatsAppConfigService } from "../whatsapp/whatsapp-config.service";
 import { IntegrationConfigService } from "../integrations/integration-config.service";
 import { AuditLogQueryDto } from "./dto/settings.dto";
-import { SECRET_KEYS, SECRET_MASK, SETTING_KEYS, type SettingKey } from "./settings.constants";
+import { FORMAT_RULES, maxLengthFor, NUMERIC_KEYS, NUMERIC_MAX, NUMERIC_MIN, PUBLIC_SETTING_KEYS, SECRET_KEYS, SECRET_MASK, SETTING_ENUMS, SETTING_KEYS, type SettingKey } from "./settings.constants";
+import { parseSignupSchema } from "./signup-schema";
 
 const isKey = (k: string): k is SettingKey => (SETTING_KEYS as readonly string[]).includes(k) || AISENSY_CAMPAIGN_KEY.test(k);
 const isSecret = (k: string) => (SECRET_KEYS as readonly string[]).includes(k) || isSensitiveKey(k);
@@ -19,7 +21,7 @@ const isMasked = (v: unknown) => typeof v === "string" && v.startsWith(SECRET_MA
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaClient, private readonly integrationConfig: IntegrationConfigService, private readonly whatsappConfig: WhatsAppConfigService, private readonly audit: SecurityAuditService, private readonly providerSettings: ProviderSettingsService) {}
+  constructor(private readonly prisma: PrismaClient, private readonly integrationConfig: IntegrationConfigService, private readonly whatsappConfig: WhatsAppConfigService, private readonly audit: SecurityAuditService, private readonly providerSettings: ProviderSettingsService, private readonly mail: MailService) {}
 
   /** Masked value ("••••••••" + last 4) for one key. The decrypted value is never returned over HTTP. */
   async getMasked(key: string): Promise<string> {
@@ -42,8 +44,15 @@ export class SettingsService {
     const entries = Object.entries(values);
     const unknown = entries.filter(([k]) => !isKey(k)).map(([k]) => k);
     if (unknown.length) throw new BadRequestException(`Unknown setting key(s): ${unknown.join(", ")}`);
-    const bad = entries.filter(([, v]) => typeof v !== "string" || v.length > 500).map(([k]) => k);
-    if (bad.length) throw new BadRequestException(`Values must be strings up to 500 characters: ${bad.join(", ")}`);
+    const notString = entries.filter(([, v]) => typeof v !== "string").map(([k]) => k);
+    if (notString.length) throw new BadRequestException(`Values must be strings: ${notString.join(", ")}`);
+    const tooLong = entries.filter(([k, v]) => (v as string).length > maxLengthFor(k)).map(([k]) => `${k} (max ${maxLengthFor(k)})`);
+    if (tooLong.length) throw new BadRequestException(`Value too long: ${tooLong.join(", ")}`);
+    // Exact-match enums (case-sensitive) for the Settings-page keys; "" means unset.
+    const badExact = entries.flatMap(([k, v]) => { const allowed = SETTING_ENUMS[k]; return allowed && v !== "" && !allowed.includes(String(v)) ? [`${k} (allowed: ${allowed.join(", ")})`] : []; });
+    if (badExact.length) throw new BadRequestException(`Invalid value for: ${badExact.join("; ")}`);
+    const badFormat = entries.flatMap(([k, v]) => { const rule = FORMAT_RULES[k]; const msg = rule && v !== "" ? rule(String(v)) : null; return msg ? [`${k} ${msg}`] : []; });
+    if (badFormat.length) throw new BadRequestException(badFormat.join("; "));
 
     const badEnum = entries.flatMap(([k, v]) => { const allowed = ENUM_KEYS[k]; return allowed && v !== "" && !allowed.includes(String(v).toLowerCase()) ? [`${k} (allowed: ${allowed.join(", ")})`] : []; });
     if (badEnum.length) throw new BadRequestException(`Invalid value for: ${badEnum.join("; ")}`);
@@ -52,8 +61,11 @@ export class SettingsService {
 
     // A secret sent back as the mask (or blank) means "unchanged" — the UI never sees the real value.
     const writes = (entries as [SettingKey, string][]).filter(([k, v]) => !(isSecret(k) && (isMasked(v) || v === "")));
-    const numeric = writes.filter(([k, v]) => k.startsWith("shipping.") && !(v === "" || (Number.isFinite(Number(v)) && Number(v) >= 0)));
-    if (numeric.length) throw new BadRequestException(`Shipping values must be non-negative numbers: ${numeric.map(([k]) => k).join(", ")}`);
+    const numeric = writes.filter(([k, v]) => NUMERIC_KEYS.includes(k) && !(v === "" || (Number.isFinite(Number(v)) && Number(v) >= (NUMERIC_MIN[k] ?? 0) && Number(v) <= (NUMERIC_MAX[k] ?? Number.MAX_SAFE_INTEGER))));
+    if (numeric.length) throw new BadRequestException(`Must be non-negative numbers (within range): ${numeric.map(([k]) => k).join(", ")}`);
+    const schemaWrite = writes.find(([k, v]) => k === "signup.form_schema" && v !== "");
+    const schemaCheck = schemaWrite ? parseSignupSchema(schemaWrite[1]) : null;
+    if (schemaCheck && !schemaCheck.ok) throw new BadRequestException(`signup.form_schema: ${schemaCheck.error}`);
 
     await this.prisma.$transaction([
       ...writes.map(([key, value]) => this.prisma.settings.upsert({ where: { key }, create: { key, value }, update: { value } })),
@@ -68,8 +80,24 @@ export class SettingsService {
     this.audit.log("ADMIN_ACTION", { actor: adminId, actorType: "admin", ip, metadata: { action: "SETTINGS_UPDATE", keys: writes.map(([k]) => k) } });
     if (writes.some(([k]) => k.startsWith("integration."))) this.integrationConfig.invalidate(); // new credentials apply immediately
     if (writes.some(([k]) => k.startsWith("whatsapp."))) this.whatsappConfig.invalidate();
-    this.providerSettings.invalidate(); // payment / sms / whatsapp-provider selectors and credentials apply immediately
+    this.providerSettings.invalidate();
+    if (writes.some(([k]) => k.startsWith("email."))) this.mail.invalidate(); // payment / sms / whatsapp-provider selectors and credentials apply immediately
     return this.getAll();
+  }
+
+  /** Whitelisted, non-secret settings for the storefront (no auth). Unset keys come back as "". */
+  async getPublic(): Promise<Record<string, string>> {
+    const rows = await this.prisma.settings.findMany({ where: { key: { in: [...PUBLIC_SETTING_KEYS] } }, select: { key: true, value: true } });
+    const byKey = new Map(rows.map((r) => [r.key, r.value]));
+    return Object.fromEntries(PUBLIC_SETTING_KEYS.map((k) => [k, byKey.get(k) ?? ""]));
+  }
+
+  /** The registration form config as the storefront renders it (parsed + normalised, so a hand-edited bad value yields no custom fields rather than an error). */
+  async getSignupConfig() {
+    const rows = await this.prisma.settings.findMany({ where: { key: { in: ["signup.form_schema", "signup.email_verify_required", "signup.phone_otp_required"] } }, select: { key: true, value: true } });
+    const v = (k: string) => rows.find((r) => r.key === k)?.value ?? "";
+    const parsed = parseSignupSchema(v("signup.form_schema"));
+    return { schema: parsed.ok ? parsed.sections : [], emailVerifyRequired: v("signup.email_verify_required") === "true", phoneOtpRequired: v("signup.phone_otp_required") === "true" };
   }
 
   async auditLogs(q: AuditLogQueryDto) {

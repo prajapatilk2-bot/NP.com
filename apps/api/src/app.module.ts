@@ -31,6 +31,7 @@ import { ConsentModule } from "./modules/consent/consent.module";
 import { WhatsAppModule } from "./modules/whatsapp/whatsapp.module";
 import { CmsModule } from "./modules/cms/cms.module";
 import { CouponsModule } from "./modules/coupons/coupons.module";
+import { PromotionsModule } from "./modules/promotions/promotions.module";
 import { CustomersModule } from "./modules/customers/customers.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrdersModule } from "./modules/orders/orders.module";
@@ -46,6 +47,7 @@ import { SettingsModule } from "./modules/settings/settings.module";
 import { HealthController } from "./health/health.controller";
 import { MarketingModule } from "./modules/marketing/marketing.module";
 import { ProvidersCoreModule } from "./common/providers/provider-settings.service";
+import { MailModule } from "./common/mail/mail.service";
 import { ProvidersModule } from "./modules/providers/providers.module";
 import { AdminUsersModule } from "./modules/admin-users/admin-users.module";
 import { SmsModule } from "./modules/sms/sms.module";
@@ -80,11 +82,13 @@ import { UploadsModule } from "./modules/uploads/uploads.module";
     OrdersModule,
     PaymentsModule,
     CouponsModule,
+    PromotionsModule,
     CustomersModule,
     CmsModule,
     AnalyticsModule,
     SettingsModule,
     ProvidersCoreModule,
+    MailModule,
     UploadsModule,
     SmsModule,
     ProvidersModule,

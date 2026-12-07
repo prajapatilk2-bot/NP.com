@@ -9,6 +9,11 @@ export class AddCartItemDto {
   @ApiProperty({ minimum: 1, maximum: MAX_LINE_QTY }) @Type(() => Number) @IsInt() @Min(1) @Max(MAX_LINE_QTY) quantity!: number;
 }
 
+export class AddCartBundleDto {
+  @ApiProperty() @IsString() @IsNotEmpty() bundleId!: string;
+  @ApiProperty({ minimum: 1, maximum: MAX_LINE_QTY }) @Type(() => Number) @IsInt() @Min(1) @Max(MAX_LINE_QTY) quantity!: number;
+}
+
 export class UpdateCartItemDto {
   @ApiProperty({ minimum: 1, maximum: MAX_LINE_QTY, description: "Use DELETE to remove a line" }) @Type(() => Number) @IsInt() @Min(1) @Max(MAX_LINE_QTY) quantity!: number;
 }

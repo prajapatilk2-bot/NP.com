@@ -21,7 +21,7 @@ export function CouponUsageView({ id }: { id: string }) {
   const t = usePaged<CouponUsage, Record<string, never>>(`coupon-usage-${id}`, (q) => getCouponUsage(id, { page: q.page, limit: q.limit }), {});
   return (
     <>
-      <PageHeader title="Coupon usage" actions={<Button asChild variant="outline"><Link href="/coupons">← Coupons</Link></Button>} />
+      <PageHeader title="Coupon usage" actions={<Button asChild variant="outline"><Link href="/promotions/coupons">← Coupons</Link></Button>} />
       <DataTable columns={columns} data={t.rows} loading={t.loading} error={t.error} getRowId={(u) => u.id} pagination={{ page: t.page, totalPages: t.totalPages, total: t.total, onPageChange: t.setPage }} emptyTitle="This coupon hasn't been used yet" />
     </>
   );

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
-import { IsBoolean, IsEmail, ValidateIf, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsEmail, IsIn, IsObject, ValidateIf, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { PHONE_REGEX } from "../../../common/dto/address.dto";
 
 const lower = ({ value }: { value: unknown }) => (typeof value === "string" ? value.trim().toLowerCase() : value);
@@ -37,6 +37,31 @@ export class RegisterDto {
 
   @ApiPropertyOptional({ default: false, description: "Opt-in to WhatsApp messages; nothing may be sent without it" }) @IsOptional() @IsBoolean()
   whatsappConsent?: boolean;
+
+  @ApiPropertyOptional({ description: "Answers to the admin-designed extra signup fields: { <fieldId>: value }. Unknown ids are dropped; required fields are enforced against the live form." })
+  @IsOptional() @IsObject()
+  customFields?: Record<string, unknown>;
+}
+
+export class VerifyEmailDto {
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(256)
+  token!: string;
+}
+
+export class VerifyPhoneDto {
+  @ApiProperty() @Transform(lower) @IsEmail()
+  email!: string;
+
+  @ApiProperty({ example: "123456" }) @Transform(trim) @Matches(/^\d{6}$/, { message: "code must be 6 digits" })
+  code!: string;
+}
+
+export class ResendVerificationDto {
+  @ApiProperty() @Transform(lower) @IsEmail()
+  email!: string;
+
+  @ApiProperty({ enum: ["email", "phone"] }) @IsIn(["email", "phone"])
+  channel!: "email" | "phone";
 }
 
 export class LoginDto {

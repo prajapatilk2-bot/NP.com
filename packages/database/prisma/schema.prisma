@@ -72,6 +72,18 @@ enum CouponType {
   FREE_SHIPPING
 }
 
+/// Discount kind for promotions (flash sales, BOGO, auto-discounts). Coupons keep their own CouponType.
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+/// How an auto-discount combines with other matching auto-discounts.
+enum StackingMode {
+  EXCLUSIVE
+  CUMULATIVE
+}
+
 enum AdminRole {
   SUPER_ADMIN
   ADMIN
@@ -171,6 +183,7 @@ model ProductVariant {
   inventory    Inventory[]
   orderItems   OrderItem[]
   cartItems    CartItem[]
+  bundleItems  BundleItem[]
 
   @@index([productId])
   @@index([sku])
@@ -365,6 +378,7 @@ model Cart {
 
   customer Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items    CartItem[]
+  bundles  CartBundle[]
 
   @@index([customerId])
   @@index([guestToken])
@@ -1674,4 +1688,119 @@ model Testimonial {
   @@index([productId])
   @@index([sourceId])
   @@index([homepageExpiresAt])
+}
+
+
+// ─── DOMAIN: PROMOTIONS ──────────────────────────────────────────────────────
+// Coupons (above) + the models below form the "Promotions" section. Pricing order at cart time:
+// flash sale -> BOGO (+ bundles priced separately) -> auto-discounts -> coupon. See apps/api/src/modules/promotions/pricing.
+
+/// Time-boxed price reduction on products / categories (both arrays empty = whole catalogue).
+model FlashSale {
+  id            String       @id @default(cuid())
+  name          String
+  discountType  DiscountType
+  discountValue Decimal      @db.Decimal(10, 2)
+  startsAt      DateTime
+  endsAt        DateTime
+  isActive      Boolean      @default(true)
+  productIds    String[]
+  categoryIds   String[]
+  /// Soft delete.
+  deletedAt     DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([isActive, startsAt, endsAt])
+  @@index([deletedAt])
+}
+
+/// Buy X (of buyProductIds) get Y free / discounted (of getProductIds; empty = the same products).
+model Bogo {
+  id               String       @id @default(cuid())
+  name             String
+  isActive         Boolean      @default(true)
+  startsAt         DateTime?
+  endsAt           DateTime?
+  buyProductIds    String[]
+  buyQuantity      Int
+  getProductIds    String[]
+  getQuantity      Int
+  getDiscountType  DiscountType
+  getDiscountValue Decimal      @db.Decimal(10, 2)
+  maxUsesPerOrder  Int?
+  deletedAt        DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([isActive])
+  @@index([deletedAt])
+}
+
+/// A fixed group of variants sold together at one price.
+model Bundle {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  description String?
+  bundlePrice Decimal      @db.Decimal(10, 2)
+  isActive    Boolean      @default(true)
+  startsAt    DateTime?
+  endsAt      DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  items     BundleItem[]
+  cartLines CartBundle[]
+
+  @@index([isActive])
+}
+
+model BundleItem {
+  id        String @id @default(cuid())
+  bundleId  String
+  variantId String
+  quantity  Int    @default(1)
+
+  bundle  Bundle         @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@index([bundleId])
+  @@index([variantId])
+}
+
+/// A bundle in a cart (one line, `quantity` bundles).
+model CartBundle {
+  id       String   @id @default(cuid())
+  cartId   String
+  bundleId String
+  quantity Int      @default(1)
+  addedAt  DateTime @default(now())
+
+  cart   Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  bundle Bundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, bundleId])
+  @@index([cartId])
+}
+
+/// Cart-level rule with no coupon code. `conditions` is an array — ALL must match.
+model AutoDiscount {
+  id              String       @id @default(cuid())
+  name            String
+  priority        Int          @default(0)
+  stackingMode    StackingMode @default(EXCLUSIVE)
+  isActive        Boolean      @default(true)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  conditions      Json         @default("[]")
+  discountType    DiscountType
+  discountValue   Decimal      @db.Decimal(10, 2)
+  maximumDiscount Decimal?     @db.Decimal(10, 2)
+  deletedAt       DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([isActive])
+  @@index([deletedAt])
 }

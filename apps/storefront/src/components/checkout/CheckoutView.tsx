@@ -73,7 +73,7 @@ export function CheckoutView() {
   const pixels = useAdPixels();
 
   useEffect(() => {
-    if (cart && cart.items.length > 0 && !started.current) { started.current = true;
+    if (cart && (cart.items.length > 0 || (cart.bundles?.length ?? 0) > 0) && !started.current) { started.current = true;
       const eventId = track("CHECKOUT_STARTED", { itemCount: cart.itemCount, total: cart.total, value: cart.total });
       pixels.initiateCheckout({ value: cart.total, itemCount: cart.itemCount, items: cart.items.map((i) => ({ id: i.productId, price: i.unitPrice, quantity: i.quantity })), eventId }); }
   }, [cart]);
@@ -140,7 +140,7 @@ export function CheckoutView() {
   };
 
   if (cartLoading || addrLoading) return <div className="mx-auto max-w-5xl space-y-4 px-4 py-10"><Skeleton className="h-10 w-1/3" /><Skeleton className="h-64 w-full rounded-2xl" /></div>;
-  if (!order && (!cart || cart.items.length === 0)) return <EmptyState icon={ShoppingBag} heading="Your cart is empty" cta={{ label: "Continue shopping", href: "/products" }} />;
+  if (!order && (!cart || (cart.items.length === 0 && !(cart.bundles?.length)))) return <EmptyState icon={ShoppingBag} heading="Your cart is empty" cta={{ label: "Continue shopping", href: "/products" }} />;
 
   const busy = placing || paying;
   return (
@@ -179,6 +179,8 @@ export function CheckoutView() {
               <h2 className="font-display text-xl font-bold">Review your order</h2>
               <ul className="card divide-y divide-zinc-100 p-4">{cart.items.map((i) => (
                 <li key={i.id} className="flex items-center gap-3 py-3 text-sm"><div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-50"><SafeImage src={i.image?.url} alt={i.productName} fill sizes="56px" className="object-cover" /></div><div className="flex-1"><p className="font-semibold text-secondary">{i.productName}</p><p className="text-zinc-500">{i.variantName} × {i.quantity}</p></div><p className="font-bold">{formatINR(i.lineTotal)}</p></li>
+              ))}{(cart.bundles ?? []).map((b) => (
+                <li key={b.id} className="flex items-center gap-3 py-3 text-sm"><div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-50"><SafeImage src={b.image ?? undefined} alt={b.name} fill sizes="56px" className="object-cover" /></div><div className="flex-1"><p className="font-semibold text-secondary">{b.name}</p><p className="text-zinc-500">Bundle × {b.quantity}</p></div><p className="font-bold">{formatINR(b.priceTotal)}</p></li>
               ))}</ul>
               <p className="text-sm text-zinc-600">Delivering to: {chosen ? `${chosen.addressLine1}, ${chosen.city} ${chosen.pincode}` : newAddress ? `${newAddress.addressLine1}, ${newAddress.city} ${newAddress.pincode}` : ""}</p>
               {showWaOptIn && (

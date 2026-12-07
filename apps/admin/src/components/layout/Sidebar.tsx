@@ -21,7 +21,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Commerce", items: [
     { href: "/products", label: "Products", icon: Package }, { href: "/reviews", label: "Reviews", icon: Star }, { href: "/categories", label: "Categories", icon: FolderTree },
     { href: "/inventory", label: "Inventory", icon: Warehouse }, { href: "/orders", label: "Orders", icon: ShoppingCart },
-    { href: "/customers", label: "Customers", icon: Users }, { href: "/coupons", label: "Coupons", icon: Tag },
+    { href: "/customers", label: "Customers", icon: Users }, { href: "/promotions", label: "Promotions", icon: Tag },
   ] },
   { group: "Shipping", items: [
     { href: "/shipping", label: "Overview", icon: Truck }, { href: "/shipping/verification", label: "Verification", icon: PackageCheck, roles: WRITERS },

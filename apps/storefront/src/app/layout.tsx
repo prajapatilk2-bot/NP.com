@@ -13,6 +13,8 @@ import { ConsentBanner } from "@/components/ConsentBanner";
 import { ScriptsLoader } from "@/components/analytics/ScriptsLoader";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
+import { FlashSaleProvider } from "@/context/FlashSaleContext";
+import { getActiveFlashSales } from "@/lib/api/promotions";
 import { RecoSettingsProvider } from "@/context/RecoSettingsContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { getCategories } from "@/lib/api/categories";
@@ -40,12 +42,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const categories = data ?? [];
   // CMS menus are optional: any failure/404 just means the built-in defaults render.
   const [hm, fm, mm] = await Promise.all((["header", "footer", "mobile"] as const).map((l) => getMenu(l).then((r) => r.data ?? null).catch(() => null)));
+  // Running flash sales (cached 5 min). Optional: failure just means no sale prices.
+  const flashSales = (await getActiveFlashSales().then((r) => r.data ?? []).catch(() => []));
   // Per-request CSP nonce set by middleware (x-nonce). Reading headers() makes the layout dynamic — fetch-level caching still applies.
   const nonce = headers().get("x-nonce") ?? undefined;
   return (
     <html lang="en-IN" className={`${inter.variable} ${syne.variable}`}>
       <body>
         <ToastProvider>
+          <FlashSaleProvider sales={flashSales}>
           <AuthProvider>
             <CartProvider>
             <RecoSettingsProvider>
@@ -60,6 +65,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </RecoSettingsProvider>
             </CartProvider>
           </AuthProvider>
+          </FlashSaleProvider>
         </ToastProvider>
         <Suspense fallback={null}><ScriptsLoader nonce={nonce} /></Suspense>
         <ConsentBanner />

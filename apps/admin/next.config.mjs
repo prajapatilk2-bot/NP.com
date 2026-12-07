@@ -22,6 +22,10 @@ const nextConfig = {
   poweredByHeader: false,
   experimental: { serverActions: { bodySizeLimit: "2mb" } },
   // Product/banner images are arbitrary admin-entered URLs, so previews use plain <img>, not next/image.
+  // Coupons moved under the Promotions section.
+  async redirects() {
+    return [{ source: "/coupons", destination: "/promotions/coupons", permanent: true }, { source: "/coupons/:path*", destination: "/promotions/coupons/:path*", permanent: true }];
+  },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },

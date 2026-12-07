@@ -28,7 +28,7 @@ export function ProductPurchase({ product }: { product: Product }) {
 
   return (
     <div className="space-y-5">
-      <PriceDisplay price={variant?.price ?? product.minPrice} comparePrice={variant?.comparePrice} size="lg" />
+      <PriceDisplay productId={product.id} price={variant?.price ?? product.minPrice} comparePrice={variant?.comparePrice} size="lg" />
       <ProductVariantSelector variants={product.variants} selectedId={variantId} onSelect={setVariantId} />
       <p className={stock.kind === "out" ? "text-sm font-semibold text-error" : stock.kind === "low" ? "text-sm font-semibold text-warning" : "text-sm font-semibold text-success"}>
         {stock.kind === "out" ? "Out of Stock" : stock.kind === "low" ? `Low Stock — only ${stock.left} left` : "In Stock"}

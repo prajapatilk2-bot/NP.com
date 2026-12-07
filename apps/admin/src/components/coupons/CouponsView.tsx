@@ -88,7 +88,7 @@ export function CouponsView() {
     { header: "Expires", id: "expires", accessorFn: (c) => c.endsAt ?? "", cell: ({ row }) => (row.original.endsAt ? formatDate(row.original.endsAt) : "Never") },
     { header: "", id: "actions", enableSorting: false, cell: ({ row }) => (
       <div className="flex items-center justify-end gap-1">
-        <Link href={`/coupons/${row.original.id}/usage`} className="mr-2 text-sm font-semibold text-primary hover:underline">View Usage</Link>
+        <Link href={`/promotions/coupons/${row.original.id}/usage`} className="mr-2 text-sm font-semibold text-primary hover:underline">View Usage</Link>
         <RequireRole role={WRITE_ROLES}>
           <Button variant="ghost" size="icon" aria-label={`Edit ${row.original.code}`} onClick={() => setEditing(row.original)}><Pencil className="h-4 w-4" /></Button>
           <Button variant="ghost" size="icon" aria-label={`Delete ${row.original.code}`} onClick={() => setToDelete(row.original)}><Trash2 className="h-4 w-4 text-error" /></Button>

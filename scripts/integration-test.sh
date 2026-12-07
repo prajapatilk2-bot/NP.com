@@ -85,4 +85,55 @@ check "22 products during analytics burst < 0.5s" $(python3 -c "print(0 if $T<0.
 R=$(req $API/admin/settings -H "$A"); check "23 get settings" $([ "$(code "$R")" = 200 ] && body "$R" | grep -q 'store.name' && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
 R=$(req -X PATCH $API/admin/settings -H "$A" -H "$H" -d '{"store.name":"NutroPact","shipping.free_above":"999"}'); check "24 update settings" $([ "$(code "$R")" = 200 ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
 
+
+# ── Promotions (flash sale → BOGO → bundle → auto-discount, each created via the admin API) ──
+near() { python3 -c "import sys;sys.exit(0 if abs(float('${1:-x}')-float('${2:-y}'))<0.011 else 1)" 2>/dev/null && echo 0 || echo 1; }
+iso() { python3 -c "import datetime,sys;print((datetime.datetime.utcnow()+datetime.timedelta(hours=float(sys.argv[1]))).strftime('%Y-%m-%dT%H:%M:%SZ'))" "$1"; }
+R=$(req $API/products/nutropact-whey-protein-gold); PROMO_PID=$(body "$R" | json id); PROMO_VID=$(body "$R" | json variants.0.id); PRICE=$(body "$R" | json variants.0.price)
+TAG="itest-$(date +%s)"
+newcart() { python3 -c 'import uuid;print(uuid.uuid4())'; }
+cartq() { req -X POST $API/cart/items -H "$H" -H "X-Guest-Token: $1" -d "{\"variantId\":\"$PROMO_VID\",\"quantity\":$2}"; }
+
+# flash sale: 50% off the product
+R=$(req -X POST $API/admin/promotions/flash-sales -H "$A" -H "$H" -d "{\"name\":\"$TAG flash\",\"discountType\":\"PERCENTAGE\",\"discountValue\":50,\"startsAt\":\"$(iso -1)\",\"endsAt\":\"$(iso 1)\",\"productIds\":[\"$PROMO_PID\"]}")
+FS_ID=$(body "$R" | json id); check "25 create flash sale (admin)" $([ -n "$FS_ID" ] && [ "$(body "$R" | json status)" = active ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
+R=$(req $API/promotions/active-flash-sales); check "25b flash sale in public endpoint" $(body "$R" | grep -q "$FS_ID" && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
+G1=$(newcart); R=$(cartq $G1 1)
+check "25c cart total reflects flash sale (50% off, subtotal stays MRP)" $([ "$(near "$(body "$R" | json total)" "$(python3 -c "print($PRICE*0.5)")")" = 0 ] && [ "$(near "$(body "$R" | json subtotal)" "$PRICE")" = 0 ] && [ -n "$(body "$R" | json items.0.flashSale.id)" ] && echo 0 || echo 1) "$(body "$R" | head -c 400)"
+R=$(req -X DELETE $API/admin/promotions/flash-sales/$FS_ID -H "$A"); R2=$(req $API/promotions/active-flash-sales)
+check "25d flash sale soft-delete removes it from public endpoint" $([ "$(code "$R")" = 200 ] && ! body "$R2" | grep -q "$FS_ID" && echo 0 || echo 1) "$(code "$R") $(body "$R2" | head -c 200)"
+
+# BOGO: buy 2 get 1 free
+R=$(req -X POST $API/admin/promotions/bogo -H "$A" -H "$H" -d "{\"name\":\"$TAG bogo\",\"buyProductIds\":[\"$PROMO_PID\"],\"buyQuantity\":2,\"getQuantity\":1,\"getDiscountType\":\"PERCENTAGE\",\"getDiscountValue\":100}")
+BOGO_ID=$(body "$R" | json id); check "26 create BOGO (admin)" $([ -n "$BOGO_ID" ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
+R=$(req $API/promotions/active-bogo); check "26b BOGO in public endpoint" $(body "$R" | grep -q "$BOGO_ID" && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
+G2=$(newcart); R=$(cartq $G2 3)
+check "26c cart total reflects BOGO (3 units, 1 free)" $([ "$(near "$(body "$R" | json total)" "$(python3 -c "print($PRICE*2)")")" = 0 ] && echo 0 || echo 1) "$(body "$R" | head -c 400)"
+req -X DELETE $API/admin/promotions/bogo/$BOGO_ID -H "$A" >/dev/null
+
+# bundle: 2 × variant at 1.5 × price
+BP=$(python3 -c "print(round($PRICE*1.5,2))")
+R=$(req -X POST $API/admin/promotions/bundles -H "$A" -H "$H" -d "{\"name\":\"$TAG bundle\",\"slug\":\"$TAG-bundle\",\"bundlePrice\":$BP,\"items\":[{\"variantId\":\"$PROMO_VID\",\"quantity\":2}]}")
+BUN_ID=$(body "$R" | json id); check "27 create bundle (admin)" $([ -n "$BUN_ID" ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
+R=$(req $API/promotions/bundles); check "27b bundle in public list" $(body "$R" | grep -q "$BUN_ID" && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
+R=$(req $API/promotions/bundles/$TAG-bundle); check "27c bundle by slug (savings computed)" $([ "$(near "$(body "$R" | json savings)" "$(python3 -c "print($PRICE*2-$BP)")")" = 0 ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
+G3=$(newcart); R=$(req -X POST $API/cart/bundles -H "$H" -H "X-Guest-Token: $G3" -d "{\"bundleId\":\"$BUN_ID\",\"quantity\":1}")
+check "27d cart total = bundle price" $([ "$(near "$(body "$R" | json total)" "$BP")" = 0 ] && [ "$(body "$R" | json bundles.0.slug)" = "$TAG-bundle" ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 400)"
+R=$(req -X POST $API/orders -H "$H" -H "X-Guest-Token: $G3" -d "{\"guestEmail\":\"promo-$TAG@example.com\",\"shippingAddress\":$ADDR}")
+PO_ID=$(body "$R" | json orderId); R=$(req $API/admin/orders/$PO_ID -H "$A")
+check "27e bundle order stores original prices + discount" $([ "$(near "$(body "$R" | json discountAmount)" "$(python3 -c "print($PRICE*2-$BP)")")" = 0 ] && [ "$(near "$(body "$R" | json items.0.price)" "$PRICE")" = 0 ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 500)"
+[ -n "$PO_ID" ] && req -X PATCH $API/admin/orders/$PO_ID/status -H "$A" -H "$H" -d '{"status":"CANCELLED","note":"integration test cleanup"}' >/dev/null
+req -X DELETE $API/admin/promotions/bundles/$BUN_ID -H "$A" >/dev/null
+
+# auto-discount: 10% off any cart (exclusive, top priority)
+R=$(req -X POST $API/admin/promotions/auto-discounts -H "$A" -H "$H" -d "{\"name\":\"$TAG auto\",\"priority\":900,\"stackingMode\":\"EXCLUSIVE\",\"conditions\":[{\"type\":\"MIN_ITEM_COUNT\",\"value\":1}],\"discountType\":\"PERCENTAGE\",\"discountValue\":10}")
+AUTO_ID=$(body "$R" | json id); check "28 create auto-discount (admin)" $([ -n "$AUTO_ID" ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
+R=$(req "$API/admin/promotions/auto-discounts?status=active" -H "$A"); check "28b list filters by status" $(body "$R" | grep -q "$AUTO_ID" && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
+G4=$(newcart); R=$(cartq $G4 1)
+check "28c cart total reflects auto-discount (10% off)" $([ "$(near "$(body "$R" | json total)" "$(python3 -c "print($PRICE*0.9)")")" = 0 ] && echo 0 || echo 1) "$(body "$R" | head -c 400)"
+R=$(req -X POST $API/cart/apply-coupon -H "$H" -H "X-Guest-Token: $G4" -d '{"code":"WELCOME10"}')
+check "28d coupon applies on the post-promotion subtotal" $([ "$(body "$R" | json appliedCoupon.code)" = WELCOME10 ] && python3 -c "import sys;sys.exit(0 if float('$(body "$R" | json total)')<float('$PRICE')*0.9 else 1)" && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 400)"
+req -X DELETE $API/admin/promotions/auto-discounts/$AUTO_ID -H "$A" >/dev/null
+R=$(req $API/cart -H "X-Guest-Token: $G4"); check "28e deleted auto-discount no longer applies" $([ "$(near "$(body "$R" | json promotions.autoDiscount)" 0)" = 0 ] && echo 0 || echo 1) "$(body "$R" | head -c 300)"
+
 echo "---- $PASS passed, $FAIL failed"; exit $FAIL

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { SafeImage } from "@/components/ui/SafeImage";
+import { useFlashPrice } from "@/context/FlashSaleContext";
 import { useWishlist } from "@/hooks/useWishlist";
 import { cn } from "@/lib/cn";
 import { hasSale, type CardProduct } from "@/lib/product-utils";
@@ -24,6 +25,7 @@ export function ProductCard({ product: p, priority, onRemove }: ProductCardProps
   const { has, toggle } = useWishlist();
   const [quickView, setQuickView] = useState(false);
   const wished = has(p.id);
+  const flash = useFlashPrice(p.id, p.price);
   const href = `/products/${p.slug}`;
 
   return (
@@ -33,9 +35,9 @@ export function ProductCard({ product: p, priority, onRemove }: ProductCardProps
           <SafeImage src={p.image?.url} alt={p.image?.alt ?? p.name} fill sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" priority={priority} className="object-cover transition-transform duration-300 group-hover:scale-105" />
         </Link>
         <div className="pointer-events-none absolute left-2 top-2 flex flex-col items-start gap-1">
-          {hasSale(p) && <Badge variant="sale">SALE</Badge>}
+          {(hasSale(p) || !!flash) && <Badge variant="sale">SALE</Badge>}
           {!p.inStock && <Badge variant="out-of-stock">Out of stock</Badge>}
-          {p.inStock && p.isNew && !hasSale(p) && <Badge variant="new">NEW</Badge>}
+          {p.inStock && p.isNew && !hasSale(p) && !flash && <Badge variant="new">NEW</Badge>}
         </div>
         <button
           type="button"
@@ -56,7 +58,7 @@ export function ProductCard({ product: p, priority, onRemove }: ProductCardProps
         <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold text-secondary sm:text-base">
           <Link href={href} className="hover:text-primary">{p.name}</Link>
         </h3>
-        <PriceDisplay price={p.price} comparePrice={p.comparePrice} from={p.priceFrom} size="sm" />
+        <PriceDisplay productId={p.id} price={p.price} comparePrice={p.comparePrice} from={p.priceFrom} size="sm" />
         <div className="mt-auto pt-2">
           {onRemove ? (
             <Button type="button" variant="outline" size="sm" className="w-full" onClick={onRemove}>Remove</Button>

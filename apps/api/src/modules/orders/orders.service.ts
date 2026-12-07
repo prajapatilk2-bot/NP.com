@@ -19,6 +19,8 @@ import type { AddressDto } from "../../common/dto/address.dto";
 import type { AuthUser } from "../../common/types/auth-user";
 import { toJson } from "../../common/utils/json.util";
 import { CartRef, CartService } from "../cart/cart.service";
+import { type LoadedCartBundle, PromotionPricingService } from "../promotions/pricing/pricing.service";
+import { allocate } from "../promotions/pricing/engine";
 import { CouponsService } from "../coupons/coupons.service";
 import { InventoryService } from "../inventory/inventory.service";
 import type { AdminOrderQueryDto, CreateOrderDto, CreateTokenOrderDto, TrackOrderQueryDto, UpdateFulfillmentDto, UpdateOrderStatusDto } from "./dto/order.dto";
@@ -69,6 +71,7 @@ export class OrdersService {
     private readonly tokenPayments: TokenPaymentService,
     private readonly gateways: PaymentGatewayRegistry,
     private readonly shippingSettings: ShippingSettingsService,
+    private readonly promotions: PromotionPricingService,
     @InjectQueue(Q_AUTOMATION) private readonly shippingQueue: Queue,
   ) {}
 
@@ -88,25 +91,18 @@ export class OrdersService {
     // The caller must own the cart (customer id, or the guest token).
     const cart = await this.cart.findOwned(ref, dto.cartId);
     const items = await this.loadCartItems(cart.id);
-    if (!items.length) throw new BadRequestException("Your cart is empty");
+    const cartBundles = await this.promotions.loadCartBundles(cart.id);
+    if (!items.length && !cartBundles.length) throw new BadRequestException("Your cart is empty");
 
     const shippingAddress = await this.resolveAddress(customerId, dto.shippingAddressId, dto.shippingAddress);
     const billingAddress = dto.billingAddressId || dto.billingAddress ? await this.resolveAddress(customerId, dto.billingAddressId, dto.billingAddress) : shippingAddress;
 
-    const { lines, subtotal, discountAmount, shippingAmount, taxAmount, totalAmount, couponId } = await this.priceCart(customerId, cart.id, items);
+    const { rows, promo, subtotal, discountAmount, couponDiscount, shippingAmount, taxAmount, totalAmount, couponId } = await this.priceCart(customerId, cart.id, items, cartBundles);
 
     const method = dto.paymentMethod ?? "PREPAID";
     if (method === "COD" && (await this.shippingSettings.get("shipping.cod_enabled")) === "false") throw new ConflictException("Cash on delivery is not available");
     const token = method === "PARTIAL_COD" ? await this.verifyToken(dto, cart.id, customerId, totalAmount) : null;
     const tokenAmount = token?.tokenAmount ?? 0;
-
-    // Spread the discount over lines proportionally; remainder goes to the last line so the sum is exact.
-    let allocated = 0;
-    const lineDiscounts = lines.map((l, idx) => {
-      const d = idx === lines.length - 1 ? money(discountAmount - allocated) : money((discountAmount * l.total) / (subtotal || 1));
-      allocated = money(allocated + d);
-      return d;
-    });
 
     const order = await this.prisma.$transaction(
       async (tx) => {
@@ -120,14 +116,13 @@ export class OrdersService {
             utmContent: dto.utm?.content?.trim() || null, utmTerm: dto.utm?.term?.trim() || null,
             ...(method === "PARTIAL_COD" ? { status: OrderStatus.CONFIRMED, paymentStatus: PaymentStatus.PARTIAL_COD_TOKEN_PAID } : {}), // token verified → confirmed immediately (balance is collected on delivery)
             // Remembered (only when the visitor consented, i.e. the header was sent) so ad attribution can find clicks for guest orders too.
-            ...(anonymousId || ad ? { metadata: toJson({ ...(anonymousId ? { anonymousId } : {}), ...(ad ? { adContext: ad } : {}) }) } : {}), // adContext only exists for buyers who consented to ad tracking (the storefront sends X-Ad-Cookies only then)
+            ...(anonymousId || ad || promo.applied.length ? { metadata: toJson({ ...(anonymousId ? { anonymousId } : {}), ...(ad ? { adContext: ad } : {}), ...(promo.applied.length ? { promotions: { flashSale: promo.flashDiscount, bogo: promo.bogoDiscount, bundle: promo.bundleSavings, auto: promo.autoDiscount, coupon: couponDiscount, applied: promo.applied } } : {}) }) } : {}), // adContext only exists for buyers who consented to ad tracking (the storefront sends X-Ad-Cookies only then)
             notes: dto.notes, shippingAddress: toJson(shippingAddress), billingAddress: toJson(billingAddress),
             items: {
-              create: lines.map((l, idx) => ({
-                productId: l.item.productId, variantId: l.item.variantId, sku: l.item.variant.sku,
-                name: `${l.item.variant.product.name} — ${l.item.variant.name}`,
-                imageUrl: l.item.variant.images[0]?.url ?? l.item.product.images[0]?.url ?? null,
-                price: l.price, quantity: l.item.quantity, discountAmount: lineDiscounts[idx] ?? 0, totalAmount: money(l.total - (lineDiscounts[idx] ?? 0)),
+              create: rows.map((r) => ({
+                productId: r.productId, variantId: r.variantId, sku: r.sku, name: r.name, imageUrl: r.imageUrl,
+                price: r.price, quantity: r.quantity, discountAmount: r.discount, totalAmount: money(r.price * r.quantity - r.discount),
+                metadata: toJson(r.metadata),
               })),
             },
             statusHistory: { create: [
@@ -144,11 +139,13 @@ export class OrdersService {
         });
 
         // Lock-ordered reservation (sorted by variant) so concurrent checkouts can't deadlock.
-        for (const l of [...lines].sort((a, b) => a.item.variantId.localeCompare(b.item.variantId))) {
-          await this.inventory.reserveStock(l.item.variantId, l.item.quantity, created.id, tx);
-          if (method === "PARTIAL_COD") await this.inventory.commitReservation(l.item.variantId, l.item.quantity, tx);
+        const perVariant = new Map<string, number>(); // a variant can appear as a line AND inside a bundle
+        for (const r of rows) perVariant.set(r.variantId, (perVariant.get(r.variantId) ?? 0) + r.quantity);
+        for (const [variantId, qty] of [...perVariant].sort((a, b) => a[0].localeCompare(b[0]))) {
+          await this.inventory.reserveStock(variantId, qty, created.id, tx);
+          if (method === "PARTIAL_COD") await this.inventory.commitReservation(variantId, qty, tx);
         }
-        if (couponId) await this.coupons.recordUsage(tx, { couponId, orderId: created.id, customerId, discountAmount });
+        if (couponId) await this.coupons.recordUsage(tx, { couponId, orderId: created.id, customerId, discountAmount: couponDiscount });
         await this.cart.deleteCart(cart.id, tx);
         return created;
       },
@@ -170,35 +167,71 @@ export class OrdersService {
     };
   }
 
-  /** Prices a cart from CURRENT variant prices (never the client): lines, coupon, shipping, total. */
-  private async priceCart(customerId: string | undefined, cartId: string, items: CartItemsForPricing) {
-    // Price from the CURRENT variant price — never trust priceAtAdd or the client.
-    const lines = items.map((i) => {
-      if (!i.variant.isActive || !i.variant.product.isActive) {
-        throw new ConflictException({ message: `"${i.variant.product.name}" is no longer available`, code: "ITEM_UNAVAILABLE", itemId: i.id });
-      }
-      const price = Number(i.variant.price);
-      return { item: i, price, total: money(price * i.quantity) };
+  /**
+   * Prices a cart from CURRENT variant prices (never the client), using the same engine as the cart summary:
+   * flash sale → BOGO → bundles → auto-discounts → coupon (on the post-promotion amount) → shipping.
+   * `rows` are the order lines: `price` is the ORIGINAL unit price and `discount` all promo + coupon money on that row, so refunds are exact.
+   */
+  private async priceCart(customerId: string | undefined, cartId: string, items: CartItemsForPricing, cartBundles: LoadedCartBundle[]) {
+    for (const i of items) {
+      if (!i.variant.isActive || !i.variant.product.isActive) throw new ConflictException({ message: `"${i.variant.product.name}" is no longer available`, code: "ITEM_UNAVAILABLE", itemId: i.id });
+    }
+    for (const b of cartBundles) {
+      if (!b.sellable) throw new ConflictException({ message: `The bundle "${b.bundle.name}" is no longer available`, code: "ITEM_UNAVAILABLE", itemId: b.id });
+    }
+    const promo = await this.promotions.price({
+      lines: items.map((i) => ({ key: i.id, productId: i.productId, variantId: i.variantId, unitPrice: Number(i.variant.price), quantity: i.quantity })),
+      bundles: cartBundles, customerId,
     });
-    const subtotal = money(lines.reduce((s, l) => s + l.total, 0));
+    const pricedByKey = new Map(promo.lines.map((l) => [l.key, l]));
 
-    let discountAmount = 0;
+    type Row = { productId: string; variantId: string; sku: string; name: string; imageUrl: string | null; price: number; quantity: number; promoDiscount: number; discount: number; net: number; metadata: Record<string, unknown> };
+    const rows: Row[] = [];
+    for (const i of items) {
+      const p = pricedByKey.get(i.id)!;
+      const unit = Number(i.variant.price);
+      const promoDiscount = money(p.flashDiscount + p.bogoDiscount + p.autoDiscount);
+      rows.push({
+        productId: i.productId, variantId: i.variantId, sku: i.variant.sku, name: `${i.variant.product.name} — ${i.variant.name}`,
+        imageUrl: i.variant.images[0]?.url ?? i.product.images[0]?.url ?? null, price: unit, quantity: i.quantity, promoDiscount, discount: 0, net: p.netTotal,
+        metadata: { promo: { flashSale: p.flashSale ?? null, flashDiscount: p.flashDiscount, bogoDiscount: p.bogoDiscount, bogoRewards: p.bogoRewards, autoDiscount: p.autoDiscount } },
+      });
+    }
+    for (const pb of promo.bundles) {
+      const cb = cartBundles.find((b) => b.bundle.id === pb.id)!;
+      for (const pi of pb.items) {
+        const bi = cb.bundle.items.find((x) => x.variantId === pi.variantId)!;
+        rows.push({
+          productId: pi.productId, variantId: pi.variantId, sku: bi.variant.sku, name: `${bi.variant.product.name} — ${bi.variant.name}`,
+          imageUrl: bi.variant.images[0]?.url ?? null, price: pi.unitPrice, quantity: pi.quantity, promoDiscount: money(pi.mrpTotal - pi.netTotal), discount: 0, net: pi.netTotal,
+          metadata: { promo: { bundle: { id: pb.id, name: pb.name, quantity: pb.quantity }, bundleSaving: pi.bundleSaving, autoDiscount: pi.autoDiscount } },
+        });
+      }
+    }
+
+    let couponDiscount = 0;
     let freeShipping = false;
     let couponId: string | undefined;
     const code = await this.cart.appliedCode(cartId);
     if (code) {
-      const res = await this.coupons.evaluate(code, { orderAmount: subtotal, customerId, lines: lines.map((l) => ({ productId: l.item.productId, total: l.total })) });
+      const res = await this.coupons.evaluate(code, { orderAmount: promo.net, customerId, lines: PromotionPricingService.couponLines(promo) });
       if (!res.valid) throw new ConflictException({ message: res.message, code: "COUPON_INVALID" });
-      discountAmount = res.discountAmount;
+      couponDiscount = res.discountAmount;
       freeShipping = res.freeShipping;
       couponId = res.couponId;
     }
+    // The coupon is spread over rows by their post-promotion value (exact to the paisa), on top of each row's promo discount.
+    const share = couponDiscount > 0 ? allocate(couponDiscount, rows.map((r) => r.net)) : rows.map(() => 0);
+    rows.forEach((r, idx) => { r.discount = money(r.promoDiscount + (share[idx] ?? 0)); });
+
+    const subtotal = promo.gross;
+    const discountAmount = money(promo.flashDiscount + promo.bogoDiscount + promo.bundleSavings + promo.autoDiscount + couponDiscount);
     const shippingAmount = await this.shipping(money(subtotal - discountAmount), freeShipping);
     const taxAmount = 0; // TODO(Phase 2): GST. Catalogue prices are treated as tax-inclusive for now.
     const totalAmount = money(subtotal - discountAmount + shippingAmount + taxAmount);
     if (totalAmount <= 0) throw new BadRequestException("Order total must be greater than zero"); // TODO: zero-value (100% discount) orders
 
-    return { lines, subtotal, discountAmount, freeShipping, couponId, shippingAmount, taxAmount, totalAmount };
+    return { rows, promo, subtotal, discountAmount, couponDiscount, freeShipping, couponId, shippingAmount, taxAmount, totalAmount };
   }
 
   private async loadCartItems(cartId: string) {
@@ -215,8 +248,9 @@ export class OrdersService {
     const customerId = user?.type === "customer" ? user.id : undefined;
     const cart = await this.cart.findOwned(ref, dto.cartId);
     const items = await this.loadCartItems(cart.id);
-    if (!items.length) throw new BadRequestException("Your cart is empty");
-    const { totalAmount } = await this.priceCart(customerId, cart.id, items);
+    const cartBundles = await this.promotions.loadCartBundles(cart.id);
+    if (!items.length && !cartBundles.length) throw new BadRequestException("Your cart is empty");
+    const { totalAmount } = await this.priceCart(customerId, cart.id, items, cartBundles);
     const cfg = await this.shippingSettings.partialCodConfig(totalAmount);
     if (!cfg.enabled) throw new ConflictException("Partial COD is not available");
     if (Math.abs(cfg.amount - dto.amount) > 0.009) throw new ConflictException({ message: "The token amount has changed — please refresh checkout", code: "TOKEN_MISMATCH", expected: cfg.amount });

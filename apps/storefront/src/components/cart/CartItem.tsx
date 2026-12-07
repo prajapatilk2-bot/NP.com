@@ -33,11 +33,18 @@ export function CartItem({ item, compact, onNavigate }: { item: CartItemType; co
           <button type="button" aria-label={`Remove ${item.productName}`} disabled={busy} onClick={() => void run(() => removeItem(item.id))} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-error"><Trash2 className="h-4 w-4" /></button>
         </div>
         {(item.unavailable || item.outOfStock) && <p className="mt-1 text-xs font-medium text-error">{item.unavailable ? "No longer available — remove to continue" : item.availableQuantity > 0 ? `Only ${item.availableQuantity} left` : "Out of stock"}</p>}
+        {(item.flashDiscount ?? 0) > 0 && <p className="mt-1 text-xs font-semibold text-error">⚡ {item.flashSale?.name ?? "Flash sale"} · −{formatINR(item.flashDiscount ?? 0)}</p>}
+        {(item.bogoDiscount ?? 0) > 0 && <p className="mt-1 text-xs font-semibold text-success">Buy &amp; get offer · −{formatINR(item.bogoDiscount ?? 0)}</p>}
         {item.priceChanged && !item.unavailable && <p className="mt-1 text-xs text-warning">Price updated since you added this item</p>}
         <div className="mt-auto flex items-end justify-between gap-2 pt-2">
           <QuantitySelector size="sm" value={item.quantity} max={max} disabled={busy || item.unavailable} onChange={(q) => void run(() => updateQty(item.id, q))} />
           <div className="text-right">
-            <p className="text-sm font-bold text-secondary">{formatINR(item.lineTotal)}</p>
+            {(item.promoDiscount ?? 0) > 0 && item.lineTotalAfterPromos != null ? (
+              <>
+                <p className="text-sm font-bold text-secondary">{formatINR(item.lineTotalAfterPromos)}</p>
+                <p className="text-xs text-zinc-400 line-through">{formatINR(item.lineTotal)}</p>
+              </>
+            ) : <p className="text-sm font-bold text-secondary">{formatINR(item.lineTotal)}</p>}
             {item.quantity > 1 && <p className="text-xs text-zinc-500">{formatINR(item.unitPrice)} each</p>}
           </div>
         </div>

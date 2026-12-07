@@ -5,13 +5,13 @@ import * as authApi from "@/lib/api/auth";
 import { refreshSession } from "@/lib/api/client";
 import { hasSessionHint } from "@/lib/auth-token";
 import type { ApiResult } from "@/lib/api/client";
-import type { AuthSession, Customer } from "@/types/api";
+import type { AuthSession, Customer, PendingRegistration } from "@/types/api";
 
 interface AuthContextValue {
   user: Customer | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<ApiResult<AuthSession>>;
-  register: (input: authApi.RegisterInput) => Promise<ApiResult<AuthSession>>;
+  register: (input: authApi.RegisterInput) => Promise<ApiResult<AuthSession | PendingRegistration>>;
   logout: () => Promise<void>;
 }
 
@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback<AuthContextValue["register"]>(async (input) => {
     const r = await authApi.register(input);
-    if (r.data) setUser(r.data.user);
+    if (r.data && "user" in r.data) setUser(r.data.user);
     return r;
   }, []);
 
