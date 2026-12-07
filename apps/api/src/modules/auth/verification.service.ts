@@ -36,7 +36,7 @@ export class VerificationService {
     if (!force && !(await this.cache.setIfAbsent(`verify:cd:email:${customer.id}`, RESEND_COOLDOWN))) return false;
     const token = randomToken(32);
     await this.cache.setJson(`verify:email:${sha256(token)}`, { customerId: customer.id }, EMAIL_TTL);
-    const url = `${this.frontend()}/verify-email?token=${token}`;
+    const url = `${this.frontend()}/account/verify-email?token=${token}`;
     const r = await this.mail.send(customer.email, "Verify your email address",
       `Hi ${customer.firstName},\n\nPlease confirm your email address to finish creating your account:\n${url}\n\nThis link is valid for 24 hours. If you didn't sign up, you can ignore this email.`,
       `<p>Hi ${esc(customer.firstName)},</p><p>Please confirm your email address to finish creating your account:</p><p><a href="${url}">Verify my email</a></p><p style="color:#666">This link is valid for 24 hours. If you didn't sign up, you can ignore this email.</p>`);
