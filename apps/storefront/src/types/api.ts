@@ -266,4 +266,9 @@ export interface WishlistEntry {
   product: { id: string; slug: string; name: string; shortDescription: string | null; images: { url: string; altText: string | null }[]; startingPrice: Money | null };
 }
 
+export type SignupFieldType = "text" | "textarea" | "number" | "email" | "phone" | "select" | "radio" | "checkbox" | "date" | "toggle";
+export interface SignupField { id: string; label: string; type: SignupFieldType; required: boolean; placeholder: string; helpText: string; options: string[]; order: number }
+export interface SignupSection { id: string; title: string; order: number; fields: SignupField[] }
+export interface SignupConfig { schema: SignupSection[]; emailVerifyRequired: boolean; phoneOtpRequired: boolean }
+export interface PendingRegistration { status: "PENDING_EMAIL_VERIFICATION" | "PENDING_PHONE_VERIFICATION"; email: string; phone: string; phoneVerificationRequired: boolean }
 export interface AuthSession { accessToken: string; user: Customer }

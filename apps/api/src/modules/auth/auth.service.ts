@@ -1,6 +1,6 @@
 import { TriggerService } from "../automation/trigger.service";
 import { IdentityService } from "../analytics/identity.service";
-import { BadRequestException, ForbiddenException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { AdminRole as AdminRoleT, Prisma, PrismaClient } from "@nutropact/database";
@@ -12,6 +12,9 @@ import { TotpService } from "../../common/security/totp.service";
 import { hmacSha256, randomToken, sha256 } from "../../common/utils/crypto.util";
 import { toJson } from "../../common/utils/json.util";
 import type { AuthUser, JwtPayload } from "../../common/types/auth-user";
+import { SettingsService } from "../settings/settings.service";
+import { validateAnswers } from "../settings/signup-schema";
+import { maskPhone, pendingOf, VerificationService } from "./verification.service";
 import type { AdminLoginDto, ForgotPasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from "./dto/auth.dto";
 
 export const BCRYPT_ROUNDS = 12;
@@ -48,6 +51,8 @@ export class AuthService {
     private readonly lockout: AccountLockoutService,
     private readonly audit: SecurityAuditService,
     private readonly totp: TotpService,
+    private readonly settings: SettingsService,
+    private readonly verification: VerificationService,
   ) {}
 
   // ── customer ────────────────────────────────────────────────────────────
@@ -56,14 +61,31 @@ export class AuthService {
     const [first, ...rest] = (dto.name ?? "").trim().split(/\s+/);
     const firstName = dto.firstName ?? first;
     const lastName = dto.firstName !== undefined ? (dto.lastName ?? "") : rest.join(" ");
+    const cfg = await this.settings.getSignupConfig();
+    // Admin-designed extra fields: unknown ids are dropped, required/typed rules enforced against the LIVE form.
+    const answers = validateAnswers(cfg.schema, dto.customFields);
+    if (!answers.ok) throw new BadRequestException({ message: Object.values(answers.errors).join("; "), code: "CUSTOM_FIELDS_INVALID", fields: answers.errors });
+    if (cfg.emailVerifyRequired && !(await this.verification.emailTransportReady())) {
+      this.logger.error("Email verification is required but no SMTP transport is configured (Settings → Email): registration refused");
+      throw new ServiceUnavailableException("Sign-up is temporarily unavailable. Please try again later.");
+    }
+    const pending = { email: cfg.emailVerifyRequired, phone: cfg.phoneOtpRequired };
+    const needsVerification = pending.email || pending.phone;
     const passwordHash = await bcrypt.hash(prehash(dto.password), BCRYPT_ROUNDS);
+    const metadata = { ...(Object.keys(answers.values).length ? { customFields: answers.values } : {}), ...(needsVerification ? { pendingVerification: pending } : {}) };
     // Unique violations on email/phone surface as 409 through the Prisma filter.
     const customer = await this.prisma.customer.create({
-      data: { email: dto.email, phone: dto.phone, firstName: firstName || "Customer", lastName, passwordHash, marketingConsent: dto.marketingConsent === true, whatsappConsent: dto.whatsappConsent === true },
+      data: { email: dto.email, phone: dto.phone, firstName: firstName || "Customer", lastName, passwordHash, marketingConsent: dto.marketingConsent === true, whatsappConsent: dto.whatsappConsent === true, metadata: toJson(metadata) },
       select: CUSTOMER_PUBLIC_SELECT,
     });
-    const tokens = await this.issueTokens({ id: customer.id, email: customer.email }, ctx);
     this.identity.linkInBackground(ctx.anonymousId, customer.id, "register");
+    if (needsVerification) {
+      // No session until verified. Email first; the phone OTP is sent once the email is confirmed (or straight away when only the phone is required).
+      if (pending.email) await this.verification.sendEmail(customer, true);
+      else await this.verification.sendOtp(customer, true);
+      return { status: (pending.email ? "PENDING_EMAIL_VERIFICATION" : "PENDING_PHONE_VERIFICATION") as "PENDING_EMAIL_VERIFICATION" | "PENDING_PHONE_VERIFICATION", email: customer.email, phone: maskPhone(customer.phone), phoneVerificationRequired: pending.phone };
+    }
+    const tokens = await this.issueTokens({ id: customer.id, email: customer.email }, ctx);
     this.automation.fireCustomerRegistered(customer.id);
     return { ...tokens, user: customer };
   }
@@ -86,6 +108,10 @@ export class AuthService {
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
     if (!customer.isActive) throw new ForbiddenException("Account is disabled");
+    // Accounts created while verification was required stay locked out until verified (older accounts are unaffected).
+    const pending = pendingOf(customer.metadata);
+    if (pending.email) throw new ForbiddenException({ message: "Please verify your email address to log in.", code: "EMAIL_NOT_VERIFIED", email: customer.email });
+    if (pending.phone) throw new ForbiddenException({ message: "Please verify your phone number to log in.", code: "PHONE_NOT_VERIFIED", email: customer.email });
     await this.lockout.recordSuccess(identifier, ctx.ip, "customer");
     const tokens = await this.issueTokens({ id: customer.id, email: customer.email }, ctx);
     this.identity.linkInBackground(ctx.anonymousId, customer.id, "login");

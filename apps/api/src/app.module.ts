@@ -47,6 +47,7 @@ import { SettingsModule } from "./modules/settings/settings.module";
 import { HealthController } from "./health/health.controller";
 import { MarketingModule } from "./modules/marketing/marketing.module";
 import { ProvidersCoreModule } from "./common/providers/provider-settings.service";
+import { MailModule } from "./common/mail/mail.service";
 import { ProvidersModule } from "./modules/providers/providers.module";
 import { AdminUsersModule } from "./modules/admin-users/admin-users.module";
 import { SmsModule } from "./modules/sms/sms.module";
@@ -87,6 +88,7 @@ import { UploadsModule } from "./modules/uploads/uploads.module";
     AnalyticsModule,
     SettingsModule,
     ProvidersCoreModule,
+    MailModule,
     UploadsModule,
     SmsModule,
     ProvidersModule,

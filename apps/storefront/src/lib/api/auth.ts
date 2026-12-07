@@ -1,5 +1,5 @@
 import { setAccessToken } from "@/lib/auth-token";
-import type { AuthSession } from "@/types/api";
+import type { AuthSession, PendingRegistration } from "@/types/api";
 import { clearSession, fail, ok, refreshSession, type ApiResult } from "./client";
 
 // Auth goes through our own same-origin route handlers (/api/auth/*) so the refresh token is set as an
@@ -30,6 +30,8 @@ export interface RegisterInput {
   phone: string;
   password: string;
   marketingConsent: boolean;
+  whatsappConsent?: boolean;
+  customFields?: Record<string, unknown>;
 }
 
 export async function login(email: string, password: string) {
@@ -39,8 +41,8 @@ export async function login(email: string, password: string) {
 }
 
 export async function register(input: RegisterInput) {
-  const r = await bff<AuthSession>("register", input);
-  if (r.data) setAccessToken(r.data.accessToken);
+  const r = await bff<AuthSession | PendingRegistration>("register", input);
+  if (r.data && "accessToken" in r.data) setAccessToken(r.data.accessToken);
   return r;
 }
 

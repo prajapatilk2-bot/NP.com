@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE } from "@/lib/auth-token";
 
 // Optimistic gate: only checks that a session cookie exists (the API still enforces real auth).
-const PUBLIC_ACCOUNT = ["/account/login", "/account/register", "/account/forgot-password", "/account/reset-password"];
+const PUBLIC_ACCOUNT = ["/account/login", "/account/register", "/account/forgot-password", "/account/reset-password", "/account/verify-email", "/account/verify-phone"];
 const GATED = ["/account", "/checkout"];
 
 const isDev = process.env.NODE_ENV !== "production";

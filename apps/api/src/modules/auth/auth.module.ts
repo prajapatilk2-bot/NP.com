@@ -6,12 +6,15 @@ import { PassportModule } from "@nestjs/passport";
 import { AdminAuthController } from "./admin-auth.controller";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
+import { SettingsModule } from "../settings/settings.module";
+import { SmsModule } from "../sms/sms.module";
+import { VerificationService } from "./verification.service";
 import { JwtStrategy } from "./jwt.strategy";
 
 @Module({
-  imports: [AutomationModule, AnalyticsModule, PassportModule.register({ defaultStrategy: "jwt" }), JwtModule.register({})],
+  imports: [AutomationModule, AnalyticsModule, SettingsModule, SmsModule, PassportModule.register({ defaultStrategy: "jwt" }), JwtModule.register({})],
   controllers: [AuthController, AdminAuthController],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, JwtStrategy, VerificationService],
   exports: [AuthService],
 })
 export class AuthModule {}

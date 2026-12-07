@@ -7,6 +7,7 @@ import { SecurityAuditService } from "../../common/security/security-audit.servi
 import { toJson } from "../../common/utils/json.util";
 import { AISENSY_CAMPAIGN_KEY, ENUM_KEYS } from "../../common/providers/provider-keys";
 import { ProviderSettingsService } from "../../common/providers/provider-settings.service";
+import { MailService } from "../../common/mail/mail.service";
 import { WhatsAppConfigService } from "../whatsapp/whatsapp-config.service";
 import { IntegrationConfigService } from "../integrations/integration-config.service";
 import { AuditLogQueryDto } from "./dto/settings.dto";
@@ -20,7 +21,7 @@ const isMasked = (v: unknown) => typeof v === "string" && v.startsWith(SECRET_MA
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaClient, private readonly integrationConfig: IntegrationConfigService, private readonly whatsappConfig: WhatsAppConfigService, private readonly audit: SecurityAuditService, private readonly providerSettings: ProviderSettingsService) {}
+  constructor(private readonly prisma: PrismaClient, private readonly integrationConfig: IntegrationConfigService, private readonly whatsappConfig: WhatsAppConfigService, private readonly audit: SecurityAuditService, private readonly providerSettings: ProviderSettingsService, private readonly mail: MailService) {}
 
   /** Masked value ("••••••••" + last 4) for one key. The decrypted value is never returned over HTTP. */
   async getMasked(key: string): Promise<string> {
@@ -79,7 +80,8 @@ export class SettingsService {
     this.audit.log("ADMIN_ACTION", { actor: adminId, actorType: "admin", ip, metadata: { action: "SETTINGS_UPDATE", keys: writes.map(([k]) => k) } });
     if (writes.some(([k]) => k.startsWith("integration."))) this.integrationConfig.invalidate(); // new credentials apply immediately
     if (writes.some(([k]) => k.startsWith("whatsapp."))) this.whatsappConfig.invalidate();
-    this.providerSettings.invalidate(); // payment / sms / whatsapp-provider selectors and credentials apply immediately
+    this.providerSettings.invalidate();
+    if (writes.some(([k]) => k.startsWith("email."))) this.mail.invalidate(); // payment / sms / whatsapp-provider selectors and credentials apply immediately
     return this.getAll();
   }
 

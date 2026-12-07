@@ -40,12 +40,15 @@ export const apiErrorResponse = (status: number, json: unknown) =>
     { status: status || 502, headers: { "Cache-Control": "no-store" } },
   );
 
+interface PendingRegistration { status: string; email: string; phone: string; phoneVerificationRequired: boolean }
 interface ApiSession { accessToken: string; refreshToken: string; user: unknown }
 
 /** Shared by login + register: forward to the API, move the refresh token into an httpOnly cookie. */
 export async function sessionRoute(req: NextRequest, apiPath: string, body: unknown) {
-  const { status, json } = await callApi<ApiSession>(req, apiPath, body);
-  if (status < 200 || status >= 300 || !json?.accessToken) return apiErrorResponse(status, json);
+  const { status, json } = await callApi<ApiSession | PendingRegistration>(req, apiPath, body);
+  // Registration while verification is required: no session yet — pass the next step through (and set no cookies).
+  if (status >= 200 && status < 300 && json && "status" in json && !("accessToken" in json)) return NextResponse.json(json, { status: 200, headers: { "Cache-Control": "no-store" } });
+  if (status < 200 || status >= 300 || !json || !("accessToken" in json)) return apiErrorResponse(status, json);
   const res = NextResponse.json({ accessToken: json.accessToken, user: json.user }, { status: 200, headers: { "Cache-Control": "no-store" } });
   setSessionCookies(res, json.refreshToken);
   return res;

@@ -8,7 +8,8 @@ import { Public } from "../../common/decorators/public.decorator";
 import { RateLimit } from "../../common/guards/rate-limit.guard";
 import type { AuthUser } from "../../common/types/auth-user";
 import { AuthService, ClientContext } from "./auth.service";
-import { ForgotPasswordDto, LoginDto, RefreshTokenDto, RegisterDto, ResetPasswordDto } from "./dto/auth.dto";
+import { VerificationService } from "./verification.service";
+import { ForgotPasswordDto, LoginDto, RefreshTokenDto, RegisterDto, ResendVerificationDto, ResetPasswordDto, VerifyEmailDto, VerifyPhoneDto } from "./dto/auth.dto";
 
 const FIFTEEN_MIN = 15 * 60 * 1000;
 const ctxOf = (req: Request): ClientContext => ({ ip: req.ip, userAgent: req.get("user-agent"), anonymousId: req.get("x-anonymous-id")?.slice(0, 64) || undefined });
@@ -16,13 +17,34 @@ const ctxOf = (req: Request): ClientContext => ({ ip: req.ip, userAgent: req.get
 @ApiTags("Auth")
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(private readonly auth: AuthService, private readonly verification: VerificationService) {}
 
   @Public()
   @Post("register")
-  @ApiDoc("Register a customer account", { status: 201, description: "{ accessToken, refreshToken, user }", errors: [400, 409, 429] })
+  @ApiDoc("Register a customer account", { status: 201, description: "{ accessToken, refreshToken, user } — or, when the store requires verification, { status: PENDING_EMAIL_VERIFICATION | PENDING_PHONE_VERIFICATION, email, phone } and no tokens", errors: [400, 409, 429, 503] })
   register(@Body() dto: RegisterDto, @Req() req: Request) {
     return this.auth.register(dto, ctxOf(req));
+  }
+
+  @Public() @RateLimit({ bucket: "auth-verify", limit: 20, windowMs: FIFTEEN_MIN })
+  @Post("verify-email") @HttpCode(200)
+  @ApiDoc("Confirm an email address from the link in the verification email", { description: "{ status: VERIFIED } or { status: PENDING_PHONE_VERIFICATION } when a phone OTP is also required (it has just been sent)", errors: [400, 429] })
+  verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.verification.verifyEmail(dto.token);
+  }
+
+  @Public() @RateLimit({ bucket: "auth-verify", limit: 20, windowMs: FIFTEEN_MIN })
+  @Post("verify-phone") @HttpCode(200)
+  @ApiDoc("Confirm the 6-digit phone OTP (5 wrong attempts invalidate the code)", { description: "{ status: VERIFIED }", errors: [400, 429] })
+  verifyPhone(@Body() dto: VerifyPhoneDto) {
+    return this.verification.verifyPhone(dto.email, dto.code);
+  }
+
+  @Public() @RateLimit({ bucket: "auth-resend", limit: 6, windowMs: FIFTEEN_MIN })
+  @Post("resend-verification") @HttpCode(200)
+  @ApiDoc("Resend the verification email / OTP (60 s cooldown; always answers the same)", { errors: [400, 429] })
+  resendVerification(@Body() dto: ResendVerificationDto) {
+    return this.verification.resend(dto.email, dto.channel);
   }
 
   @Public()

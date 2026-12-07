@@ -24,7 +24,8 @@ const MAX_SECTIONS = 5, MAX_FIELDS = 20;
 interface Field { id: string; label: string; type: FieldType; required: boolean; placeholder: string; helpText: string; options: string[]; order: number }
 interface Section { id: string; title: string; order: number; fields: Field[] }
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
-const BUILT_IN = ["First name", "Last name", "Email", "Phone", "Password", "Marketing consent", "WhatsApp consent"];
+const BUILT_IN = ["Full name", "Email", "Mobile number", "Password", "Marketing consent", "WhatsApp consent"];
+const BUILT_IN_INPUTS = 4;
 
 function parse(raw: string | undefined): Section[] {
   try {
@@ -166,7 +167,7 @@ function Preview({ sections }: { sections: Section[] }) {
     <div className="space-y-4 rounded-xl border border-zinc-200 p-4" aria-label="Form preview">
       <p className="text-xs text-zinc-500">This is how the form looks to customers (read-only).</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {BUILT_IN.slice(0, 5).map((l) => <label key={l} className="block text-sm"><span className="mb-1 flex items-center justify-between font-medium text-zinc-500">{l}<span className="rounded bg-zinc-100 px-1.5 text-[10px] font-semibold uppercase text-zinc-500">Built-in field</span></span><input disabled className={`${ro} bg-zinc-50`} /></label>)}
+        {BUILT_IN.slice(0, BUILT_IN_INPUTS).map((l) => <label key={l} className="block text-sm"><span className="mb-1 flex items-center justify-between font-medium text-zinc-500">{l}<span className="rounded bg-zinc-100 px-1.5 text-[10px] font-semibold uppercase text-zinc-500">Built-in field</span></span><input disabled className={`${ro} bg-zinc-50`} /></label>)}
       </div>
       {sections.map((s) => (
         <fieldset key={s.id} className="space-y-3 border-t border-zinc-100 pt-3">
@@ -184,7 +185,7 @@ function Preview({ sections }: { sections: Section[] }) {
           ))}
         </fieldset>
       ))}
-      <div className="space-y-1 border-t border-zinc-100 pt-3 text-sm text-zinc-500">{BUILT_IN.slice(5).map((l) => <label key={l} className="flex items-center gap-2"><input type="checkbox" disabled /> {l} <span className="rounded bg-zinc-100 px-1.5 text-[10px] font-semibold uppercase">Built-in field</span></label>)}</div>
+      <div className="space-y-1 border-t border-zinc-100 pt-3 text-sm text-zinc-500">{BUILT_IN.slice(BUILT_IN_INPUTS).map((l) => <label key={l} className="flex items-center gap-2"><input type="checkbox" disabled /> {l} <span className="rounded bg-zinc-100 px-1.5 text-[10px] font-semibold uppercase">Built-in field</span></label>)}</div>
     </div>
   );
 }
