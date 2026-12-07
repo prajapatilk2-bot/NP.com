@@ -11,6 +11,7 @@ export const SETTING_KEYS = [
   "payment.razorpay_key_id", "payment.razorpay_key_secret", "payment.razorpay_webhook_secret",
   "general.storefront_url",
   "admin.alert_phone",
+  "testimonial.homepage_days", "testimonial.min_rating_to_feature", "testimonial.max_homepage_count",
   "mobile.min_app_version", "mobile.maintenance_mode",
   ...INTEGRATION_KEYS,
   ...WHATSAPP_KEYS,
