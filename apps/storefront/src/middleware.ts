@@ -20,12 +20,12 @@ function makeNonce(): string {
 function buildCsp(nonce: string): string {
   const scriptHosts = [
     "https://connect.facebook.net", "https://www.facebook.com", "https://www.googletagmanager.com", "https://www.google-analytics.com",
-    "https://snap.licdn.com", "https://analytics.tiktok.com", "https://s.pinimg.com", "https://bat.bing.com", "https://www.clarity.ms", "https://checkout.razorpay.com",
+    "https://snap.licdn.com", "https://analytics.tiktok.com", "https://s.pinimg.com", "https://bat.bing.com", "https://www.clarity.ms", "https://checkout.razorpay.com", "https://sdk.cashfree.com",
   ];
   const connectHosts = [
     API_ORIGIN, "https://www.google-analytics.com", "https://*.google-analytics.com", "https://*.analytics.google.com", "https://www.googletagmanager.com",
     "https://www.facebook.com", "https://connect.facebook.net", "https://analytics.tiktok.com", "https://ct.pinterest.com", "https://px.ads.linkedin.com",
-    "https://bat.bing.com", "https://api.razorpay.com", "https://lumberjack.razorpay.com",
+    "https://bat.bing.com", "https://api.razorpay.com", "https://lumberjack.razorpay.com", "https://api.cashfree.com", "https://sandbox.cashfree.com",
   ].filter(Boolean);
   return [
     "default-src 'self'",
@@ -36,10 +36,10 @@ function buildCsp(nonce: string): string {
     "media-src 'self' https: blob:",
     `img-src 'self' data: blob: https: ${API_ORIGIN}`.trim(),
     `connect-src 'self' ${connectHosts.join(" ")}${isDev ? " ws://localhost:* http://localhost:*" : ""}`,
-    "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://api.razorpay.com https://checkout.razorpay.com https://www.googletagmanager.com https://td.doubleclick.net",
+    "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://api.razorpay.com https://checkout.razorpay.com https://sdk.cashfree.com https://payments.cashfree.com https://sandbox.cashfree.com https://www.googletagmanager.com https://td.doubleclick.net",
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    "form-action 'self' https://secure.payu.in https://test.payu.in https://secure.ccavenue.com https://test.ccavenue.com",
     ...(isDev ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { createRazorpayOrder, createTokenOrder, verifyPayment } from "@/lib/api/payments";
+import { createRazorpayOrder, createTokenOrder, verifyGatewayPayment, verifyPayment } from "@/lib/api/payments";
 import type { Customer } from "@/types/api";
 
 declare global {
@@ -28,6 +28,27 @@ function loadRazorpay(): Promise<boolean> {
   });
 }
 
+declare global {
+  interface Window { Cashfree?: (o: { mode: string }) => { checkout: (o: { paymentSessionId: string; redirectTarget: string }) => Promise<{ error?: { message?: string }; paymentDetails?: unknown; redirect?: boolean }> } }
+}
+function loadScript(id: string, src: string, ready: () => boolean): Promise<boolean> {
+  if (ready()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const s = Object.assign(document.createElement("script"), { id, src, async: true });
+    s.addEventListener("load", () => resolve(ready()));
+    s.addEventListener("error", () => resolve(false));
+    document.body.appendChild(s);
+  });
+}
+/** Redirect-mode gateways (PayU, CCAvenue): POST the signed fields to the gateway; the browser leaves the site. */
+function submitRedirectForm(url: string, fields: Record<string, string>) {
+  const form = Object.assign(document.createElement("form"), { method: "POST", action: url });
+  form.style.display = "none";
+  for (const [k, v] of Object.entries(fields)) form.appendChild(Object.assign(document.createElement("input"), { type: "hidden", name: k, value: String(v) }));
+  document.body.appendChild(form);
+  form.submit();
+}
+
 export type PayResult =
   | { status: "paid"; orderNumber: string }
   | { status: "failed" | "dismissed" | "unavailable" | "error"; message: string };
@@ -47,6 +68,20 @@ export function useRazorpay() {
       if (created.error) {
         if (created.error.status === 503) return { status: "unavailable", message: "Payment system is being set up. Contact support." };
         return { status: "error", message: created.error.message };
+      }
+      const gw = created.data;
+      if (gw.gateway && gw.gateway !== "razorpay") {
+        if (gw.mode === "redirect" && gw.paymentUrl && gw.checkoutData) {
+          submitRedirectForm(gw.paymentUrl, gw.checkoutData);
+          return await new Promise<PayResult>(() => {}); // page navigates away; the API return URL sends the customer back
+        }
+        const sessionId = gw.checkoutData?.paymentSessionId;
+        if (gw.gateway !== "cashfree" || !sessionId || !gw.gatewayOrderId) return { status: "error", message: "This payment method is not available right now." };
+        if (!(await loadScript("cashfree-sdk", "https://sdk.cashfree.com/js/v3/cashfree.js", () => !!window.Cashfree)) || !window.Cashfree) return { status: "error", message: "Could not load the payment window. Check your connection and try again." };
+        const result = await window.Cashfree({ mode: gw.checkoutData?.mode === "production" ? "production" : "sandbox" }).checkout({ paymentSessionId: sessionId, redirectTarget: "_modal" });
+        if (result.error) return { status: "failed", message: result.error.message ?? "Payment failed. Please try again." };
+        const v = await verifyGatewayPayment({ orderId: order.orderId, gatewayOrderId: gw.gatewayOrderId });
+        return v.data ? { status: "paid", orderNumber: v.data.order.orderNumber } : { status: "dismissed", message: v.error?.message ?? "Payment was not completed. You can try again." };
       }
       if (!(await loadRazorpay()) || !window.Razorpay) return { status: "error", message: "Could not load the payment window. Check your connection and try again." };
 

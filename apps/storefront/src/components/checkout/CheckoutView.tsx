@@ -44,6 +44,8 @@ export function CheckoutView() {
   // Once an order exists the cart is consumed server-side: retries must re-pay THIS order, never create another.
   const [order, setOrder] = useState<CreatedOrder | null>(null);
   const started = useRef(false);
+  // Redirect gateways (PayU/CCAvenue) bounce the customer back to /checkout?payment=failed when the payment didn't go through.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("payment") === "failed") { setError("Your payment didn’t go through. If money was deducted it will be refunded automatically. You can retry the payment from your orders."); setStep(2); } }, []);
   // Payment option: partial COD (token now, rest on delivery) is preferred; full COD / prepaid always available.
   type Method = "PARTIAL_COD" | "COD" | "PREPAID";
   const [method, setMethod] = useState<Method | null>(null);
@@ -173,7 +175,7 @@ export function CheckoutView() {
           {step === 2 && (
             <>
               <h2 className="font-display text-xl font-bold">Payment</h2>
-              {order ? <p className="text-sm text-zinc-600">Pay securely with UPI, cards, netbanking or wallets via Razorpay.</p> : (
+              {order ? <p className="text-sm text-zinc-600">Pay securely with UPI, cards, netbanking or wallets via our secure payment partner.</p> : (
                 <fieldset className="space-y-3" aria-label="Payment method">
                   {cod === undefined && <Skeleton className="h-20 w-full rounded-2xl" />}
                   {partialOn && cod && (
@@ -194,7 +196,7 @@ export function CheckoutView() {
                   <label className={cn("block cursor-pointer rounded-2xl border-2 p-4", chosenMethod === "PREPAID" ? "border-primary bg-primary/5" : "border-zinc-200")}>
                     <input type="radio" name="pm" className="mr-3 accent-primary" checked={chosenMethod === "PREPAID"} onChange={() => setMethod("PREPAID")} />
                     <span className="font-semibold">Pay Full Amount Now</span>
-                    <span className="mt-1 block pl-6 text-sm text-zinc-600">UPI, cards, netbanking or wallets via Razorpay.</span>
+                    <span className="mt-1 block pl-6 text-sm text-zinc-600">UPI, cards, netbanking or wallets via our secure payment partner.</span>
                   </label>
                 </fieldset>
               )}

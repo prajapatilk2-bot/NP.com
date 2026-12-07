@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { unwrap } from "@/lib/api/client";
 import { getIntegrationStatus, PLATFORMS, testIntegration, type IntegrationPlatform, type TestResult } from "@/lib/api/integrations";
 import { cn } from "@/lib/cn";
+import { ProviderSections } from "./ProviderSections";
 import { GooglePlacesCard } from "@/components/testimonials/GooglePlacesCard";
 import { TestResultView } from "./TestResultView";
 
@@ -29,7 +30,7 @@ export function IntegrationsOverview() {
 
   return (
     <RequireRole role={[...ADMINS]} fallback={<p className="text-zinc-500">You don’t have access to Integrations.</p>}>
-      <PageHeader title="Integrations" subtitle="Ad platform pixels, server-side conversion events and audience sync"
+      <PageHeader title="Integrations" subtitle="Ad platforms, payment gateways, SMS and WhatsApp providers"
         actions={<Button asChild variant="outline"><Link href="/integrations/events">Event log{status.data && status.data.deadTotal > 0 ? ` · ${status.data.deadTotal} dead` : ""}</Link></Button>} />
       {status.error && <p role="alert" className="mb-4 text-sm text-error">{(status.error as Error).message}</p>}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -59,6 +60,7 @@ export function IntegrationsOverview() {
         })}
         <GooglePlacesCard />
       </div>
+      <ProviderSections />
     </RequireRole>
   );
 }
