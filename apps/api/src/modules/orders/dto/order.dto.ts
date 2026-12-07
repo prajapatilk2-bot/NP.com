@@ -29,9 +29,9 @@ export class CreateOrderDto {
   @ApiPropertyOptional({ enum: ["PREPAID", "COD", "PARTIAL_COD"], default: "PREPAID", description: "PARTIAL_COD requires the token* fields (token paid via POST /payments/create-token-order)" })
   @IsOptional() @IsIn(["PREPAID", "COD", "PARTIAL_COD"]) paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD";
   @ApiPropertyOptional({ description: "PARTIAL_COD: token amount paid (INR) — must equal the server-computed token" }) @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) tokenAmount?: number;
-  @ApiPropertyOptional({ description: "PARTIAL_COD: Razorpay payment id of the token payment" }) @IsOptional() @IsString() @MaxLength(100) tokenPaymentId?: string;
-  @ApiPropertyOptional({ description: "PARTIAL_COD: Razorpay order id from create-token-order" }) @IsOptional() @IsString() @MaxLength(100) tokenOrderId?: string;
-  @ApiPropertyOptional({ description: "PARTIAL_COD: Razorpay checkout signature (verified server-side before the order is accepted)" }) @IsOptional() @IsString() @MaxLength(256) tokenSignature?: string;
+  @ApiPropertyOptional({ description: "PARTIAL_COD: gateway payment id of the token payment (Razorpay only; other gateways are verified server-side)" }) @IsOptional() @IsString() @MaxLength(100) tokenPaymentId?: string;
+  @ApiPropertyOptional({ description: "PARTIAL_COD: gateway order id from create-token-order" }) @IsOptional() @IsString() @MaxLength(100) tokenOrderId?: string;
+  @ApiPropertyOptional({ description: "PARTIAL_COD: Razorpay checkout signature (Razorpay only) (verified server-side before the order is accepted)" }) @IsOptional() @IsString() @MaxLength(256) tokenSignature?: string;
 
   @ApiPropertyOptional({ description: "Required for guest checkout" }) @IsOptional() @Transform(lower) @IsEmail() guestEmail?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(PHONE_REGEX, { message: "guestPhone must be 10-15 digits, optional leading +" }) guestPhone?: string;
@@ -72,4 +72,7 @@ export class CreateTokenOrderDto {
   @ApiProperty({ description: "Client-generated pending-order reference (the order does not exist until the token is paid)" }) @IsString() @IsNotEmpty() @MaxLength(64) orderId!: string;
   @ApiProperty({ description: "Token amount in INR — must equal the server-computed token for the current cart" }) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) amount!: number;
   @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() cartId?: string;
+  @ApiPropertyOptional({ description: "Guest checkout: name/email/phone passed to the gateway (logged-in customers use their account)" }) @IsOptional() @IsString() @MaxLength(100) name?: string;
+  @ApiPropertyOptional() @IsOptional() @IsEmail() @MaxLength(200) email?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) phone?: string;
 }

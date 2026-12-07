@@ -5,7 +5,7 @@ const TONES: Record<string, string> = {
   // positive
   PAID: "green", DELIVERED: "green", FULFILLED: "green", CONFIRMED: "green", APPROVED: "green", PUBLISHED: "green", SLEEPING: "blue", REJECTED: "red", PROCESSED: "green", CAPTURED: "green", ACTIVE: "green",
   // in-progress
-  PENDING: "amber", PAUSED: "amber", SCHEDULED: "blue", COMPLETED: "green", success: "green", pending: "amber", failed: "red", PROCESSING: "blue", SHIPPED: "blue", PARTIALLY_FULFILLED: "amber", UNFULFILLED: "zinc", PARTIALLY_REFUNDED: "amber",
+  PENDING: "amber", PARTIAL_COD_TOKEN_PAID: "blue", PAUSED: "amber", SCHEDULED: "blue", COMPLETED: "green", success: "green", pending: "amber", failed: "red", PROCESSING: "blue", SHIPPED: "blue", PARTIALLY_FULFILLED: "amber", UNFULFILLED: "zinc", PARTIALLY_REFUNDED: "amber",
   // negative
   DRAFT: "zinc", ARCHIVED: "zinc", EXITED: "amber", QUEUED: "amber", SENT: "blue", READ: "green",
   INFO: "blue", WARN: "amber", CRITICAL: "red",

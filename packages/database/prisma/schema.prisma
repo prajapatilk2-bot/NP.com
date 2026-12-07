@@ -23,6 +23,7 @@ enum OrderStatus {
 enum PaymentStatus {
   PENDING
   PAID
+  PARTIAL_COD_TOKEN_PAID // partial COD: the advance (token) is paid, the balance is collected on delivery
   FAILED
   REFUNDED
   PARTIALLY_REFUNDED

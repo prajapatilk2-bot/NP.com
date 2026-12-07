@@ -168,7 +168,7 @@ export interface Customer {
 }
 
 export type OrderStatus = "PENDING" | "CONFIRMED" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "REFUNDED" | "PARTIALLY_REFUNDED";
-export type PaymentStatus = "PENDING" | "PAID" | "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED";
+export type PaymentStatus = "PENDING" | "PAID" | "PARTIAL_COD_TOKEN_PAID" | "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED";
 
 export interface OrderItem { id?: string; productId?: string; name: string; sku?: string; imageUrl: string | null; quantity: number; price: Money; totalAmount?: Money }
 

@@ -1,6 +1,7 @@
 import { InjectQueue } from "@nestjs/bull";
 import type { Queue } from "bull";
-import { RazorpayService } from "../payments/razorpay.service";
+import { PaymentGatewayRegistry } from "../payments/gateways/gateway.registry";
+import { TokenPaymentService } from "../payments/token-payment.service";
 import { Q_AUTOMATION } from "../shipping/shipping.constants";
 import { ShippingSettingsService } from "../shipping/shipping-settings.service";
 import { RecommendationsService } from "../recommendations/recommendations.service";
@@ -65,7 +66,8 @@ export class OrdersService {
     private readonly cache: CacheService,
     private readonly attribution: AttributionService,
     private readonly integrations: IntegrationsService,
-    private readonly razorpay: RazorpayService,
+    private readonly tokenPayments: TokenPaymentService,
+    private readonly gateways: PaymentGatewayRegistry,
     private readonly shippingSettings: ShippingSettingsService,
     @InjectQueue(Q_AUTOMATION) private readonly shippingQueue: Queue,
   ) {}
@@ -95,7 +97,8 @@ export class OrdersService {
 
     const method = dto.paymentMethod ?? "PREPAID";
     if (method === "COD" && (await this.shippingSettings.get("shipping.cod_enabled")) === "false") throw new ConflictException("Cash on delivery is not available");
-    const tokenAmount = method === "PARTIAL_COD" ? await this.verifyToken(dto, cart.id, customerId, totalAmount) : 0;
+    const token = method === "PARTIAL_COD" ? await this.verifyToken(dto, cart.id, customerId, totalAmount) : null;
+    const tokenAmount = token?.tokenAmount ?? 0;
 
     // Spread the discount over lines proportionally; remainder goes to the last line so the sum is exact.
     let allocated = 0;
@@ -115,7 +118,7 @@ export class OrdersService {
             subtotal, discountAmount, shippingAmount, taxAmount, totalAmount, currency: "INR", paymentMethod: method,
             utmSource: dto.utm?.source?.trim() || null, utmMedium: dto.utm?.medium?.trim() || null, utmCampaign: dto.utm?.campaign?.trim() || null,
             utmContent: dto.utm?.content?.trim() || null, utmTerm: dto.utm?.term?.trim() || null,
-            ...(method === "PARTIAL_COD" ? { status: OrderStatus.CONFIRMED } : {}), // token verified → confirmed immediately (balance is collected on delivery)
+            ...(method === "PARTIAL_COD" ? { status: OrderStatus.CONFIRMED, paymentStatus: PaymentStatus.PARTIAL_COD_TOKEN_PAID } : {}), // token verified → confirmed immediately (balance is collected on delivery)
             // Remembered (only when the visitor consented, i.e. the header was sent) so ad attribution can find clicks for guest orders too.
             ...(anonymousId || ad ? { metadata: toJson({ ...(anonymousId ? { anonymousId } : {}), ...(ad ? { adContext: ad } : {}) }) } : {}), // adContext only exists for buyers who consented to ad tracking (the storefront sends X-Ad-Cookies only then)
             notes: dto.notes, shippingAddress: toJson(shippingAddress), billingAddress: toJson(billingAddress),
@@ -132,10 +135,10 @@ export class OrdersService {
               ...(method === "PARTIAL_COD" ? [{ fromStatus: OrderStatus.PENDING, toStatus: OrderStatus.CONFIRMED, note: `Token payment of ₹${tokenAmount} verified; balance due on delivery`, createdBy: "payment" }] : []),
             ] },
             payments: { create: method === "PARTIAL_COD"
-              ? { provider: PaymentProvider.RAZORPAY, amount: tokenAmount, currency: "INR", status: PaymentTransactionStatus.CAPTURED, providerOrderId: dto.tokenOrderId, providerPaymentId: dto.tokenPaymentId, capturedAt: new Date() }
+              ? { provider: this.gateways.providerOf(token!.gateway), amount: tokenAmount, currency: "INR", status: PaymentTransactionStatus.CAPTURED, providerOrderId: token!.gatewayOrderId, providerPaymentId: token!.gatewayPaymentId, capturedAt: new Date() }
               : method === "COD" ? { provider: PaymentProvider.MANUAL, amount: totalAmount, currency: "INR", status: PaymentTransactionStatus.PENDING }
               : { provider: PaymentProvider.RAZORPAY, amount: totalAmount, currency: "INR", status: PaymentTransactionStatus.PENDING } },
-            ...(method === "PARTIAL_COD" ? { partialCodPayment: { create: { tokenAmount, remainingAmount: money(totalAmount - tokenAmount), razorpayOrderId: dto.tokenOrderId, razorpayPaymentId: dto.tokenPaymentId, status: "PAID", paidAt: new Date() } } } : {}),
+            ...(method === "PARTIAL_COD" ? { partialCodPayment: { create: { tokenAmount, remainingAmount: money(totalAmount - tokenAmount), razorpayOrderId: token!.gatewayOrderId, razorpayPaymentId: token!.gatewayPaymentId, status: "PAID", paidAt: new Date() } } } : {}),
           },
           include: { payments: true },
         });
@@ -207,8 +210,8 @@ export class OrdersService {
 
   // ── partial COD token order ─────────────────────────────────────────────
 
-  /** Opens a Razorpay order for the TOKEN amount only. The amount is computed server-side; the client's `amount` must match. */
-  async createTokenOrder(user: AuthUser | undefined, ref: CartRef, dto: CreateTokenOrderDto) {
+  /** Opens a payment for the TOKEN amount only, on the ACTIVE gateway. The amount is computed server-side; the client's `amount` must match. */
+  async createTokenOrder(user: AuthUser | undefined, ref: CartRef, dto: CreateTokenOrderDto, origin?: string) {
     const customerId = user?.type === "customer" ? user.id : undefined;
     const cart = await this.cart.findOwned(ref, dto.cartId);
     const items = await this.loadCartItems(cart.id);
@@ -217,30 +220,29 @@ export class OrdersService {
     const cfg = await this.shippingSettings.partialCodConfig(totalAmount);
     if (!cfg.enabled) throw new ConflictException("Partial COD is not available");
     if (Math.abs(cfg.amount - dto.amount) > 0.009) throw new ConflictException({ message: "The token amount has changed — please refresh checkout", code: "TOKEN_MISMATCH", expected: cfg.amount });
-    await this.razorpay.assertConfigured();
-    const rzp = await this.razorpay.createOrder({ amountPaise: Math.round(cfg.amount * 100), currency: "INR", receipt: `tok_${dto.orderId}`.slice(0, 40), notes: { purpose: "partial_cod_token", cartId: cart.id, pendingRef: dto.orderId } });
-    await this.cache.setJson(`token-order:${rzp.id}`, { cartId: cart.id, tokenAmount: cfg.amount, owner: customerId ?? `guest:${cart.id}` }, 3600);
-    return { razorpayOrderId: rzp.id, amount: Math.round(cfg.amount * 100), tokenAmount: cfg.amount, currency: "INR", keyId: await this.razorpay.publicKeyId(), remainingAmount: money(totalAmount - cfg.amount) };
+    const customer = customerId ? await this.prisma.customer.findUnique({ where: { id: customerId }, select: { firstName: true, lastName: true, email: true, phone: true } }) : null;
+    const base = (process.env.API_PUBLIC_URL || origin || "").replace(/\/+$/, "");
+    return this.tokenPayments.create({
+      pendingRef: dto.orderId, tokenAmount: cfg.amount, totalAmount, cartId: cart.id, owner: customerId ?? `guest:${cart.id}`,
+      contact: { name: customer ? `${customer.firstName} ${customer.lastName}`.trim() : dto.name, email: customer?.email ?? dto.email, phone: customer?.phone ?? dto.phone },
+      apiBase: base,
+    });
   }
 
-  /** Verifies the token payment (signature + server-side binding) before any order exists. Throws on any mismatch. */
+  /** Verifies the token payment (gateway-verified record + server-side binding) before any order exists. Throws on any mismatch. */
   private async verifyToken(dto: CreateOrderDto, cartId: string, customerId: string | undefined, totalAmount: number) {
-    if (!dto.tokenAmount || !dto.tokenPaymentId || !dto.tokenOrderId || !dto.tokenSignature) throw new BadRequestException("PARTIAL_COD requires tokenAmount, tokenPaymentId, tokenOrderId and tokenSignature");
-    await this.razorpay.assertConfigured();
-    if (!(await this.razorpay.verifyCheckoutSignature(dto.tokenOrderId, dto.tokenPaymentId, dto.tokenSignature))) {
-      this.logger.warn("Invalid partial-COD token signature");
-      throw new BadRequestException({ message: "Payment signature verification failed", code: "INVALID_SIGNATURE" });
-    }
-    const binding = await this.cache.getJson<{ cartId: string; tokenAmount: number; owner: string }>(`token-order:${dto.tokenOrderId}`);
-    if (!binding || binding.cartId !== cartId || binding.owner !== (customerId ?? `guest:${cartId}`)) throw new BadRequestException({ message: "Token payment does not belong to this cart", code: "TOKEN_NOT_BOUND" });
+    if (!dto.tokenAmount || !dto.tokenOrderId) throw new BadRequestException("PARTIAL_COD requires tokenAmount and tokenOrderId (and, for Razorpay, tokenPaymentId + tokenSignature)");
+    const { binding, paid } = await this.tokenPayments.confirm(dto.tokenOrderId, { paymentId: dto.tokenPaymentId, signature: dto.tokenSignature });
+    if (binding.cartId !== cartId || binding.owner !== (customerId ?? `guest:${cartId}`)) throw new BadRequestException({ message: "Token payment does not belong to this cart", code: "TOKEN_NOT_BOUND" });
     const cfg = await this.shippingSettings.partialCodConfig(totalAmount);
     if (!cfg.enabled || Math.abs(binding.tokenAmount - dto.tokenAmount) > 0.009 || Math.abs(binding.tokenAmount - cfg.amount) > 0.009) {
       // Money was taken for an amount that no longer matches the cart — staff must refund/resolve.
-      this.logger.warn(`Token payment ${dto.tokenPaymentId} does not match the current cart total — refund required`);
+      this.logger.warn(`Token payment ${paid.gatewayPaymentId} does not match the current cart total — refund required`);
       throw new ConflictException({ message: "Your cart changed after the token payment. Contact support for a refund or retry checkout.", code: "TOKEN_MISMATCH" });
     }
-    if (await this.prisma.partialCodPayment.findFirst({ where: { razorpayPaymentId: dto.tokenPaymentId }, select: { id: true } })) throw new ConflictException("This token payment was already used for an order");
-    return binding.tokenAmount;
+    // (PartialCodPayment.razorpay* columns hold the gateway's order / payment ids whatever the gateway — legacy names.)
+    if (await this.prisma.partialCodPayment.findFirst({ where: { OR: [{ razorpayPaymentId: paid.gatewayPaymentId }, { razorpayOrderId: dto.tokenOrderId }] }, select: { id: true } })) throw new ConflictException("This token payment was already used for an order");
+    return { tokenAmount: binding.tokenAmount, gateway: binding.gateway, gatewayOrderId: dto.tokenOrderId, gatewayPaymentId: paid.gatewayPaymentId, method: paid.method };
   }
 
   /** COD order confirmed (customer WhatsApp YES or staff): PENDING → CONFIRMED and the reservation becomes a real deduction. */

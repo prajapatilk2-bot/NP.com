@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, RawBodyRequest, Req, Res, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Query, RawBodyRequest, Req, Res, UnauthorizedException } from "@nestjs/common";
 import { SecurityAuditService } from "../../common/security/security-audit.service";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
@@ -9,13 +9,14 @@ import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { RateLimit } from "../../common/guards/rate-limit.guard";
 import type { AuthUser } from "../../common/types/auth-user";
-import { CreatePaymentOrderDto, OrderIdParamDto, RefundDto, TestGatewayDto, VerifyGatewayPaymentDto, VerifyPaymentDto } from "./dto/payment.dto";
+import { CreatePaymentOrderDto, OrderIdParamDto, RefundDto, TestGatewayDto, VerifyGatewayPaymentDto, VerifyPaymentDto, VerifyTokenDto } from "./dto/payment.dto";
 import { PaymentsService } from "./payments.service";
+import { TokenPaymentService } from "./token-payment.service";
 
 @ApiTags("Payments")
 @Controller("payments")
 export class PaymentsController {
-  constructor(private readonly payments: PaymentsService, private readonly audit: SecurityAuditService) {}
+  constructor(private readonly payments: PaymentsService, private readonly audit: SecurityAuditService, private readonly tokens: TokenPaymentService) {}
 
   @Public() @ApiBearerAuth() @RateLimit({ bucket: "payments-create", limit: 20, windowMs: 15 * 60 * 1000 })
   @Post("create-order") @HttpCode(200)
@@ -34,6 +35,15 @@ export class PaymentsController {
   verifyGateway(@Body() dto: VerifyGatewayPaymentDto) { return this.payments.verifyGateway(dto); }
 
   /** PayU / CCAvenue / Cashfree send the customer's browser back here (GET or POST). Authenticated by the gateway's hash / encryption. */
+  @Public() @RateLimit({ bucket: "payments-token-verify", limit: 60, windowMs: 15 * 60 * 1000 })
+  @Post("verify-token") @HttpCode(200)
+  @ApiDoc("Is this partial-COD token paid? Verified server-side (gateway query / signed return / webhook). Then POST /orders with paymentMethod=PARTIAL_COD and tokenOrderId.", { description: "{ paid, tokenAmount, gateway }. The order is created afterwards; nothing is confirmed here.", errors: [400, 404, 409] })
+  async verifyToken(@Body() dto: VerifyTokenDto) {
+    const r = await this.tokens.status(dto.tokenOrderId, { paymentId: dto.tokenPaymentId, signature: dto.tokenSignature });
+    if (!r) throw new NotFoundException("Unknown or expired token payment");
+    return { tokenOrderId: dto.tokenOrderId, ...r };
+  }
+
   @Public() @RateLimit({ bucket: "payments-return", limit: 60, windowMs: 15 * 60 * 1000 })
   @Get("return")
   @ApiDoc("Browser return from a redirect gateway (GET): verifies the payment, updates the order, then 303-redirects to the storefront", { status: 303 })

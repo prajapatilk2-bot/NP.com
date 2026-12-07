@@ -36,3 +36,9 @@ export class VerifyGatewayPaymentDto {
 export class TestGatewayDto {
   @ApiPropertyOptional({ enum: PAYMENT_GATEWAYS, description: "Defaults to the active gateway" }) @IsOptional() @IsIn([...PAYMENT_GATEWAYS]) gateway?: (typeof PAYMENT_GATEWAYS)[number];
 }
+
+export class VerifyTokenDto {
+  @ApiProperty({ description: "Gateway order id returned by POST /orders/create-token-order" }) @IsString() @IsNotEmpty() @MaxLength(100) tokenOrderId!: string;
+  @ApiPropertyOptional({ description: "Razorpay only: payment id from the checkout handler" }) @IsOptional() @IsString() @MaxLength(100) tokenPaymentId?: string;
+  @ApiPropertyOptional({ description: "Razorpay only: checkout signature" }) @IsOptional() @IsString() @MaxLength(256) tokenSignature?: string;
+}
