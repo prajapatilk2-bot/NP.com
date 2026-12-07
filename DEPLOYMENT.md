@@ -9,7 +9,7 @@ Free-tier production stack (₹0/month):
 | API | Render (Free, Docker) | NestJS, `apps/api`, sleeps after 15 min idle |
 | Database | Neon (Free) | Postgres 16 |
 | Redis | Upstash (Free) | TLS `rediss://` URL |
-| Images | Cloudinary (Free) | **TODO:** not yet used by the code (see Troubleshooting) |
+| Images | Cloudinary (Free) | Admin uploads via `/admin/uploads/:folder` |
 
 ## Prerequisites
 
@@ -44,7 +44,7 @@ openssl rand -hex 32   # APP_ENCRYPTION_KEY
 ## Step 3 — Cloudinary
 
 1. Create an account and note the cloud name, API key and API secret.
-2. **TODO:** the current code stores uploads via the API's own upload endpoints, not Cloudinary. The account is provisioned for the planned image-CDN migration; nothing needs to be configured in Render for it yet.
+2. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in Render (Step 4). Admin uploads go to `POST /api/v1/admin/uploads/:folder` (`products`, `testimonials`, `blog`, `avatars`), are signed with the API secret, and return the Cloudinary HTTPS URL to store. Nothing is written to the API's disk. Without these variables the endpoint returns 503.
 
 ## Step 4 — Render (API)
 
@@ -60,6 +60,7 @@ openssl rand -hex 32   # APP_ENCRYPTION_KEY
 | `APP_ENCRYPTION_KEY` | generated above (64 hex chars) |
 | `STOREFRONT_URL`, `ADMIN_URL`, `FRONTEND_URL` | set after Steps 5–6 (temporary `https://example.com` is fine now) |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | from Razorpay dashboard |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | from Cloudinary dashboard (Step 3) |
 
 3. Deploy. On start the container runs `scripts/db-migrate.sh` (`prisma migrate deploy` against `DIRECT_URL`) and then the API. If migrations fail the container exits and the previous deploy stays live.
 4. Verify: `curl https://<service>.onrender.com/health` → `{"status":"ok","db":"ok",...}`.
@@ -147,6 +148,6 @@ Free-tier caveats: Render sleeps after 15 min idle (cold start ~30–60 s) and h
 - **CORS errors in browser:** `STOREFRONT_URL` / `ADMIN_URL` must exactly match the browser origin (scheme + host, no trailing slash).
 - **Redis errors / queues stall:** Upstash daily command cap reached, or `REDIS_URL` uses `redis://` instead of `rediss://`.
 - **Vercel build fails with "workspace" errors:** Root Directory must be `apps/storefront` or `apps/admin`, and "Include source files outside of the Root Directory" must be enabled.
-- **Uploaded images disappear after a Render redeploy:** the free instance has an ephemeral disk. **TODO:** migrate uploads to Cloudinary before relying on uploaded media in production.
+- **Upload returns 503:** the three `CLOUDINARY_*` variables are not set on Render. **Upload returns 400:** unsupported file type (jpeg/png/webp/gif; mp4/webm only in `testimonials`) or wrong folder.
 - **Razorpay webhooks rejected:** secret mismatch between Razorpay and `RAZORPAY_WEBHOOK_SECRET`.
 - **CI `test` job fails:** download the `suite-logs` artifact from the failed run; each suite writes its own log.
