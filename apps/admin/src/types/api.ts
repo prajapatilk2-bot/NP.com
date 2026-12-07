@@ -82,7 +82,7 @@ export interface CouponUsage { id: string; usedAt: string; discountAmount?: Mone
 
 export interface CmsPage { id: string; slug: string; title: string; metaTitle: string | null; metaDescription: string | null; isPublished: boolean; sections: unknown[]; updatedAt: string }
 export interface Banner { id: string; name: string; imageUrl: string; mobileImageUrl: string | null; linkUrl: string | null; altText: string | null; isActive: boolean; sortOrder: number; startsAt: string | null; endsAt: string | null; targetSegmentId?: string | null }
-export interface NavMenu { id: string; name: string; location: "header" | "footer" | "mobile"; items: { label?: string; href?: string; url?: string; sortOrder?: number; children?: unknown[] }[]; isActive: boolean }
+export interface NavMenu { id: string; name: string; location: "header" | "footer" | "mobile"; items: { label?: string; href?: string; url?: string; sortOrder?: number; children?: unknown[] }[]; config?: Record<string, unknown>; isActive: boolean }
 
 export interface AnalyticsSummary { pageViewsToday: number; ordersToday: number; revenueToday: string; activeVisitorsLast30min: number; sessionsToday: number; newCustomersToday: number; topProducts: { productId: string | null; name: string | null; slug: string | null; events: number }[] }
 export interface VisitorEvent { id: string; eventType: string; pageUrl: string; anonymousId: string; customerId: string | null; createdAt: string }

@@ -4,7 +4,9 @@ import { headers } from "next/headers";
 import { Suspense, type ReactNode } from "react";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { Footer } from "@/components/layout/Footer";
+import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
 import { Header } from "@/components/layout/Header";
+import { MobileQuickBar } from "@/components/layout/MobileQuickBar";
 import { UtmCapture } from "@/components/layout/UtmCapture";
 import { PageViewTracker } from "@/components/layout/PageViewTracker";
 import { ConsentBanner } from "@/components/ConsentBanner";
@@ -14,6 +16,7 @@ import { CartProvider } from "@/context/CartContext";
 import { RecoSettingsProvider } from "@/context/RecoSettingsContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { getCategories } from "@/lib/api/categories";
+import { getMenu } from "@/lib/api/cms";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -35,6 +38,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // Never blocks rendering: if the API is down the menus are simply empty.
   const { data } = await getCategories();
   const categories = data ?? [];
+  // CMS menus are optional: any failure/404 just means the built-in defaults render.
+  const [hm, fm, mm] = await Promise.all((["header", "footer", "mobile"] as const).map((l) => getMenu(l).then((r) => r.data ?? null).catch(() => null)));
   // Per-request CSP nonce set by middleware (x-nonce). Reading headers() makes the layout dynamic — fetch-level caching still applies.
   const nonce = headers().get("x-nonce") ?? undefined;
   return (
@@ -44,9 +49,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <AuthProvider>
             <CartProvider>
             <RecoSettingsProvider>
-              <Header categories={categories} />
+              <AnnouncementBar menu={hm} />
+              <Header categories={categories} menu={hm} mobileMenu={mm} />
               <main id="main">{children}</main>
-              <Footer categories={categories} />
+              <Footer categories={categories} menu={fm} />
+              <MobileQuickBar menu={mm} />
               <CartDrawer />
               <PageViewTracker />
               <UtmCapture />

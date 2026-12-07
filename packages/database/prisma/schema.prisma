@@ -609,6 +609,8 @@ model NavigationMenu {
   name      String
   location  String   @unique // "header", "footer", "mobile"
   items     Json     @default("[]")
+  // Non-list settings per menu (announcement bar + CTA, footer social/contact/bottom bar, mobile banner + quick links). See apps/admin/src/lib/nav.ts.
+  config    Json     @default("{}")
   isActive  Boolean  @default(true)
   updatedAt DateTime @updatedAt
 

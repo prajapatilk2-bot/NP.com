@@ -11,6 +11,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 LOG_DIR=${LOG_DIR:-$(mktemp -d)}
+mkdir -p "$LOG_DIR"
 API_PORT=${PORT:-3001}
 export NODE_PATH="$(npm root -g 2>/dev/null):/usr/lib/node_modules${NODE_PATH:+:$NODE_PATH}"
 
@@ -25,17 +26,17 @@ wait_for() { # url, tries
 start_api() { # KEY=VALUE overrides…
   pkill -f "apps/api/dist/apps/api/src/main.js" 2>/dev/null || true; sleep 1
   (env -u NODE_PATH "$@" nohup node apps/api/dist/apps/api/src/main.js > "$LOG_DIR/api.log" 2>&1 &)
-  wait_for "http://localhost:$API_PORT/health" 60 || { tail -30 "$LOG_DIR/api.log"; exit 1; }
+  wait_for "http://localhost:$API_PORT/health" 60 || { tail -n 30 "$LOG_DIR/api.log"; exit 1; }
 }
 
 start_web() {
   (cd apps/storefront && NODE_ENV=production nohup npx next start -p 3000 > "$LOG_DIR/storefront.log" 2>&1 &)
   (cd apps/admin && NODE_ENV=production nohup npx next start -p 3002 > "$LOG_DIR/admin.log" 2>&1 &)
-  wait_for http://localhost:3000/ 60 && wait_for http://localhost:3002/login 60 || { tail -20 "$LOG_DIR"/storefront.log "$LOG_DIR"/admin.log; exit 1; }
+  wait_for http://localhost:3000/ 60 && wait_for http://localhost:3002/login 60 || { tail -n 20 "$LOG_DIR"/storefront.log "$LOG_DIR"/admin.log; exit 1; }
 }
 
 OVERRIDES=(RATE_LIMIT_GLOBAL_PER_MIN=1000000 SSRF_DEV_ALLOWLIST=127.0.0.1:4599 GOOGLE_PLACES_BASE_URL=http://127.0.0.1:4599 PROVIDER_MOCK_BASE_URL=http://127.0.0.1:4598 API_PUBLIC_URL=http://localhost:3001)
-SUITES=(integration-test phase2-test phase3-test phase3b-test phase3c-test phase4a-test phase4b-test phase4c-test shipping-test marketing-test testimonials-test uploads-test admin-uploads-ui-test multi-gateway-test partial-cod-test)
+SUITES=(integration-test phase2-test phase3-test phase3b-test phase3c-test phase4a-test phase4b-test phase4c-test shipping-test marketing-test testimonials-test uploads-test admin-uploads-ui-test multi-gateway-test partial-cod-test navigation-test)
 
 stop_all; sleep 1
 start_web

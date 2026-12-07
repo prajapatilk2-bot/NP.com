@@ -1,0 +1,55 @@
+"use client";
+
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { MAX_QUICK_LINKS, uid, type Draft, type MobileConfig } from "@/lib/nav";
+import { IconPicker, TextField, Toggle, UrlInput } from "./fields";
+import { ItemsEditor } from "./ItemsEditor";
+
+export function MobileTab({ draft, onChange, bad }: { draft: Draft; onChange: (d: Draft) => void; bad: Set<string> }) {
+  const cfg = draft.config as MobileConfig;
+  const setCfg = (p: Partial<MobileConfig>) => onChange({ ...draft, config: { ...cfg, ...p } });
+  const b = cfg.banner, q = cfg.quickLinks;
+  const setQ = (n: MobileConfig["quickLinks"]) => setCfg({ quickLinks: n });
+  const move = (i: number, d: -1 | 1) => { const n = [...q]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j]!, n[i]!]; setQ(n); };
+  return (
+    <div className="space-y-5">
+      <section className="card space-y-3 p-4">
+        <div className="flex items-center justify-between"><h3 className="font-semibold text-secondary">Featured banner</h3><Toggle label="Enabled" checked={b.enabled} onChange={(v) => setCfg({ banner: { ...b, enabled: v } })} /></div>
+        <div className="flex flex-wrap items-start gap-3">
+          <TextField label="Image URL" value={b.imageUrl} onChange={(v) => setCfg({ banner: { ...b, imageUrl: v } })} placeholder="https://res.cloudinary.com/…" className="min-w-[14rem]" invalid={b.enabled && !b.imageUrl.trim()} />
+          <UrlInput label="Link URL" value={b.href} onChange={(v) => setCfg({ banner: { ...b, href: v } })} />
+          <TextField label="Alt text" value={b.alt} onChange={(v) => setCfg({ banner: { ...b, alt: v } })} />
+        </div>
+        {b.imageUrl.trim() && /^(https?:\/\/|\/)/i.test(b.imageUrl.trim()) && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={b.imageUrl} alt={b.alt || "Banner preview"} className="max-h-32 rounded-md border border-zinc-200 object-cover" />
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="font-semibold text-secondary">Mobile menu items</h3>
+        <ItemsEditor items={draft.items} onChange={(items) => onChange({ ...draft, items })} bad={bad} opts={{ icons: true, badges: true, hrefRequired: true, noun: "item" }} />
+      </section>
+
+      <section className="card space-y-3 p-4">
+        <div className="flex items-center justify-between"><h3 className="font-semibold text-secondary">Bottom quick links ({q.length}/{MAX_QUICK_LINKS})</h3>
+          <Button size="sm" variant="outline" disabled={q.length >= MAX_QUICK_LINKS} onClick={() => setQ([...q, { key: uid(), icon: "🏠", label: "", href: "" }])}><Plus className="mr-1 h-4 w-4" /> Add quick link</Button></div>
+        {q.length === 0 ? <p className="text-center text-sm text-zinc-500">No items yet. Click + Add quick link</p> : (
+          <ul className="space-y-2">
+            {q.map((l, i) => (
+              <li key={l.key} className={`flex flex-wrap items-end gap-2 rounded-md border p-2 ${bad.has(l.key) ? "border-red-300" : "border-zinc-200"}`}>
+                <IconPicker value={l.icon} onChange={(v) => setQ(q.map((x, j) => (j === i ? { ...x, icon: v } : x)))} />
+                <TextField label="Label" value={l.label} onChange={(v) => setQ(q.map((x, j) => (j === i ? { ...x, label: v } : x)))} className="min-w-[7rem]" />
+                <UrlInput value={l.href} onChange={(v) => setQ(q.map((x, j) => (j === i ? { ...x, href: v } : x)))} />
+                <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+                <button type="button" aria-label="Move down" disabled={i === q.length - 1} onClick={() => move(i, 1)} className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+                <button type="button" aria-label="Delete quick link" onClick={() => setQ(q.filter((_, j) => j !== i))} className="rounded p-1.5 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

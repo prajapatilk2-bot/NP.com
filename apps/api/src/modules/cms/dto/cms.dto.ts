@@ -61,6 +61,7 @@ export class MenuLocationParamDto {
 
 export class UpdateMenuDto {
   @ApiProperty({ description: "Menu tree JSON: [{ label, href, children?: [...] }]", type: [Object] }) @IsArray() @ArrayMaxSize(100) @IsObject({ each: true }) items!: Record<string, unknown>[];
+  @ApiPropertyOptional({ description: "Menu settings object (announcement bar, CTA, footer social/contact/bottom bar, mobile banner/quick links). Replaces the stored config when sent." }) @IsOptional() @IsObject() config?: Record<string, unknown>;
   @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
 }
