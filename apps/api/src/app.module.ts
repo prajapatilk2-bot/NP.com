@@ -45,6 +45,7 @@ import { SegmentsModule } from "./modules/segments/segments.module";
 import { SettingsModule } from "./modules/settings/settings.module";
 import { HealthController } from "./health/health.controller";
 import { MarketingModule } from "./modules/marketing/marketing.module";
+import { UploadsModule } from "./modules/uploads/uploads.module";
 
 @Module({
   controllers: [HealthController],
@@ -79,6 +80,7 @@ import { MarketingModule } from "./modules/marketing/marketing.module";
     CmsModule,
     AnalyticsModule,
     SettingsModule,
+    UploadsModule,
     SegmentsModule,
     AdvertisingModule,
     IntegrationsModule,

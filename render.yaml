@@ -53,6 +53,12 @@ services:
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
 
       # WhatsApp, Shiprocket, Google Places and the ad-platform credentials are NOT environment variables:
       # they are entered in the admin panel (Integrations / Automation / Shipping) and stored AES-256-GCM encrypted.
