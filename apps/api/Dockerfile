@@ -1,12 +1,12 @@
 # NutroPact API — multi-stage image. Build context = REPO ROOT (see render.yaml: dockerContext "." / dockerfilePath apps/api/Dockerfile).
 #   docker build -f apps/api/Dockerfile -t nutropact-api .
 #
-# Base image: node:20-bookworm-slim (glibc) rather than alpine — Prisma's query/schema engines and the jsdom/DOMPurify stack are
+# Base image: node:22-bookworm-slim (glibc) rather than alpine — Prisma's query/schema engines and the jsdom/DOMPurify stack are
 # best supported on glibc, and `openssl` is installed explicitly because Prisma needs libssl at runtime.
 # pnpm is pinned to the repo's `packageManager` version so `--frozen-lockfile` reads the lockfile exactly as it was written.
 
 # ── Stage 1: deps — install only what the API (and the packages it uses) needs ──
-FROM node:20-bookworm-slim AS deps
+FROM node:22-bookworm-slim AS deps
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN npm install -g pnpm@10.28.0
 WORKDIR /app
@@ -18,7 +18,7 @@ COPY packages/config/package.json ./packages/config/
 RUN pnpm install --frozen-lockfile --filter "@nutropact/api..." --filter "@nutropact/database"
 
 # ── Stage 2: builder — generate the Prisma client and compile the API ──
-FROM node:20-bookworm-slim AS builder
+FROM node:22-bookworm-slim AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN npm install -g pnpm@10.28.0
 WORKDIR /app
@@ -31,7 +31,7 @@ RUN pnpm --filter @nutropact/database db:generate
 RUN pnpm --filter @nutropact/api build
 
 # ── Stage 3: runner — only what is needed to migrate and run ──
-FROM node:20-bookworm-slim AS runner
+FROM node:22-bookworm-slim AS runner
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production
