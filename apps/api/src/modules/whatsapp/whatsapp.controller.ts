@@ -28,6 +28,17 @@ export class AdminWhatsAppController {
   @ApiDoc("Send a test template to a number (ignores consent; admin use only)", { errors: [400, 401, 403] })
   test(@Body() dto: WhatsAppTestDto) { return this.wa.sendTest(dto.phone, dto.templateName); }
 
+  @Post("test-provider") @HttpCode(200) @Roles(...ADMIN_ONLY)
+  @RateLimit({ bucket: "whatsapp-test", limit: 10, windowMs: 60_000 })
+  @ApiDoc("Test the ACTIVE WhatsApp provider: sends a template to the admin alert number (Settings admin.alert_phone / env WHATSAPP_ALERT_NUMBER)", { errors: [401, 403] })
+  async testProvider(@Body() dto: { templateName?: string }) {
+    const phone = (await this.prisma.settings.findUnique({ where: { key: "admin.alert_phone" } }))?.value || process.env.WHATSAPP_ALERT_NUMBER || "";
+    if (!phone) return { success: false, error: "No alert number: set the admin alert phone in Settings (or WHATSAPP_ALERT_NUMBER)" };
+    const template = dto?.templateName ? { name: dto.templateName } : await this.prisma.whatsAppTemplate.findFirst({ where: { isActive: true }, orderBy: { name: "asc" }, select: { name: true } });
+    if (!template) return { success: false, error: "No active WhatsApp template to send — register one first" };
+    return { provider: await this.wa.activeProvider(), ...(await this.wa.sendTest(phone, template.name)) };
+  }
+
   @Get("messages") @Roles(...ADMIN_READ)
   @ApiDoc("Message log (paginated; filters status, templateId, dateFrom, dateTo)", { errors: [401, 403] })
   async messages(@Query() q: WhatsAppMessagesQueryDto) {

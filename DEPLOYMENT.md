@@ -66,6 +66,8 @@ openssl rand -hex 32   # APP_ENCRYPTION_KEY
 4. Verify: `curl https://<service>.onrender.com/health` → `{"status":"ok","db":"ok",...}`.
 5. All API routes live under `https://<service>.onrender.com/api/v1`.
 
+Payment gateway (Razorpay / Cashfree / PayU / CCAvenue), SMS (MSG91 / Fast2SMS / Twilio) and WhatsApp (Meta / AiSensy / Wati / Interakt) provider choice and credentials are set in the admin panel too (Integrations → Payments / SMS / WhatsApp); switching provider is instant. Set `API_PUBLIC_URL` to the API's public URL so PayU/CCAvenue/Cashfree return and webhook URLs are correct. The matching env vars in `.env.example` are an optional fallback only. For Cashfree add `https://<api-host>/api/v1/payments/webhook` as a webhook in its dashboard (same secret as `CASHFREE_WEBHOOK_SECRET`); PayU/CCAvenue need no webhook setup (return URL is sent per payment). CCAvenue refunds are manual.
+
 WhatsApp, Shiprocket, Google and ad-platform credentials are **not** environment variables; they are entered in the admin panel (Settings → Integrations) and stored encrypted.
 
 ## Step 5 — Vercel (storefront)

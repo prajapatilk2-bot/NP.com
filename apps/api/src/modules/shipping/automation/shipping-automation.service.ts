@@ -14,6 +14,7 @@ import { ProviderFactory } from "../providers/provider.factory";
 import type { CourierRate, TrackingUpdate } from "../providers/shipping-provider.interface";
 import { HOUR, MIN, Q_AUTOMATION, Q_COD, Q_NDR, Q_TRACKING, TRACK } from "../shipping.constants";
 import { ShippingSettingsService } from "../shipping-settings.service";
+import { OrderSmsService } from "../../sms/order-sms.service";
 
 export type Stage = "START" | "PACKAGING_CHECK" | "SELECT_COURIER" | "WALLET_CHECK" | "CREATE_SHIPMENT" | "CANCEL_SHIPMENT";
 export interface AutomationJob { orderId: string; stage: Stage; retry?: number; holds?: number; providerId?: string; courierCode?: string; courierName?: string; rate?: number; estimatedDays?: number; slaRelaxed?: boolean }
@@ -39,6 +40,7 @@ export class ShippingAutomationService implements OnModuleInit {
     @InjectQueue(Q_TRACKING) private readonly trackingQ: Queue,
     @InjectQueue(Q_NDR) private readonly ndrQ: Queue,
     private readonly settings: ShippingSettingsService,
+    private readonly orderSms: OrderSmsService,
     private readonly factory: ProviderFactory,
     private readonly packaging: PackagingService,
     private readonly whatsapp: WhatsAppService,
@@ -406,6 +408,7 @@ export class ShippingAutomationService implements OnModuleInit {
     switch (u.status) {
       case TRACK.PICKED_UP:
         await setStatus(ShipmentStatus.IN_TRANSIT, { handedToCourierAt: s.handedToCourierAt ?? new Date() }); await markShipped();
+        this.orderSms.notify(o.id, "order_shipped");
         if (await this.notifyCustomer(o, "order_shipped_tracking", [name, o.orderNumber, s.courierName ?? "our courier partner", track])) await mark(u.status);
         break;
       case TRACK.IN_TRANSIT:
@@ -415,10 +418,12 @@ export class ShippingAutomationService implements OnModuleInit {
         break;
       case TRACK.OUT_FOR_DELIVERY:
         await setStatus(ShipmentStatus.OUT_FOR_DELIVERY); await markShipped();
+        this.orderSms.notify(o.id, "order_ofd");
         if (await this.notifyCustomer(o, "out_for_delivery", [name, o.orderNumber])) await mark(u.status);
         break;
       case TRACK.DELIVERED:
         await this.markDelivered(s.id, "courier", u.timestamp);
+        this.orderSms.notify(o.id, "order_delivered");
         if (await this.notifyCustomer(o, "order_delivered_review", [name, o.orderNumber, `${frontend()}/account/orders/${o.orderNumber}`])) await mark(u.status);
         break;
       case TRACK.NDR: await this.openNdr(s.id, u.ndrReason ?? u.description ?? "Delivery attempt failed", o); break;

@@ -5,19 +5,21 @@ import { maskPlain } from "../../common/crypto/encryption";
 import { isSensitiveKey } from "../../common/security/sensitive-keys";
 import { SecurityAuditService } from "../../common/security/security-audit.service";
 import { toJson } from "../../common/utils/json.util";
+import { AISENSY_CAMPAIGN_KEY, ENUM_KEYS } from "../../common/providers/provider-keys";
+import { ProviderSettingsService } from "../../common/providers/provider-settings.service";
 import { WhatsAppConfigService } from "../whatsapp/whatsapp-config.service";
 import { IntegrationConfigService } from "../integrations/integration-config.service";
 import { AuditLogQueryDto } from "./dto/settings.dto";
 import { SECRET_KEYS, SECRET_MASK, SETTING_KEYS, type SettingKey } from "./settings.constants";
 
-const isKey = (k: string): k is SettingKey => (SETTING_KEYS as readonly string[]).includes(k);
+const isKey = (k: string): k is SettingKey => (SETTING_KEYS as readonly string[]).includes(k) || AISENSY_CAMPAIGN_KEY.test(k);
 const isSecret = (k: string) => (SECRET_KEYS as readonly string[]).includes(k) || isSensitiveKey(k);
 /** A value starting with the mask dots is the UI echoing back what it was shown → "unchanged". */
 const isMasked = (v: unknown) => typeof v === "string" && v.startsWith(SECRET_MASK);
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaClient, private readonly integrationConfig: IntegrationConfigService, private readonly whatsappConfig: WhatsAppConfigService, private readonly audit: SecurityAuditService) {}
+  constructor(private readonly prisma: PrismaClient, private readonly integrationConfig: IntegrationConfigService, private readonly whatsappConfig: WhatsAppConfigService, private readonly audit: SecurityAuditService, private readonly providerSettings: ProviderSettingsService) {}
 
   /** Masked value ("••••••••" + last 4) for one key. The decrypted value is never returned over HTTP. */
   async getMasked(key: string): Promise<string> {
@@ -26,13 +28,14 @@ export class SettingsService {
   }
 
   /** { key: value } for every known key ("" when unset). Secrets are masked when set, "" when not. */
-  async getAll(): Promise<Record<SettingKey, string>> {
-    const rows = await this.prisma.settings.findMany({ where: { key: { in: [...SETTING_KEYS] } } });
+  async getAll(): Promise<Record<string, string>> {
+    const rows = await this.prisma.settings.findMany({ where: { OR: [{ key: { in: [...SETTING_KEYS] } }, { key: { startsWith: "whatsapp.aisensy_" } }] } });
     const byKey = new Map(rows.map((r) => [r.key, r.value]));
-    return Object.fromEntries(SETTING_KEYS.map((k) => {
+    const dynamic = rows.map((r) => r.key).filter((k) => AISENSY_CAMPAIGN_KEY.test(k));
+    return Object.fromEntries([...SETTING_KEYS, ...dynamic].map((k) => {
       const v = byKey.get(k) ?? "";
       return [k, isSecret(k) && v ? maskPlain(v) : v];
-    })) as Record<SettingKey, string>;
+    }));
   }
 
   async update(values: Record<string, unknown>, adminId: string, ip?: string) {
@@ -41,6 +44,11 @@ export class SettingsService {
     if (unknown.length) throw new BadRequestException(`Unknown setting key(s): ${unknown.join(", ")}`);
     const bad = entries.filter(([, v]) => typeof v !== "string" || v.length > 500).map(([k]) => k);
     if (bad.length) throw new BadRequestException(`Values must be strings up to 500 characters: ${bad.join(", ")}`);
+
+    const badEnum = entries.flatMap(([k, v]) => { const allowed = ENUM_KEYS[k]; return allowed && v !== "" && !allowed.includes(String(v).toLowerCase()) ? [`${k} (allowed: ${allowed.join(", ")})`] : []; });
+    if (badEnum.length) throw new BadRequestException(`Invalid value for: ${badEnum.join("; ")}`);
+    const badWati = entries.find(([k, v]) => k === "whatsapp.wati_endpoint" && v !== "" && !/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)*\.wati\.io(\/[A-Za-z0-9_\-./]*)?$/i.test(String(v)));
+    if (badWati) throw new BadRequestException("whatsapp.wati_endpoint must be a *.wati.io address (e.g. live-mt-server.wati.io/12345)");
 
     // A secret sent back as the mask (or blank) means "unchanged" — the UI never sees the real value.
     const writes = (entries as [SettingKey, string][]).filter(([k, v]) => !(isSecret(k) && (isMasked(v) || v === "")));
@@ -60,6 +68,7 @@ export class SettingsService {
     this.audit.log("ADMIN_ACTION", { actor: adminId, actorType: "admin", ip, metadata: { action: "SETTINGS_UPDATE", keys: writes.map(([k]) => k) } });
     if (writes.some(([k]) => k.startsWith("integration."))) this.integrationConfig.invalidate(); // new credentials apply immediately
     if (writes.some(([k]) => k.startsWith("whatsapp."))) this.whatsappConfig.invalidate();
+    this.providerSettings.invalidate(); // payment / sms / whatsapp-provider selectors and credentials apply immediately
     return this.getAll();
   }
 

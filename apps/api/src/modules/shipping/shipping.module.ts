@@ -13,9 +13,10 @@ import { ShippingController, ShippingPublicController } from "./shipping.control
 import { ShippingCoreModule } from "./shipping-core.module";
 import { ShippingService } from "./shipping.service";
 import { ShippingWebhookController } from "./webhook/shipping-webhook.controller";
+import { SmsModule } from "../sms/sms.module";
 
 @Module({
-  imports: [ShippingCoreModule, OrdersModule, PaymentsModule, WhatsAppModule, InventoryModule, AutomationModule],
+  imports: [ShippingCoreModule, OrdersModule, PaymentsModule, WhatsAppModule, SmsModule, InventoryModule, AutomationModule],
   controllers: [ShippingPublicController, ShippingController, ShippingWebhookController],
   providers: [ProviderFactory, BinPackingService, PackagingService, ShippingAutomationService, ShippingService, ShippingPipelineProcessor, CodConfirmationProcessor, TrackingProcessor, NdrProcessor],
   exports: [ShippingAutomationService],

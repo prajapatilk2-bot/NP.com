@@ -45,6 +45,9 @@ import { SegmentsModule } from "./modules/segments/segments.module";
 import { SettingsModule } from "./modules/settings/settings.module";
 import { HealthController } from "./health/health.controller";
 import { MarketingModule } from "./modules/marketing/marketing.module";
+import { ProvidersCoreModule } from "./common/providers/provider-settings.service";
+import { ProvidersModule } from "./modules/providers/providers.module";
+import { SmsModule } from "./modules/sms/sms.module";
 import { UploadsModule } from "./modules/uploads/uploads.module";
 
 @Module({
@@ -80,7 +83,10 @@ import { UploadsModule } from "./modules/uploads/uploads.module";
     CmsModule,
     AnalyticsModule,
     SettingsModule,
+    ProvidersCoreModule,
     UploadsModule,
+    SmsModule,
+    ProvidersModule,
     SegmentsModule,
     AdvertisingModule,
     IntegrationsModule,

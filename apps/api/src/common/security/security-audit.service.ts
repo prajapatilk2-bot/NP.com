@@ -59,10 +59,12 @@ export class SecurityAuditService {
       const row = await this.prisma.settings.findUnique({ where: { key: "admin.alert_phone" } });
       if (!row?.value) return;
       const wa = this.moduleRef.get(WhatsAppService, { strict: false });
-      // TODO: needs an approved WhatsApp template named "security_alert" with 3 params ({event}, {ip}, {time}); skipped (not failed) until it exists.
+      // Needs an approved WhatsApp template named "security_alert" ({event}, {ip}, {time}). CRITICAL alerts never depend on the active provider:
+      // sendCritical() falls back to Meta direct (template, then plain text) when the selected BSP is unconfigured or failing.
       const time = new Date().toISOString();
-      const r = await wa.sendTransactional(row.value, "security_alert", [event, ip, time]);
-      this.log("SECURITY_ALERT", { severity: "INFO", metadata: { for: event, delivered: !!r.success, skipped: !!r.skipped, text: `⚠️ NutroPact Security Alert: ${event} from IP ${ip} at ${time}. Log in to review.` } });
+      const text = `⚠️ NutroPact Security Alert: ${event} from IP ${ip} at ${time}. Log in to review.`;
+      const r = await wa.sendCritical(row.value, "security_alert", [event, ip, time], text);
+      this.log("SECURITY_ALERT", { severity: "INFO", metadata: { for: event, delivered: r.success, via: r.via, text } });
     } catch (e) {
       this.logger.warn(`alert failed: ${(e as Error).message}`);
     }

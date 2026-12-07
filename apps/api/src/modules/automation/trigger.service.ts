@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { PrismaClient, WorkflowStatus, WorkflowTriggerType } from "@nutropact/database";
 import { CART_CHECK_DEFAULT_DELAY_MIN, type CartCheckJob } from "./automation.constants";
 import { EnrollmentService } from "./enrollment.service";
+import { OrderSmsService } from "../sms/order-sms.service";
 
 /**
  * Entry points called from the existing services (cart, orders/payments, auth). Every method is fire-and-forget safe: it never throws
@@ -10,7 +11,7 @@ import { EnrollmentService } from "./enrollment.service";
 @Injectable()
 export class TriggerService {
   private readonly logger = new Logger(TriggerService.name);
-  constructor(private readonly prisma: PrismaClient, private readonly enrollment: EnrollmentService) {}
+  constructor(private readonly prisma: PrismaClient, private readonly enrollment: EnrollmentService, private readonly orderSms: OrderSmsService) {}
 
   private async activeWorkflows(triggerType: WorkflowTriggerType) {
     return this.prisma.workflowDefinition.findMany({ where: { status: WorkflowStatus.ACTIVE, triggerType }, select: { id: true, triggerConfig: true } });
@@ -47,6 +48,7 @@ export class TriggerService {
 
   /** Payment verified / order confirmed. Safe to call more than once for the same order. */
   fireOrderPlaced(orderId: string): void {
+    this.orderSms.notify(orderId, "order_confirmed"); // SMS (deduplicated per order; no-op when SMS is off)
     this.safe("order-placed", async () => {
       const o = await this.prisma.order.findUnique({ where: { id: orderId }, select: { customerId: true, orderNumber: true, totalAmount: true } });
       if (!o?.customerId) return; // guest order: no account, no consent record

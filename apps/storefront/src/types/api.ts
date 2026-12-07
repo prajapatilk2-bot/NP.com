@@ -214,7 +214,12 @@ export interface CreatedOrder {
   paymentDetails: { paymentId?: string; status?: string };
 }
 
-export interface RazorpayOrder { razorpayOrderId: string; amount: number; currency: string; keyId: string }
+export interface RazorpayOrder {
+  razorpayOrderId: string; amount: number; currency: string; keyId: string;
+  /** Multi-gateway fields (absent on older API versions → treated as Razorpay). */
+  gateway?: "razorpay" | "cashfree" | "payu" | "ccavenue"; mode?: "sdk" | "redirect"; gatewayOrderId?: string; paymentUrl?: string; checkoutData?: Record<string, string>;
+}
+export interface GatewayInfo { gateway: "razorpay" | "cashfree" | "payu" | "ccavenue"; mode: "sdk" | "redirect"; publicKey?: string }
 
 export interface WishlistEntry {
   id: string;
