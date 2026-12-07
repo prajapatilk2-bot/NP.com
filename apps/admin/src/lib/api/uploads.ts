@@ -1,7 +1,7 @@
 import { BASE, refreshSession, type ApiResult, fail, ok } from "./client";
 import { getToken } from "@/lib/token";
 
-export type UploadFolder = "products" | "testimonials" | "blog" | "avatars";
+export type UploadFolder = "products" | "testimonials" | "blog" | "avatars" | "branding";
 export interface UploadedFile { url: string; publicId: string; resourceType: "image" | "video"; bytes: number; width?: number; height?: number }
 
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -10,11 +10,12 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
 /** Client-side pre-check (the API re-validates by magic bytes). Returns an error message or null. */
-export function validateFile(file: File, kind: "image" | "video"): string | null {
-  const allowed = kind === "image" ? IMAGE_TYPES : VIDEO_TYPES;
-  if (!allowed.includes(file.type)) return kind === "image" ? "Only JPG, PNG or WebP images are accepted." : "Only MP4 or WebM videos are accepted.";
-  const max = kind === "image" ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
-  if (file.size > max) return `File is too large (max ${max / 1024 / 1024} MB).`;
+export const ICO_TYPES = ["image/x-icon", "image/vnd.microsoft.icon"];
+export function validateFile(file: File, kind: "image" | "video", opts: { maxBytes?: number; extraTypes?: string[] } = {}): string | null {
+  const allowed = [...(kind === "image" ? IMAGE_TYPES : VIDEO_TYPES), ...(opts.extraTypes ?? [])];
+  if (!allowed.includes(file.type)) return kind === "image" ? `Only ${opts.extraTypes?.length ? "ICO, " : ""}JPG, PNG or WebP images are accepted.` : "Only MP4 or WebM videos are accepted.";
+  const max = opts.maxBytes ?? (kind === "image" ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES);
+  if (file.size > max) return max < 1024 * 1024 ? `File is too large (max ${Math.round(max / 1024)} KB).` : `File is too large (max ${max / 1024 / 1024} MB).`;
   return null;
 }
 

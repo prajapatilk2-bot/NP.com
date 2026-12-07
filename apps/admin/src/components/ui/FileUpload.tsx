@@ -2,7 +2,7 @@
 
 import { FileVideo, ImageOff, Loader2, UploadCloud, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { IMAGE_TYPES, VIDEO_TYPES, uploadFile, validateFile, type UploadFolder } from "@/lib/api/uploads";
+import { ICO_TYPES, IMAGE_TYPES, VIDEO_TYPES, uploadFile, validateFile, type UploadFolder } from "@/lib/api/uploads";
 import { cn } from "@/lib/cn";
 
 interface Props {
@@ -16,21 +16,28 @@ interface Props {
   /** Placeholder for the "Advanced: paste URL" fallback input. */
   urlPlaceholder?: string;
   className?: string;
+  /** Per-field size limit in bytes (default 10 MB images / 50 MB videos). */
+  maxBytes?: number;
+  /** Helper text under the drop zone, e.g. "1200×630 px · PNG/JPG · up to 2 MB". */
+  hint?: string;
+  /** Also accept .ico files. */
+  allowIco?: boolean;
 }
 
 const fileName = (u: string) => { try { return decodeURIComponent(new URL(u).pathname.split("/").pop() || u); } catch { return u; } };
 
 /** Click-or-drop uploader → POST /admin/uploads/:folder → stores the returned Cloudinary URL. The URL text input stays as a collapsed fallback. */
-export function FileUpload({ value, onChange, folder, kind = "image", label, error, urlPlaceholder = "https://…", className }: Props) {
+export function FileUpload({ value, onChange, folder, kind = "image", label, error, urlPlaceholder = "https://…", className, maxBytes, hint: hintText, allowIco }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false), [pct, setPct] = useState(0), [msg, setMsg] = useState<string | null>(null), [drag, setDrag] = useState(false), [broken, setBroken] = useState(false);
-  const accept = (kind === "image" ? IMAGE_TYPES : VIDEO_TYPES).join(",");
-  const hint = kind === "image" ? "JPG, PNG, WebP · up to 10 MB" : "MP4, WebM · up to 50 MB";
+  const extraTypes = allowIco ? ICO_TYPES : undefined;
+  const accept = [...(kind === "image" ? IMAGE_TYPES : VIDEO_TYPES), ...(extraTypes ?? [])].join(",");
+  const hint = hintText ?? (kind === "image" ? "JPG, PNG, WebP · up to 10 MB" : "MP4, WebM · up to 50 MB");
 
   async function handle(file: File | undefined) {
     if (!file || busy) return;
-    const bad = validateFile(file, kind);
+    const bad = validateFile(file, kind, { maxBytes, extraTypes });
     if (bad) { setMsg(bad); return; }
     setMsg(null); setBusy(true); setPct(0);
     const r = await uploadFile(folder, file, setPct);
