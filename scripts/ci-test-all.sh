@@ -18,7 +18,7 @@ stop_all() { pkill -f "apps/api/dist/apps/api/src/main.js" 2>/dev/null || true; 
 trap 'stop_all' EXIT
 
 wait_for() { # url, tries
-  for _ in $(seq 1 "${2:-60}"); do curl -s -o /dev/null "$1" && return 0; sleep 1; done
+  for _ in $(seq 1 "${2:-60}"); do curl -s -m 5 -o /dev/null "$1" && return 0; sleep 1; done
   echo "timed out waiting for $1"; return 1
 }
 
