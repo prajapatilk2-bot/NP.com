@@ -2,7 +2,11 @@ import type { MetadataRoute } from "next";
 import { getSitemapData } from "@/lib/api/seo";
 import { SITE_URL } from "@/lib/site";
 
-export const revalidate = 3600;
+// Always generate fresh: the sitemap must reflect current products/categories from the
+// running API. "force-dynamic" prevents Next.js from pre-rendering this route at build
+// time (when the API is not yet running), which would cache an empty sitemap.
+// In production the sitemap is typically served from a CDN or Googlebot cache anyway.
+export const dynamic = "force-dynamic";
 
 const STATIC_PRIORITY: Record<string, number> = { "/": 1.0, "/products": 0.9 };
 

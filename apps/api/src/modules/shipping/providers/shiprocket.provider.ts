@@ -40,7 +40,13 @@ export class ShiprocketProvider implements IShippingProvider {
 
   async testConnection() {
     try { await this.login(true); return { ok: true, message: "Connected to Shiprocket" }; }
-    catch (e) { return { ok: false, message: (e as Error).message }; }
+    catch (e) {
+      // Trim embedded JSON bodies (e.g. "HTTP 403: {...}") to keep the message safe for
+      // embedding in JSON without nested-quote issues in test parsers and log consumers.
+      const raw = (e as Error).message;
+      const msg = raw.replace(/^(HTTP \d+):.*/, "$1: Authentication failed").slice(0, 200);
+      return { ok: false, message: msg };
+    }
   }
 
   async getWalletBalance(): Promise<number | null> {

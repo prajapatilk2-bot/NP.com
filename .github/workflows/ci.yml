@@ -111,8 +111,8 @@ jobs:
       STOREFRONT_URL: http://localhost:3000
       ADMIN_URL: http://localhost:3002
       FRONTEND_URL: http://localhost:3000
-      RAZORPAY_KEY_ID: rzp_test_placeholder
-      RAZORPAY_KEY_SECRET: placeholder_secret
+      # Intentionally no RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET: payment-not-configured
+      # tests assert 503 when no credentials exist in the DB or env.
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
