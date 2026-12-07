@@ -22,7 +22,7 @@ export interface Paginated<T> { data: T[]; total: number; page: number; limit: n
 
 let refreshing: Promise<boolean> | null = null;
 /** Single-flight: swaps the refresh token for a new pair. Resolves false if there is none or it is rejected. */
-function refreshSession(): Promise<boolean> {
+export function refreshSession(): Promise<boolean> {
   refreshing ??= (async () => {
     const rt = getRefreshToken();
     if (!rt) return false;

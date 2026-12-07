@@ -23,6 +23,8 @@ import { SeoPanel } from "@/components/seo/SeoPanel";
 import { ProductDimensions } from "@/components/shipping/ProductDimensions";
 import { slugify } from "@/lib/format";
 import type { Product } from "@/types/api";
+
+const MAX_PRODUCT_IMAGES = 5;
 import { flattenCategories } from "./ProductsList";
 
 const num = (label: string, required = false) => z.string().trim().refine((v) => (v === "" ? !required : Number.isFinite(Number(v)) && Number(v) >= 0), `${label}: enter a number ≥ 0`);
@@ -162,10 +164,10 @@ export function ProductForm({ product }: { product?: Product }) {
         </TabsContent>
 
         <TabsContent value="images" className="card space-y-4 p-5">
-          {images.fields.length === 0 && <p className="text-sm text-zinc-500">No images yet. The first image is the product thumbnail.</p>}
+          {images.fields.length === 0 && <p className="text-sm text-zinc-500">No images yet. The first image is the main product image (thumbnail); add up to 4 more for the gallery.</p>}
           {images.fields.map((f, i) => (
             <div key={f.id} className="flex flex-wrap items-start gap-3 rounded-xl border border-zinc-200 p-3">
-              <div className="min-w-0 flex-1"><Controller control={control} name={`images.${i}.url`} render={({ field }) => <ImageUpload value={field.value} onChange={field.onChange} error={errors.images?.[i]?.url?.message} />} /></div>
+              <div className="min-w-0 flex-1"><Controller control={control} name={`images.${i}.url`} render={({ field }) => <ImageUpload folder="products" label={i === 0 ? "Main image" : `Gallery image ${i}`} value={field.value} onChange={field.onChange} error={errors.images?.[i]?.url?.message} />} /></div>
               <div className="w-full sm:w-56"><Input label="Alt text" {...register(`images.${i}.altText`)} /></div>
               <div className="flex items-end gap-1 pt-6">
                 <Button variant="outline" size="icon" aria-label="Move up" disabled={i === 0} onClick={() => images.move(i, i - 1)}><ArrowUp className="h-4 w-4" /></Button>
@@ -174,7 +176,9 @@ export function ProductForm({ product }: { product?: Product }) {
               </div>
             </div>
           ))}
-          <Button variant="outline" onClick={() => images.append({ url: "", altText: "" })}><Plus className="h-4 w-4" /> Add image</Button>
+          {images.fields.length < MAX_PRODUCT_IMAGES
+            ? <Button variant="outline" onClick={() => images.append({ url: "", altText: "" })}><Plus className="h-4 w-4" /> {images.fields.length === 0 ? "Add main image" : "Add gallery image"}</Button>
+            : <p className="text-xs text-zinc-500">Maximum {MAX_PRODUCT_IMAGES} images (1 main + {MAX_PRODUCT_IMAGES - 1} gallery).</p>}
         </TabsContent>
 
         <TabsContent value="seo" className="card p-5">
