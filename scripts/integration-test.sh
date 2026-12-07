@@ -62,7 +62,7 @@ ORDER_NUMBER=$(body "$R" | json orderNumber); ORDER_ID=$(body "$R" | json orderI
 check "13 create order (NP-YYYYMMDD-XXXXX)" $(echo "$ORDER_NUMBER" | grep -Eq '^NP-[0-9]{8}-[0-9]{5}' && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
 R=$(req $API/orders/$ORDER_NUMBER -H "$C"); check "14 get order (PENDING, items, address)" $([ "$(body "$R" | json status)" = PENDING ] && [ -n "$(body "$R" | json items.0.name)" ] && [ -n "$(body "$R" | json shippingAddress.city)" ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
 R=$(req -X POST $API/payments/create-order -H "$C" -H "$H" -d "{\"orderId\":\"$ORDER_ID\"}")
-check "15 razorpay create-order -> 503 'Payment provider not configured'" $([ "$(code "$R")" = 503 ] && body "$R" | grep -qi "Payment provider not configured" && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
+check "15 razorpay create-order -> 503 'Payment not configured — contact support'" $([ "$(code "$R")" = 503 ] && body "$R" | grep -qi "Payment not configured" && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
 
 R=$(req "$API/admin/inventory?limit=100" -H "$A"); RES=$(body "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print(sum(r['reservedQuantity'] for r in d['data'] if r['variant']['id']=='$VARIANT_ID'))" 2>/dev/null)
 check "16 inventory reserved increased (>=1)" $([ "${RES:-0}" -ge 1 ] && echo 0 || echo 1) "$(code "$R") reserved=$RES"

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsEmail, IsNotEmpty, IsNumber, IsOptional, IsString, MaxLength, Min } from "class-validator";
+import { IsEmail, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, MaxLength, Min } from "class-validator";
+import { PAYMENT_GATEWAYS } from "../../../common/providers/provider-keys";
 
 export class CreatePaymentOrderDto {
   @ApiProperty() @IsString() @IsNotEmpty() orderId!: string;
@@ -21,4 +22,17 @@ export class RefundDto {
 
 export class OrderIdParamDto {
   @ApiProperty() @IsString() @IsNotEmpty() orderId!: string;
+}
+
+export class VerifyGatewayPaymentDto {
+  @ApiProperty() @IsString() @IsNotEmpty() orderId!: string;
+  @ApiProperty({ description: "The gatewayOrderId returned by create-order" }) @IsString() @IsNotEmpty() @MaxLength(100) gatewayOrderId!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) gatewayPaymentId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(256) signature?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) timestamp?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) orderAmount?: string;
+}
+
+export class TestGatewayDto {
+  @ApiPropertyOptional({ enum: PAYMENT_GATEWAYS, description: "Defaults to the active gateway" }) @IsOptional() @IsIn([...PAYMENT_GATEWAYS]) gateway?: (typeof PAYMENT_GATEWAYS)[number];
 }

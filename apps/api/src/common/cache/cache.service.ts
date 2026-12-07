@@ -42,6 +42,11 @@ export class CacheService implements OnModuleDestroy {
     }
   }
 
+  /** SET NX EX — true when this caller won the key (use for "send once" dedup). Fails open (true) if Redis is down. */
+  async setIfAbsent(key: string, ttlSeconds: number): Promise<boolean> {
+    try { return (await this.redis.set(key, "1", "EX", ttlSeconds, "NX")) === "OK"; } catch { return true; }
+  }
+
   async del(...keys: string[]): Promise<void> {
     if (!keys.length) return;
     try {

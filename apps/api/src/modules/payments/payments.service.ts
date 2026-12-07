@@ -13,6 +13,10 @@ import { toJson } from "../../common/utils/json.util";
 import { InventoryService } from "../inventory/inventory.service";
 import type { CreatePaymentOrderDto, RefundDto, VerifyPaymentDto } from "./dto/payment.dto";
 import { RazorpayService } from "./razorpay.service";
+import { SecurityAuditService } from "../../common/security/security-audit.service";
+import { PAYMENT_GATEWAYS, type PaymentGatewayId } from "../../common/providers/provider-keys";
+import { PaymentGatewayRegistry } from "./gateways/gateway.registry";
+import type { GatewayEvent, VerifyPaymentResult } from "./gateways/gateway.types";
 
 const toPaise = (d: Prisma.Decimal | number) => new Prisma.Decimal(d).mul(100).toDecimalPlaces(0).toNumber();
 
@@ -33,6 +37,8 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly razorpay: RazorpayService,
+    private readonly gateways: PaymentGatewayRegistry,
+    private readonly audit: SecurityAuditService,
     private readonly inventory: InventoryService,
     private readonly attribution: AttributionService,
     private readonly integrations: IntegrationsService,
@@ -41,36 +47,82 @@ export class PaymentsService {
     @InjectQueue(Q_AUTOMATION) private readonly shippingQueue: Queue,
   ) {}
 
-  // ── create Razorpay order ───────────────────────────────────────────────
+  // ── create order (active gateway) ───────────────────────────────────────
 
-  async createOrder(dto: CreatePaymentOrderDto, user?: AuthUser) {
-    await this.razorpay.assertConfigured();
-    const order = await this.prisma.order.findUnique({ where: { id: dto.orderId }, include: { customer: { select: { id: true } } } });
+  /** Billing/contact details for the gateway, from the order (guest or customer). */
+  private contact(order: { guestEmail: string | null; guestPhone: string | null; shippingAddress: Prisma.JsonValue; billingAddress: Prisma.JsonValue; customer?: { email: string; firstName: string; lastName: string; phone: string | null } | null }) {
+    const a = (order.billingAddress ?? order.shippingAddress ?? {}) as Record<string, string | undefined>;
+    const sa = (order.shippingAddress ?? {}) as Record<string, string | undefined>;
+    const name = `${a.firstName ?? sa.firstName ?? order.customer?.firstName ?? ""} ${a.lastName ?? sa.lastName ?? order.customer?.lastName ?? ""}`.trim() || "Customer";
+    return {
+      customerName: name,
+      customerEmail: order.customer?.email ?? order.guestEmail ?? "",
+      customerPhone: (a.phone ?? sa.phone ?? order.customer?.phone ?? order.guestPhone ?? "").toString(),
+      billing: { address: [a.addressLine1, a.addressLine2].filter(Boolean).join(", ") || "NA", city: a.city ?? "NA", state: a.state ?? "NA", zip: a.pincode ?? "000000", country: a.country && a.country.length > 2 ? a.country : "India" },
+    };
+  }
+
+  /** Unique per payment attempt (redirect gateways need a fresh transaction id each time): alphanumeric, ≤ 25 chars. */
+  private attemptRef(orderNumber: string) {
+    return `${orderNumber.replace(/[^A-Za-z0-9]/g, "")}A${Date.now().toString(36)}`.slice(-25);
+  }
+
+  private returnUrl(gateway: PaymentGatewayId, origin?: string) {
+    const base = (process.env.API_PUBLIC_URL || origin || "").replace(/\/+$/, "");
+    return base ? `${base}/api/v1/payments/return?gateway=${gateway}` : undefined;
+  }
+
+  async gatewayInfo() { return this.gateways.info(); }
+
+  async createOrder(dto: CreatePaymentOrderDto, user?: AuthUser, origin?: string) {
+    const gateway = await this.gateways.active();
+    await gateway.assertConfigured(); // 503 "Payment not configured — contact support"
+    const order = await this.prisma.order.findUnique({ where: { id: dto.orderId }, include: { customer: { select: { id: true, email: true, firstName: true, lastName: true, phone: true } } } });
     // Same 404 for "missing" and "not yours" so ids can't be probed.
     if (!order || !this.ownsOrder(order, user, dto.email)) throw new NotFoundException("Order not found");
     if (order.status !== OrderStatus.PENDING) throw new ConflictException(`Order is ${order.status}; payment cannot be started`);
     if (order.paymentStatus === PaymentStatus.PAID) throw new ConflictException("Order is already paid");
 
-    const payment = await this.prisma.payment.findFirst({ where: { orderId: order.id, provider: "RAZORPAY", status: { not: PaymentTransactionStatus.CAPTURED } }, orderBy: { createdAt: "desc" } });
+    const payment = await this.prisma.payment.findFirst({ where: { orderId: order.id, status: { not: PaymentTransactionStatus.CAPTURED }, provider: { not: "MANUAL" } }, orderBy: { createdAt: "desc" } });
     if (!payment) throw new ConflictException("No payable payment record for this order");
 
     const amount = toPaise(order.totalAmount);
-    let providerOrderId = payment.providerOrderId;
-    if (!providerOrderId) {
-      const rzp = await this.razorpay.createOrder({ amountPaise: amount, currency: order.currency, receipt: order.orderNumber, notes: { orderId: order.id, orderNumber: order.orderNumber } });
-      providerOrderId = rzp.id;
-      await this.prisma.payment.update({ where: { id: payment.id }, data: { providerOrderId, status: PaymentTransactionStatus.PENDING, failureReason: null } });
+    const provider = this.gateways.providerOf(gateway.id);
+    const c = this.contact(order);
+    const notes = { orderId: order.id, orderNumber: order.orderNumber };
+    let providerOrderId = payment.provider === provider ? payment.providerOrderId : null; // Razorpay re-uses its open order; others get a fresh attempt
+    let created: Awaited<ReturnType<typeof gateway.createOrder>> | null = null;
+    if (!providerOrderId || gateway.id !== "razorpay") {
+      created = await gateway.createOrder({ amount, currency: order.currency, orderId: gateway.id === "razorpay" ? order.orderNumber : this.attemptRef(order.orderNumber), notes, returnUrl: this.returnUrl(gateway.id, origin), ...c });
+      providerOrderId = created.gatewayOrderId;
+      await this.prisma.payment.update({ where: { id: payment.id }, data: { provider, providerOrderId, status: PaymentTransactionStatus.PENDING, failureReason: null } });
     }
     // A previous failed attempt may have flagged the order; a retry puts it back to PENDING.
     if (order.paymentStatus === PaymentStatus.FAILED) await this.prisma.order.update({ where: { id: order.id }, data: { paymentStatus: PaymentStatus.PENDING } });
 
-    return { razorpayOrderId: providerOrderId, amount, currency: order.currency, keyId: await this.razorpay.publicKeyId() };
+    const base = { gateway: gateway.id, mode: gateway.getCheckoutMode(), gatewayOrderId: providerOrderId, amount, currency: order.currency, publicKey: await gateway.publicKey() };
+    if (gateway.id === "razorpay") return { ...base, razorpayOrderId: providerOrderId, keyId: base.publicKey, checkoutData: created?.checkoutData }; // legacy fields kept for existing clients
+    return { ...base, paymentUrl: created?.paymentUrl, checkoutData: created?.checkoutData };
+  }
+
+  /** Admin "Save & Test": a ₹1 order against the gateway (nothing is stored). Redirect gateways only prove the credentials/signing locally. */
+  async testGateway(requested?: PaymentGatewayId) {
+    const id = requested ?? (await this.gateways.activeId());
+    const gateway = this.gateways.get(id);
+    if (!(await gateway.isConfigured())) return { ok: false, gateway: id, message: "Not configured — save the credentials first" };
+    try {
+      const r = await gateway.createOrder({ amount: 100, currency: "INR", orderId: `TEST${Date.now().toString(36)}`.slice(0, 25), customerName: "NutroPact Test", customerEmail: "test@example.com", customerPhone: "9999999999", notes: { test: "true" }, returnUrl: this.returnUrl(id, "https://example.com") });
+      const remote = gateway.getCheckoutMode() === "sdk";
+      return { ok: true, gateway: id, mode: gateway.getCheckoutMode(), gatewayOrderId: r.gatewayOrderId, message: remote ? "₹1 test order created at the gateway" : "Signed request built successfully. This gateway validates the credentials on the first real payment." };
+    } catch (e) {
+      return { ok: false, gateway: id, message: (e as Error).message };
+    }
   }
 
   // ── verify (browser callback) ───────────────────────────────────────────
 
   async verify(dto: VerifyPaymentDto) {
-    await this.razorpay.assertConfigured();
+    await this.gateways.get("razorpay").assertConfigured();
     if (!(await this.razorpay.verifyCheckoutSignature(dto.razorpayOrderId, dto.razorpayPaymentId, dto.razorpaySignature))) {
       this.logger.warn(`Invalid payment signature for order ${dto.orderId}`);
       throw new BadRequestException({ message: "Payment signature verification failed", code: "INVALID_SIGNATURE" });
@@ -81,6 +133,55 @@ export class PaymentsService {
     await this.markPaid(payment.id, { providerPaymentId: dto.razorpayPaymentId });
     const order = await this.prisma.order.findUniqueOrThrow({ where: { id: dto.orderId }, select: { id: true, orderNumber: true, status: true, paymentStatus: true } });
     return { success: true, order };
+  }
+
+  /** Browser callback for SDK gateways other than Razorpay (Cashfree): the gateway is asked directly whether the order is PAID. */
+  async verifyGateway(dto: { orderId: string; gatewayOrderId: string; gatewayPaymentId?: string; signature?: string; timestamp?: string; orderAmount?: string }) {
+    const payment = await this.prisma.payment.findFirst({ where: { orderId: dto.orderId, providerOrderId: dto.gatewayOrderId } });
+    const gateway = payment ? this.gateways.forProvider(payment.provider) : null;
+    if (!payment || !gateway || gateway.id === "razorpay") throw new NotFoundException("Payment not found for this order");
+    await gateway.assertConfigured();
+    const r = await gateway.verifyPayment({ gatewayOrderId: dto.gatewayOrderId, gatewayPaymentId: dto.gatewayPaymentId ?? "", signature: dto.signature ?? "", extra: { ...(dto.timestamp ? { timestamp: dto.timestamp } : {}), ...(dto.orderAmount ? { orderAmount: dto.orderAmount } : {}) } });
+    if (!r.verified) throw new BadRequestException({ message: "Payment could not be verified", code: "INVALID_SIGNATURE" });
+    await this.settleVerified(payment, gateway.id, r);
+    const order = await this.prisma.order.findUniqueOrThrow({ where: { id: dto.orderId }, select: { id: true, orderNumber: true, status: true, paymentStatus: true } });
+    return { success: true, order };
+  }
+
+  /** Marks a gateway-verified payment as captured — after checking the paid amount matches what we asked for. */
+  private async settleVerified(payment: { id: string; amount: Prisma.Decimal; providerOrderId: string | null }, gateway: PaymentGatewayId, r: VerifyPaymentResult) {
+    if (r.amount !== undefined && Math.abs(r.amount - toPaise(payment.amount)) > 1) {
+      this.audit.log("PAYMENT_AMOUNT_MISMATCH", { severity: "WARN", metadata: { gateway, paymentId: payment.id, expectedPaise: toPaise(payment.amount), gotPaise: r.amount } });
+      throw new BadRequestException({ message: "Paid amount does not match the order", code: "AMOUNT_MISMATCH" });
+    }
+    await this.markPaid(payment.id, { providerPaymentId: r.gatewayPaymentId || `${gateway}_${payment.providerOrderId ?? payment.id}`, method: mapMethod(r.method) });
+  }
+
+  /**
+   * PayU / CCAvenue / Cashfree redirect the browser back here. Verifies, updates the order and returns the storefront URL to
+   * send the customer to. Never throws: any problem becomes the "payment failed" page.
+   */
+  async handleReturn(gatewayId: string, params: Record<string, string>, rawBody?: Buffer): Promise<string> {
+    const store = (process.env.STOREFRONT_URL ?? process.env.FRONTEND_URL ?? "http://localhost:3000").split(",")[0]!.trim().replace(/\/+$/, "");
+    const failed = `${store}/checkout?payment=failed`;
+    try {
+      if (!(PAYMENT_GATEWAYS as readonly string[]).includes(gatewayId) || gatewayId === "razorpay") return failed;
+      const gateway = this.gateways.get(gatewayId as PaymentGatewayId);
+      if (!(await gateway.isConfigured())) return failed;
+      const r = await gateway.parseReturn(params, rawBody);
+      if (!r.verified || !r.gatewayOrderId) { this.audit.log("PAYMENT_RETURN_REJECTED", { severity: "WARN", metadata: { gateway: gatewayId, reason: r.reason } }); return failed; }
+      const payment = await this.prisma.payment.findFirst({ where: { providerOrderId: r.gatewayOrderId, provider: this.gateways.providerOf(gateway.id) }, include: { order: { select: { orderNumber: true } } } });
+      if (!payment) return failed;
+      if (r.paid) {
+        await this.settleVerified(payment, gateway.id, { verified: true, amount: r.amount, gatewayPaymentId: r.gatewayPaymentId, method: r.method });
+        return `${store}/checkout/success/${payment.order.orderNumber}`;
+      }
+      await this.failPayment(r.gatewayOrderId, r.reason ?? "Payment failed", r.method);
+      return failed;
+    } catch (e) {
+      this.logger.warn(`payment return handling failed (${gatewayId}): ${(e as Error).message}`);
+      return failed;
+    }
   }
 
   /**
@@ -128,7 +229,44 @@ export class PaymentsService {
 
   // ── webhook ─────────────────────────────────────────────────────────────
 
-  async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined) {
+  /** Which gateway sent this notification: ?gateway=, else by signature header / body shape, else the active gateway. */
+  private async detectGateway(rawBody: Buffer | undefined, headers: Record<string, string | undefined>, hint?: string): Promise<PaymentGatewayId> {
+    if (hint && (PAYMENT_GATEWAYS as readonly string[]).includes(hint)) return hint as PaymentGatewayId;
+    if (headers["x-razorpay-signature"]) return "razorpay";
+    if (headers["x-webhook-signature"]) return "cashfree";
+    const body = rawBody?.toString("utf8") ?? "";
+    if (/(^|&)encResp=/.test(body)) return "ccavenue";
+    if (/(^|&)mihpayid=/.test(body) || /(^|&)hash=/.test(body)) return "payu";
+    return this.gateways.activeId();
+  }
+
+  /** One endpoint for every gateway. Authentication is each gateway's own signature/hash/encryption — never a JWT. */
+  async handleWebhook(rawBody: Buffer | undefined, headers: Record<string, string | undefined>, hint?: string) {
+    const id = await this.detectGateway(rawBody, headers, hint);
+    if (id === "razorpay") return this.handleRazorpayWebhook(rawBody, headers["x-razorpay-signature"]);
+    const gateway = this.gateways.get(id);
+    if (!rawBody || !(await gateway.verifyWebhook(rawBody, headers["x-webhook-signature"] ?? "", headers))) throw new UnauthorizedException("Invalid webhook signature");
+    let events: GatewayEvent[];
+    try { events = await gateway.parseWebhook(rawBody); } catch { throw new BadRequestException("Malformed webhook body"); }
+    for (const e of events) await this.applyGatewayEvent(id, e);
+    return { received: true };
+  }
+
+  private async applyGatewayEvent(id: PaymentGatewayId, e: GatewayEvent) {
+    const provider = this.gateways.providerOf(id);
+    if (e.kind === "paid") {
+      const payment = e.gatewayOrderId ? await this.prisma.payment.findFirst({ where: { providerOrderId: e.gatewayOrderId, provider } }) : null;
+      if (!payment) return this.logger.warn(`${id} paid event for unknown order`);
+      try { await this.settleVerified(payment, id, { verified: true, amount: e.amount, gatewayPaymentId: e.gatewayPaymentId, method: e.method }); }
+      catch (err) { this.logger.warn(`${id} paid event rejected: ${(err as Error).message}`); }
+    } else if (e.kind === "failed") {
+      if (e.gatewayOrderId) await this.failPayment(e.gatewayOrderId, e.reason ?? "Payment failed", e.method);
+    } else if (e.kind === "refund" && e.refundId && e.refundProcessed) {
+      await this.onRefundProcessed({ id: e.refundId });
+    }
+  }
+
+  async handleRazorpayWebhook(rawBody: Buffer | undefined, signature: string | undefined) {
     await this.razorpay.assertWebhookConfigured();
     if (!rawBody || !signature || !(await this.razorpay.verifyWebhookSignature(rawBody, signature))) {
       throw new UnauthorizedException("Invalid webhook signature");
@@ -159,13 +297,17 @@ export class PaymentsService {
 
   private async onPaymentFailed(entity?: RzpPaymentEntity) {
     if (!entity?.order_id) return;
-    const payment = await this.prisma.payment.findFirst({ where: { providerOrderId: entity.order_id } });
+    await this.failPayment(entity.order_id, (entity.error_description ?? entity.error_code ?? "Payment failed").slice(0, 500), entity.method);
+  }
+
+  /** Never downgrades a captured payment. */
+  private async failPayment(providerOrderId: string, reason: string, method?: string) {
+    const payment = await this.prisma.payment.findFirst({ where: { providerOrderId } });
     if (!payment) return;
     await this.prisma.$transaction(async (tx) => {
-      // Never downgrade a captured payment.
       const n = await tx.payment.updateMany({
         where: { id: payment.id, status: { not: PaymentTransactionStatus.CAPTURED } },
-        data: { status: PaymentTransactionStatus.FAILED, failureReason: (entity.error_description ?? entity.error_code ?? "Payment failed").slice(0, 500), method: mapMethod(entity.method) },
+        data: { status: PaymentTransactionStatus.FAILED, failureReason: reason.slice(0, 500), method: mapMethod(method) },
       });
       if (n.count === 1) await tx.order.updateMany({ where: { id: payment.orderId, paymentStatus: PaymentStatus.PENDING }, data: { paymentStatus: PaymentStatus.FAILED } });
     });
@@ -185,9 +327,12 @@ export class PaymentsService {
 
   /** `admin` null = system-initiated (e.g. RTO automation). */
   async refund(orderId: string, dto: RefundDto, admin: AuthUser | null) {
-    await this.razorpay.assertConfigured();
     const payment = await this.prisma.payment.findFirst({ where: { orderId, status: { in: [PaymentTransactionStatus.CAPTURED, PaymentTransactionStatus.REFUNDED] }, providerPaymentId: { not: null } }, orderBy: { capturedAt: "desc" } });
     if (!payment?.providerPaymentId) throw new NotFoundException("No captured payment found for this order");
+    // Refund through the gateway that TOOK the payment (not necessarily the one that is active now).
+    const gateway = this.gateways.forProvider(payment.provider);
+    if (!gateway) throw new BadRequestException("This payment cannot be refunded through a gateway");
+    if (gateway.id !== "ccavenue") await gateway.assertConfigured(); // CCAvenue refunds are manual and need no API credentials
 
     // Reserve the refund amount under a row lock so concurrent requests can't over-refund.
     const refund = await this.prisma.$transaction(async (tx) => {
@@ -201,10 +346,10 @@ export class PaymentsService {
     });
 
     try {
-      const rzp = await this.razorpay.refund(payment.providerPaymentId, { amountPaise: toPaise(dto.amount), notes: { orderId, reason: dto.reason.slice(0, 200) } });
+      const rzp = await gateway.processRefund({ gatewayPaymentId: payment.providerPaymentId, gatewayOrderId: payment.providerOrderId ?? undefined, amount: toPaise(dto.amount), reason: dto.reason, refundRef: refund.id, notes: { orderId } });
       const processed = rzp.status === "processed";
       await this.prisma.$transaction(async (tx) => {
-        await tx.refund.update({ where: { id: refund.id }, data: { providerRefundId: rzp.id, status: processed ? RefundStatus.PROCESSED : RefundStatus.PENDING, processedAt: processed ? new Date() : null } });
+        await tx.refund.update({ where: { id: refund.id }, data: { providerRefundId: rzp.refundId, status: processed ? RefundStatus.PROCESSED : RefundStatus.PENDING, processedAt: processed ? new Date() : null } });
         await this.syncRefundState(tx, orderId, payment.id);
       });
     } catch (e) {

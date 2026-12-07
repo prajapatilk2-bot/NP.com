@@ -7,6 +7,7 @@ import { toJson } from "../../common/utils/json.util";
 import { ConsentService } from "../consent/consent.service";
 import { postJson, scrub } from "../integrations/integrations.util";
 import { WhatsAppConfigService } from "./whatsapp-config.service";
+import { WhatsAppProviderRegistry } from "./providers/whatsapp-provider.registry";
 
 export interface SendResult { success: boolean; skipped?: boolean; messageId?: string; metaMessageId?: string; error?: string }
 
@@ -23,9 +24,12 @@ export function formatWhatsAppPhone(raw?: string | null): string | null {
 @Injectable()
 export class WhatsAppService {
   private readonly logger = new Logger(WhatsAppService.name);
-  constructor(private readonly prisma: PrismaClient, private readonly config: WhatsAppConfigService, private readonly consent: ConsentService) {}
+  constructor(private readonly prisma: PrismaClient, private readonly config: WhatsAppConfigService, private readonly consent: ConsentService, private readonly providers: WhatsAppProviderRegistry) {}
 
-  isConfigured() { return this.config.isConfigured(); }
+  activeProvider() { return this.providers.activeId(); }
+
+  /** Is the ACTIVE provider (Meta direct / AiSensy / Wati / Interakt) fully configured? */
+  isConfigured() { return this.providers.isActiveConfigured(); }
 
   private inboundHandlers: Array<(phone: string, text: string) => Promise<void>> = [];
   /** Other modules (shipping: COD / NDR replies) subscribe to inbound customer messages without a module dependency. */
@@ -37,7 +41,7 @@ export class WhatsAppService {
    */
   async sendTransactional(phone: string, templateName: string, params: string[], customerId?: string | null): Promise<SendResult> {
     try {
-      if (!(await this.config.isConfigured())) return { success: false, skipped: true, error: "Not configured" };
+      if (!(await this.providers.isActiveConfigured())) return { success: false, skipped: true, error: "Not configured" };
       const to = formatWhatsAppPhone(phone);
       if (!to) return { success: false, skipped: true, error: "No valid phone number" };
       const template = await this.prisma.whatsAppTemplate.findUnique({ where: { name: templateName } });
@@ -58,14 +62,33 @@ export class WhatsAppService {
     }
   }
 
-  private async post(phoneDigits: string, template: { templateId: string; language: string }, params: string[]) {
-    const v = await this.config.all();
-    const body = {
-      messaging_product: "whatsapp", to: phoneDigits, type: "template",
-      template: { name: template.templateId, language: { code: template.language }, ...(params.length ? { components: [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }] } : {}) },
-    };
-    const { json } = await postJson(`https://graph.facebook.com/v18.0/${encodeURIComponent(v["whatsapp.phone_number_id"])}/messages`, body, { Authorization: `Bearer ${v["whatsapp.access_token"]}` });
-    return (json as { messages?: { id?: string }[] } | null)?.messages?.[0]?.id;
+  /** Sends through the active provider. `template.templateId` is the provider-side template name (Meta name / Wati / Interakt template). */
+  private async post(phoneDigits: string, template: { templateId: string; language: string; name?: string }, params: string[]) {
+    const provider = await this.providers.active();
+    const r = await provider.sendMessage(phoneDigits, template.templateId, params, { language: template.language, name: template.name });
+    return r.messageId;
+  }
+
+  /**
+   * CRITICAL admin security alert. Goes through the active provider first; if that is unconfigured/failing/has no such template it
+   * ALWAYS falls back to Meta direct (template, then plain text), so a security alert is never dropped just because a BSP is misconfigured.
+   */
+  async sendCritical(phone: string, templateName: string, params: string[], fallbackText: string): Promise<{ success: boolean; via?: string; error?: string }> {
+    const first = await this.sendTransactional(phone, templateName, params);
+    if (first.success) return { success: true, via: (await this.providers.activeId()) };
+    const to = formatWhatsAppPhone(phone)?.slice(1);
+    const meta = this.providers.get("meta");
+    if (to && (await meta.isConfigured())) {
+      try {
+        const template = await this.prisma.whatsAppTemplate.findUnique({ where: { name: templateName } });
+        if (template?.isActive) { await meta.sendMessage(to, template.templateId, params.slice(0, template.paramCount), { language: template.language, name: template.name }); return { success: true, via: "meta" }; }
+        await meta.sendText(to, fallbackText);
+        return { success: true, via: "meta-text" };
+      } catch (e) { this.logger.warn(`critical alert via Meta failed: ${scrub((e as Error).message)}`); }
+    }
+    // last resort: the active provider's free-text (if it supports it)
+    try { const active = await this.providers.active(); if (to && (await active.isConfigured())) { await active.sendText(to, fallbackText); return { success: true, via: active.id }; } } catch { /* unsupported */ }
+    return { success: false, error: first.error ?? "No WhatsApp provider could deliver the alert" };
   }
 
   /**
@@ -74,7 +97,7 @@ export class WhatsAppService {
    */
   async sendTemplate(customerId: string, templateName: string, params: string[], opts: { workflowStepLogId?: string } = {}): Promise<SendResult> {
     try {
-      if (!(await this.config.isConfigured())) return { success: false, skipped: true, error: "Not configured" };
+      if (!(await this.providers.isActiveConfigured())) return { success: false, skipped: true, error: "Not configured" };
       const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { phone: true } });
       const phone = formatWhatsAppPhone(customer?.phone);
       if (!phone) return { success: false, skipped: true, error: "No valid phone number" };
@@ -103,7 +126,7 @@ export class WhatsAppService {
   /** Admin test send: ignores consent (the admin is sending to their own number) and is not written to the message log. */
   async sendTest(phone: string, templateName: string): Promise<{ success: boolean; metaMessageId?: string; error?: string }> {
     try {
-      if (!(await this.config.isConfigured())) return { success: false, error: "Not configured" };
+      if (!(await this.providers.isActiveConfigured())) return { success: false, error: "Not configured" };
       const to = formatWhatsAppPhone(phone);
       if (!to) return { success: false, error: "Invalid phone number" };
       const template = await this.prisma.whatsAppTemplate.findUnique({ where: { name: templateName } });
@@ -164,6 +187,6 @@ export class WhatsAppService {
     const n = (...s: MessageStatus[]) => rows.filter((r) => s.includes(r.status)).reduce((a, r) => a + r._count._all, 0);
     const sent = n(MessageStatus.SENT, MessageStatus.DELIVERED, MessageStatus.READ);
     const delivered = n(MessageStatus.DELIVERED, MessageStatus.READ);
-    return { configured: await this.config.isConfigured(), messagesSentToday: sent, failedToday: n(MessageStatus.FAILED), deliveryRate: sent ? Math.round((delivered / sent) * 1000) / 10 : 0 };
+    return { configured: await this.providers.isActiveConfigured(), provider: await this.providers.activeId(), messagesSentToday: sent, failedToday: n(MessageStatus.FAILED), deliveryRate: sent ? Math.round((delivered / sent) * 1000) / 10 : 0 };
   }
 }

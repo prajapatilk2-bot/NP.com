@@ -8,6 +8,11 @@ import { ShippingCoreModule } from "../shipping/shipping-core.module";
 import { AdminPaymentsController, PaymentsController } from "./payments.controller";
 import { PaymentsService } from "./payments.service";
 import { RazorpayService } from "./razorpay.service";
+import { CashfreeGateway } from "./gateways/cashfree.gateway";
+import { CcavenueGateway } from "./gateways/ccavenue.gateway";
+import { PaymentGatewayRegistry } from "./gateways/gateway.registry";
+import { PayuGateway } from "./gateways/payu.gateway";
+import { RazorpayGateway } from "./gateways/razorpay.gateway";
 
-@Module({ imports: [RecommendationsModule, AutomationModule, InventoryModule, AdvertisingModule, IntegrationsModule, ShippingCoreModule], controllers: [PaymentsController, AdminPaymentsController], providers: [PaymentsService, RazorpayService], exports: [PaymentsService, RazorpayService] })
+@Module({ imports: [RecommendationsModule, AutomationModule, InventoryModule, AdvertisingModule, IntegrationsModule, ShippingCoreModule], controllers: [PaymentsController, AdminPaymentsController], providers: [PaymentsService, RazorpayService, RazorpayGateway, CashfreeGateway, PayuGateway, CcavenueGateway, PaymentGatewayRegistry], exports: [PaymentsService, RazorpayService, PaymentGatewayRegistry] })
 export class PaymentsModule {}

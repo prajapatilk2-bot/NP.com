@@ -37,6 +37,9 @@ enum FulfillmentStatus {
 
 enum PaymentProvider {
   RAZORPAY
+  CASHFREE
+  PAYU
+  CCAVENUE
   MANUAL
 }
 
