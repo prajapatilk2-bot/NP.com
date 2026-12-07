@@ -113,15 +113,54 @@ export interface CartItem {
   availableQuantity: number;
   unavailable: boolean;
   outOfStock: boolean;
+  /** Promotions (absent on older API versions). */
+  flashUnitPrice?: number;
+  flashDiscount?: number;
+  flashSale?: { id: string; name: string } | null;
+  bogoDiscount?: number;
+  autoDiscount?: number;
+  promoDiscount?: number;
+  lineTotalAfterPromos?: number;
+}
+
+export interface CartBundleLine {
+  id: string;
+  bundleId: string;
+  name: string;
+  slug: string;
+  quantity: number;
+  bundlePrice: number;
+  mrpTotal: number;
+  priceTotal: number;
+  savings: number;
+  autoDiscount: number;
+  lineTotalAfterPromos: number;
+  image: string | null;
+  items: { variantId: string; productName: string; variantName: string; quantity: number; unitPrice: number }[];
+  unavailable: boolean;
+  outOfStock: boolean;
+}
+
+export interface AppliedPromotion { type: "FLASH_SALE" | "BOGO" | "BUNDLE" | "AUTO_DISCOUNT"; id: string; name: string; amount: number; detail?: string }
+export interface CartPromotions { flashSaleDiscount: number; bogoDiscount: number; bundleSavings: number; autoDiscount: number; couponDiscount: number; totalSavings: number; applied: AppliedPromotion[] }
+
+export interface FlashSale { id: string; name: string; discountType: "PERCENTAGE" | "FIXED_AMOUNT"; discountValue: number; startsAt: string; endsAt: string; wholeCatalogue: boolean; productIds: string[] }
+
+export interface Bundle {
+  id: string; name: string; slug: string; description: string | null; bundlePrice: number; mrpTotal: number; savings: number; savingsPercent: number; inStock: boolean;
+  items: { id: string; variantId: string; productId: string; productName: string; productSlug: string; variantName: string; sku: string; quantity: number; unitPrice: number; lineMrp: number; image: { url: string; altText?: string | null } | string | null; active: boolean }[];
 }
 
 export interface CartSummary {
   id: string | null;
   guestToken: string | null;
   items: CartItem[];
+  bundles?: CartBundleLine[];
   itemCount: number;
   subtotal: number;
   discountAmount: number;
+  couponDiscount?: number;
+  promotions?: CartPromotions;
   total: number;
   appliedCoupon: { code: string; name: string; type: string; freeShipping: boolean } | null;
   couponMessage: string | null;

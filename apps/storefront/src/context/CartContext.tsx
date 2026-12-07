@@ -17,6 +17,9 @@ interface CartContextValue {
   setDrawerOpen: (open: boolean) => void;
   addItem: (variantId: string, quantity: number, meta?: { productId?: string; openDrawer?: boolean }) => Promise<boolean>;
   removeItem: (itemId: string) => Promise<boolean>;
+  addBundle: (bundleId: string, quantity?: number) => Promise<boolean>;
+  updateBundleQty: (lineId: string, quantity: number) => Promise<boolean>;
+  removeBundle: (lineId: string) => Promise<boolean>;
   updateQty: (itemId: string, quantity: number) => Promise<boolean>;
   applyCoupon: (code: string) => Promise<ApiResult<CartSummary>>;
   removeCoupon: () => Promise<void>;
@@ -119,6 +122,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return apply(await cartApi.updateItem(itemId, quantity), "Could not update quantity");
   }, [apply, removeItem]);
 
+  const addBundle = useCallback<CartContextValue["addBundle"]>(async (bundleId, quantity = 1) => {
+    const done = apply(await cartApi.addBundle(bundleId, quantity), "Could not add bundle to cart");
+    if (done) { track("ADD_TO_CART", { bundleId, quantity }); setDrawerOpen(true); }
+    return done;
+  }, [apply]);
+  const updateBundleQty = useCallback<CartContextValue["updateBundleQty"]>(async (lineId, quantity) => {
+    if (quantity < 1) return apply(await cartApi.removeBundle(lineId), "Could not remove bundle");
+    return apply(await cartApi.updateBundle(lineId, quantity), "Could not update quantity");
+  }, [apply]);
+  const removeBundle = useCallback<CartContextValue["removeBundle"]>(async (lineId) => apply(await cartApi.removeBundle(lineId), "Could not remove bundle"), [apply]);
+
   const applyCoupon = useCallback<CartContextValue["applyCoupon"]>(async (code) => {
     const r = await cartApi.applyCoupon(code);
     if (r.data) apply(r);
@@ -135,8 +149,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<CartContextValue>(() => ({
     cart, itemCount: cart?.itemCount ?? 0, isLoading, drawerOpen, setDrawerOpen,
-    addItem, removeItem, updateQty, applyCoupon, removeCoupon, clearCart, refresh,
-  }), [cart, isLoading, drawerOpen, addItem, removeItem, updateQty, applyCoupon, removeCoupon, clearCart, refresh]);
+    addItem, removeItem, addBundle, updateBundleQty, removeBundle, updateQty, applyCoupon, removeCoupon, clearCart, refresh,
+  }), [cart, isLoading, drawerOpen, addItem, removeItem, addBundle, updateBundleQty, removeBundle, updateQty, applyCoupon, removeCoupon, clearCart, refresh]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

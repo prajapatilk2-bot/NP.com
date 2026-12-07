@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useCart } from "@/context/CartContext";
+import { CartBundleLine } from "./CartBundleLine";
 import { CartItem } from "./CartItem";
 import { CartSummary } from "./CartSummary";
 
 export function CartDrawer() {
   const { cart, drawerOpen, setDrawerOpen, isLoading, itemCount } = useCart();
   const close = () => setDrawerOpen(false);
-  const empty = !cart || cart.items.length === 0;
+  const empty = !cart || (cart.items.length === 0 && !(cart.bundles?.length));
 
   return (
     <Dialog.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -31,7 +32,7 @@ export function CartDrawer() {
             <div className="flex-1"><EmptyState icon={ShoppingBag} heading="Your cart is empty" subtext="Add some products to get started." cta={{ label: "Continue shopping", href: "/products" }} /></div>
           ) : (
             <>
-              <ul className="flex-1 space-y-5 overflow-y-auto p-5">{cart.items.map((i) => <CartItem key={i.id} item={i} compact onNavigate={close} />)}</ul>
+              <ul className="flex-1 space-y-5 overflow-y-auto p-5">{cart.items.map((i) => <CartItem key={i.id} item={i} compact onNavigate={close} />)}{(cart.bundles ?? []).map((b) => <CartBundleLine key={b.id} line={b} compact onNavigate={close} />)}</ul>
               <div className="space-y-4 border-t border-zinc-100 p-5">
                 <CartSummary cart={cart} />
                 <Button asChild size="lg" className="w-full" disabled={cart.hasUnavailableItems}><Link href="/checkout" onClick={close}>Checkout</Link></Button>
