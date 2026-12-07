@@ -31,13 +31,13 @@ const { chromium } = require('playwright');
   // 503 from the real API (unconfigured) → message shown, value kept
   let reqInfo = null;
   await p.locator('input[type=file]').first().setInputFiles(D + '/a.png');
-  await p.waitForSelector('[role=alert]', { timeout: 15000 }).catch(() => {});
-  out.unconfiguredMsg = await p.locator('[role=alert]').first().innerText().catch(() => '');
+  await p.waitForSelector('p[role=alert]', { timeout: 15000 }).catch(() => {});
+  out.unconfiguredMsg = await p.locator('p[role=alert]').first().innerText().catch(() => '');
 
   // client-side type rejection
   await p.locator('input[type=file]').first().setInputFiles(D + '/notes.txt');
   await p.waitForTimeout(300);
-  out.badTypeMsg = await p.locator('[role=alert]').first().innerText().catch(() => '');
+  out.badTypeMsg = await p.locator('p[role=alert]').first().innerText().catch(() => '');
 
   // mocked success
   await p.route('**/admin/uploads/**', async (route) => {
@@ -51,11 +51,11 @@ const { chromium } = require('playwright');
   out.thumb = await p.locator('img[src*="res.cloudinary.com/demo/image/upload/testimonials/x.png"]').count();
   out.req = reqInfo;
   out.urlField = await p.getByLabel('Image 1 URL').inputValue().catch(() => 'n/a');
-  out.errorCleared = await p.locator('[role=alert]:has-text("not configured")').count();
+  out.errorCleared = await p.locator('p[role=alert]:has-text("not configured")').count();
 
   // up to 4 images
   for (let i = 0; i < 5; i++) { const add = p.getByRole('button', { name: 'Add image' }); if (await add.count()) await add.click(); }
-  out.imageSlots = await p.locator('input[type=file]').count();
+  out.imageSlots = await p.locator('[role=button][aria-label^="Image "]').count();
   out.addGone = await p.getByRole('button', { name: 'Add image' }).count();
 
   // video
@@ -69,6 +69,7 @@ const { chromium } = require('playwright');
   // ── blog/new
   await p.goto(AD + '/blog/new', { waitUntil: 'domcontentloaded' });
   await p.waitForSelector('text=Cover image', { timeout: 15000 }).catch(() => {});
+  await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(1000);
   const files = p.locator('input[type=file]');
   out.blogInputs = await files.count();
   await files.first().setInputFiles(D + '/a.png');
