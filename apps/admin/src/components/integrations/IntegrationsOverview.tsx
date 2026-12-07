@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { unwrap } from "@/lib/api/client";
 import { getIntegrationStatus, PLATFORMS, testIntegration, type IntegrationPlatform, type TestResult } from "@/lib/api/integrations";
 import { cn } from "@/lib/cn";
+import { GooglePlacesCard } from "@/components/testimonials/GooglePlacesCard";
 import { TestResultView } from "./TestResultView";
 
 const ADMINS = ["ADMIN"] as const;
@@ -56,6 +57,7 @@ export function IntegrationsOverview() {
             </div>
           );
         })}
+        <GooglePlacesCard />
       </div>
     </RequireRole>
   );

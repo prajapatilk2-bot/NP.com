@@ -1,6 +1,6 @@
 import { clearToken, getRefreshToken, getToken, setRefreshToken, setToken } from "@/lib/token";
 
-const BASE = (process.env.NEXT_PUBLIC_ADMIN_API_URL || "http://localhost:3001/api/v1").replace(/\/$/, "");
+export const BASE = (process.env.NEXT_PUBLIC_ADMIN_API_URL || "http://localhost:3001/api/v1").replace(/\/$/, "");
 
 export interface ApiError { status: number; message: string; code?: string; details?: unknown }
 export type ApiResult<T> = { data: T; error: null } | { data: null; error: ApiError };

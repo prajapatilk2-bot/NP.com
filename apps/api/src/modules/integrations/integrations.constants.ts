@@ -17,11 +17,12 @@ export const INTEGRATION_KEYS = [
   "integration.google_ads_client_id", "integration.google_ads_client_secret", "integration.google_ads_refresh_token",
   "integration.tiktok_pixel_id", "integration.tiktok_access_token",
   "integration.pinterest_pixel_id", "integration.pinterest_access_token", "integration.pinterest_ad_account_id", "integration.pinterest_app_secret",
+  "integration.google_places_api_key", "integration.google_place_id",
 ] as const;
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];
 
 /** Never returned by the settings API (masked) and never written to the audit log. */
 export const INTEGRATION_SECRET_KEYS: readonly IntegrationKey[] = [
   "integration.meta_access_token", "integration.google_api_secret", "integration.google_ads_developer_token", "integration.google_ads_client_secret",
-  "integration.google_ads_refresh_token", "integration.tiktok_access_token", "integration.pinterest_access_token", "integration.pinterest_app_secret",
+  "integration.google_ads_refresh_token", "integration.tiktok_access_token", "integration.pinterest_access_token", "integration.pinterest_app_secret", "integration.google_places_api_key",
 ];

@@ -2,6 +2,7 @@ import { stripHtml } from "../../../common/security/sanitize.util";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { OrderStatus, Prisma, PrismaClient, ReviewStatus } from "@nutropact/database";
 import { paginated, skipTake } from "../../../common/dto/pagination.dto";
+import { TestimonialsService } from "../../testimonials/testimonials.service";
 import type { AdminReviewsQueryDto, CreateReviewDto, ReviewListQueryDto } from "../dto/reviews.dto";
 
 const ORDER: Record<string, Prisma.ProductReviewOrderByWithRelationInput[]> = {
@@ -15,7 +16,7 @@ const PURCHASED: OrderStatus[] = [OrderStatus.CONFIRMED, OrderStatus.PROCESSING,
 
 @Injectable()
 export class ReviewsService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: PrismaClient, private readonly testimonials: TestimonialsService) {}
 
   private async productId(idOrSlug: string): Promise<string> {
     const p = await this.prisma.product.findFirst({ where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] }, select: { id: true } });
@@ -102,6 +103,9 @@ export class ReviewsService {
       where: { id }, data: { status, ...(status === ReviewStatus.APPROVED ? { publishedAt: new Date() } : {}) },
     });
     await this.recalc(r.productId);
+    // 4★+ approved reviews appear on the homepage as testimonials; rejecting hides them again. Never throws.
+    if (status === ReviewStatus.APPROVED) await this.testimonials.syncApprovedReview(id);
+    else if (status === ReviewStatus.REJECTED) await this.testimonials.unsyncReview(id);
     return u;
   }
   approve(id: string) { return this.moderate(id, ReviewStatus.APPROVED); }
@@ -117,6 +121,7 @@ export class ReviewsService {
     const r = await this.prisma.productReview.findUnique({ where: { id }, select: { productId: true } });
     if (!r) throw new NotFoundException("Review not found");
     await this.prisma.productReview.delete({ where: { id } });
+    await this.testimonials.unsyncReview(id, true);
     await this.recalc(r.productId);
     return { deleted: true };
   }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { CategoryTiles } from "@/components/home/CategoryTiles";
 import { PersonalHeroBanner } from "@/components/home/PersonalHeroBanner";
+import { TestimonialsCarousel } from "@/components/testimonials/TestimonialsCarousel";
 import { ProductRecommendations } from "@/components/recommendations/ProductRecommendations";
 import { ProductGrid } from "@/components/product/ProductGrid";
 import { getCategories } from "@/lib/api/categories";
@@ -50,6 +51,7 @@ export default async function HomePage() {
       <ProductRecommendations title="For You" endpoint="/recommendations/for-you" sourceContext="homepage" />
       <ProductRecommendations title="Trending Now" endpoint="/recommendations/trending" sourceContext="homepage" />
       <CategoryTiles categories={categories} />
+      <TestimonialsCarousel />
       {products.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6" aria-labelledby="feat-h">
           <div className="mb-6 flex items-end justify-between">
