@@ -61,6 +61,11 @@ export class PromotionPricingService {
     }));
   }
 
+  /** What the coupon engine is given: every line/bundle item with its post-promotion total (restricted coupons see real eligible amounts). */
+  static couponLines(promo: EngineResult): { productId: string; total: number }[] {
+    return [...promo.lines.map((l) => ({ productId: l.productId, total: l.netTotal })), ...promo.bundles.flatMap((b) => b.items.map((i) => ({ productId: i.productId, total: i.netTotal })))];
+  }
+
   /**
    * Prices lines + bundles. `lines` must be SELLABLE lines at their CURRENT variant price; callers drop unavailable ones first.
    * Pass only sellable bundles (see `loadCartBundles`).

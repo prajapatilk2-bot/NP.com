@@ -6,7 +6,7 @@ import { CurrentCustomer, CurrentUser } from "../../common/decorators/current-us
 import { Public } from "../../common/decorators/public.decorator";
 import type { AuthUser } from "../../common/types/auth-user";
 import { CartService } from "./cart.service";
-import { AddCartItemDto, ApplyCouponDto, CartItemParamDto, MergeCartDto, UpdateCartItemDto } from "./dto/cart.dto";
+import { AddCartBundleDto, AddCartItemDto, ApplyCouponDto, CartItemParamDto, MergeCartDto, UpdateCartItemDto } from "./dto/cart.dto";
 
 type Summary = { guestToken: string | null };
 
@@ -46,6 +46,24 @@ export class CartController {
   @ApiDoc("Remove an item", { errors: [404] })
   async remove(@Param() { itemId }: CartItemParamDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt: string | undefined, @Res({ passthrough: true }) res: Response) {
     return this.out(res, await this.cart.removeItem(CartService.refFrom(user, gt), itemId));
+  }
+
+  @Post("bundles")
+  @ApiDoc("Add a bundle (all its items, at the bundle price)", { status: 201, errors: [400, 404, 409] })
+  async addBundle(@Body() dto: AddCartBundleDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt: string | undefined, @Res({ passthrough: true }) res: Response) {
+    return this.out(res, await this.cart.addBundle(CartService.refFrom(user, gt), dto.bundleId, dto.quantity));
+  }
+
+  @Patch("bundles/:itemId")
+  @ApiDoc("Change a bundle line's quantity", { errors: [400, 404, 409] })
+  async updateBundle(@Param() { itemId }: CartItemParamDto, @Body() dto: UpdateCartItemDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt: string | undefined, @Res({ passthrough: true }) res: Response) {
+    return this.out(res, await this.cart.updateBundle(CartService.refFrom(user, gt), itemId, dto.quantity));
+  }
+
+  @Delete("bundles/:itemId")
+  @ApiDoc("Remove a bundle line", { errors: [404] })
+  async removeBundle(@Param() { itemId }: CartItemParamDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt: string | undefined, @Res({ passthrough: true }) res: Response) {
+    return this.out(res, await this.cart.removeBundle(CartService.refFrom(user, gt), itemId));
   }
 
   @Delete()
