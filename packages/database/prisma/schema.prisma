@@ -937,6 +937,8 @@ model AdCampaign {
   metaCampaignId   String?
   googleCampaignId String?
   tiktokCampaignId String?
+  /// Platform campaign ids, e.g. { "meta": "123", "google": "456", "tiktok": "789", "pinterest": "321" }. Joins ad spend (platform ids) to this campaign.
+  externalIds      Json   @default("{}")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1803,4 +1805,80 @@ model AutoDiscount {
 
   @@index([isActive])
   @@index([deletedAt])
+}
+
+// ─── DOMAIN: ROAS / ROI METRICS ──────────────────────────────────────────────
+
+/// One row per platform campaign per UTC day, synced from the ad platform APIs. campaignId is the PLATFORM's campaign id
+/// (see AdCampaign.externalIds for the mapping to our campaigns). Rows are replaced per (date, platform) on every sync,
+/// because Postgres treats NULLs in the unique key as distinct.
+model DailyAdSpend {
+  id          String     @id @default(cuid())
+  date        DateTime   @db.Date
+  platform    AdPlatform
+  campaignId  String?
+  adSetId     String?
+  /// INR (converted from the platform account currency)
+  spend       Decimal    @db.Decimal(14, 4)
+  impressions Int        @default(0)
+  clicks      Int        @default(0)
+  platformRaw Json       @default("{}")
+  syncedAt    DateTime   @default(now())
+  createdAt   DateTime   @default(now())
+
+  @@unique([date, platform, campaignId, adSetId])
+  @@index([date])
+  @@index([platform])
+  @@index([campaignId])
+  @@index([syncedAt])
+}
+
+/// Pre-computed daily metrics. platform = null and campaignId = null is the all-platform row (the only one with `mer`);
+/// platform set and campaignId = null is a platform rollup; both set is one platform campaign.
+model MarketingMetricSnapshot {
+  id         String      @id @default(cuid())
+  date       DateTime    @db.Date
+  platform   AdPlatform?
+  campaignId String?
+
+  spend        Decimal @db.Decimal(14, 4)
+  revenue      Decimal @db.Decimal(14, 4)
+  grossProfit  Decimal @db.Decimal(14, 4)
+  orders       Int     @default(0)
+  newCustomers Int     @default(0)
+
+  roas  Decimal  @db.Decimal(10, 4)
+  roi   Decimal  @db.Decimal(10, 4)
+  cpa   Decimal  @db.Decimal(10, 4)
+  iroas Decimal? @db.Decimal(10, 4)
+  acos  Decimal  @db.Decimal(10, 4)
+  mer   Decimal? @db.Decimal(10, 4)
+  poas  Decimal  @db.Decimal(10, 4)
+
+  computedAt DateTime @default(now())
+
+  @@unique([date, platform, campaignId])
+  @@index([date])
+  @@index([platform])
+}
+
+model MetricsAlertRule {
+  id            String      @id @default(cuid())
+  name          String
+  /// "roas" | "roi" | "cpa" | "poas" | "mer" | "acos"
+  metric        String
+  platform      AdPlatform?
+  campaignId    String?
+  /// "BELOW" | "ABOVE"
+  condition     String
+  threshold     Decimal     @db.Decimal(10, 4)
+  windowDays    Int         @default(1)
+  /// "email" | "whatsapp"
+  channels      String[]
+  recipients    String[]
+  isActive      Boolean     @default(true)
+  lastFiredAt   DateTime?
+  cooldownHours Int         @default(24)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 }
