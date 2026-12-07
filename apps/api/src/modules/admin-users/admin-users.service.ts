@@ -95,10 +95,9 @@ export class AdminUsersService {
     });
 
     this.audit.log("ADMIN_USER_CREATED", {
-      adminUserId: actor.id,
-      entity: "AdminUser",
-      entityId: user.id,
-      after: { email: user.email, role: user.role },
+      actor: actor.id,
+      actorType: "admin",
+      metadata: { entity: "AdminUser", entityId: user.id, after: { email: user.email, role: user.role } },
     });
 
     return this.withResolvedPermissions(user);
@@ -145,10 +144,9 @@ export class AdminUsersService {
     });
 
     this.audit.log("ADMIN_USER_UPDATED", {
-      adminUserId: actor.id,
-      entity: "AdminUser",
-      entityId: id,
-      after: { email: user.email, role: user.role, isActive: user.isActive },
+      actor: actor.id,
+      actorType: "admin",
+      metadata: { entity: "AdminUser", entityId: id, after: { email: user.email, role: user.role, isActive: user.isActive } },
     });
 
     return this.withResolvedPermissions(user);
@@ -177,9 +175,9 @@ export class AdminUsersService {
     });
 
     this.audit.log(active ? "ADMIN_USER_ACTIVATED" : "ADMIN_USER_DEACTIVATED", {
-      adminUserId: actor.id,
-      entity: "AdminUser",
-      entityId: id,
+      actor: actor.id,
+      actorType: "admin",
+      metadata: { entity: "AdminUser", entityId: id },
     });
 
     return this.withResolvedPermissions(user);
@@ -202,10 +200,9 @@ export class AdminUsersService {
     await this.prisma.adminUser.delete({ where: { id } });
 
     this.audit.log("ADMIN_USER_DELETED", {
-      adminUserId: actor.id,
-      entity: "AdminUser",
-      entityId: id,
-      after: { email: target.email, role: target.role },
+      actor: actor.id,
+      actorType: "admin",
+      metadata: { entity: "AdminUser", entityId: id, deleted: { email: target.email, role: target.role } },
     });
 
     return { success: true };
