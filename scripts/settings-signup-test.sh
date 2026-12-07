@@ -72,7 +72,7 @@ check "V1 register with email verification on -> PENDING_EMAIL_VERIFICATION and 
 R=$(req -X POST $API/auth/login -H "$H" -d "{\"email\":\"$E3\",\"password\":\"Test@123456\"}")
 check "V2 login blocked until verified (403 EMAIL_NOT_VERIFIED)" $([ "$(code "$R")" = 403 ] && body "$R" | grep -q EMAIL_NOT_VERIFIED && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
 sleep 1
-LINK_TOKEN=$(grep -a "Email verification link for $E3" "$API_LOG" 2>/dev/null | tail -1 | sed -E 's/.*token=([A-Za-z0-9_-]+).*/\1/')
+LINK_TOKEN=$(grep -a "Email verification link for $E3" "$API_LOG" 2>/dev/null | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g' | tr -d '\r' | sed -E 's/.*token=([A-Za-z0-9_-]+).*/\1/')
 if [ -n "$LINK_TOKEN" ]; then
   R=$(req -X POST $API/auth/verify-email -H "$H" -d '{"token":"not-a-real-token"}'); check "V3 bad token -> 400" $([ "$(code "$R")" = 400 ] && echo 0 || echo 1) "$(code "$R")"
   R=$(req -X POST $API/auth/verify-email -H "$H" -d "{\"token\":\"$LINK_TOKEN\"}"); check "V4 valid token verifies the email" $([ "$(code "$R")" = 200 ] && [ "$(body "$R" | json status)" = VERIFIED ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
@@ -91,7 +91,7 @@ R=$(reg "$E4" "$P4" '{"goal":"Weight loss"}')
 check "O1 register with phone OTP on -> PENDING_PHONE_VERIFICATION, phone masked, no tokens" $([ "$(body "$R" | json status)" = PENDING_PHONE_VERIFICATION ] && [ -z "$(body "$R" | json accessToken)" ] && ! body "$R" | grep -q "$P4" && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 300)"
 R=$(req -X POST $API/auth/login -H "$H" -d "{\"email\":\"$E4\",\"password\":\"Test@123456\"}"); check "O2 login blocked (PHONE_NOT_VERIFIED)" $([ "$(code "$R")" = 403 ] && body "$R" | grep -q PHONE_NOT_VERIFIED && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
 sleep 1
-OTP=$(grep -a "Phone OTP for .*$P4" "$API_LOG" 2>/dev/null | tail -1 | sed -E 's/.*: ([0-9]{6})$/\1/')
+OTP=$(grep -a "Phone OTP for .*$P4" "$API_LOG" 2>/dev/null | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g' | tr -d '\r' | sed -E 's/.*: ([0-9]{6})\s*$/\1/')
 if [ -n "$OTP" ]; then
   WRONG=$([ "$OTP" = 000000 ] && echo 111111 || echo 000000)
   R=$(req -X POST $API/auth/verify-phone -H "$H" -d "{\"email\":\"$E4\",\"code\":\"$WRONG\"}"); check "O3 wrong code -> 400" $([ "$(code "$R")" = 400 ] && echo 0 || echo 1) "$(code "$R")"
@@ -105,7 +105,7 @@ patch '{"signup.phone_otp_required":"false"}' >/dev/null
 # ── brute force: 5 wrong codes invalidate the OTP ────────────────────────────
 patch '{"signup.phone_otp_required":"true"}' >/dev/null
 E5="sig-e-$N@example.com"; P5=$(PH 41); reg "$E5" "$P5" '{"goal":"Weight loss"}' >/dev/null; sleep 1
-OTP5=$(grep -a "Phone OTP for .*$P5" "$API_LOG" 2>/dev/null | tail -1 | sed -E 's/.*: ([0-9]{6})$/\1/')
+OTP5=$(grep -a "Phone OTP for .*$P5" "$API_LOG" 2>/dev/null | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g' | tr -d '\r' | sed -E 's/.*: ([0-9]{6})\s*$/\1/')
 if [ -n "$OTP5" ]; then
   W=$([ "$OTP5" = 000000 ] && echo 111111 || echo 000000)
   for i in 1 2 3 4 5; do req -X POST $API/auth/verify-phone -H "$H" -d "{\"email\":\"$E5\",\"code\":\"$W\"}" >/dev/null; done
