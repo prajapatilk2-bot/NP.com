@@ -12,6 +12,7 @@ import { useToast } from "@/context/ToastContext";
 import { unwrap } from "@/lib/api/client";
 import { createBlog, getBlog, updateBlog, type BlogPost, type BlogStatus, type FaqItem } from "@/lib/api/marketing";
 import { fromLocalInput, toLocalInput } from "@/lib/format";
+import { FileUpload } from "@/components/ui/FileUpload";
 import { RichEditor, type EditorValue } from "./RichEditor";
 
 const STOREFRONT = (process.env.NEXT_PUBLIC_STOREFRONT_URL || "http://localhost:3000").replace(/\/$/, "");
@@ -83,9 +84,9 @@ function Inner({ id: initialId, post }: { id?: string; post?: BlogPost }) {
             <Input label="Published at" type="datetime-local" value={publishedAt} onChange={(e) => setPublishedAt(e.target.value)} hint="Defaults to now when published." />
             <Input label="Slug" value={slug} onChange={(e) => { setSlugTouched(true); setSlug(e.target.value); }} hint={`/blog/${slug || "…"}`} />
             <Textarea label={`Excerpt (${excerpt.length}/300)`} value={excerpt} maxLength={300} rows={3} onChange={(e) => setExcerpt(e.target.value)} />
-            <Input label="Cover image URL" value={cover} onChange={(e) => setCover(e.target.value)} />
+            <FileUpload folder="blog" label="Cover image" value={cover} onChange={setCover} />
             <Input label="Author name" value={author} onChange={(e) => setAuthor(e.target.value)} />
-            <Input label="Author avatar URL" value={avatar} onChange={(e) => setAvatar(e.target.value)} />
+            <FileUpload folder="avatars" label="Author avatar" value={avatar} onChange={setAvatar} />
             <div>
               <Input label="Tags" value={tagInput} placeholder="Type a tag, press Enter" onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(); } }} />
               <div className="mt-1.5 flex flex-wrap gap-1">{tags.map((t) => <span key={t} className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-xs">{t}<button type="button" aria-label={`Remove ${t}`} onClick={() => setTags(tags.filter((x) => x !== t))}><X className="h-3 w-3" /></button></span>)}</div>

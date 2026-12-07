@@ -20,10 +20,11 @@ import { getSettings } from "@/lib/api/settings";
 import { approveTestimonial, createTestimonial, getTestimonial, rejectTestimonial, updateTestimonial, type TestimonialInput, type TestimonialType } from "@/lib/api/testimonials";
 import { cn } from "@/lib/cn";
 import { parseVideoUrl, youtubeThumb } from "@/lib/video";
+import { FileUpload } from "@/components/ui/FileUpload";
 import { TestimonialPreview } from "./TestimonialPreview";
 
 const TYPES: [TestimonialType, string][] = [["WRITTEN", "Written"], ["IMAGE", "Image"], ["VIDEO", "Video"], ["MIXED", "Mixed (text + images)"]];
-const MAX_IMAGES = 5;
+const MAX_IMAGES = 4;
 
 export function TestimonialForm({ id }: { id?: string }) {
   const router = useRouter();
@@ -114,21 +115,20 @@ export function TestimonialForm({ id }: { id?: string }) {
           {(showText || f.type === "IMAGE") && <Textarea label={f.type === "IMAGE" ? "Caption (optional)" : "Body"} rows={5} value={f.body} maxLength={5000} error={errors.body} onChange={(e) => set("body", e.target.value)} />}
           {showImages && (
             <div className="space-y-2">
-              <p className="text-sm font-medium text-zinc-700">Image URLs</p>
+              <p className="text-sm font-medium text-zinc-700">Images (up to {MAX_IMAGES})</p>
               {f.imageUrls.map((u, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <input aria-label={`Image URL ${i + 1}`} value={u} placeholder="https://…" onChange={(e) => set("imageUrls", f.imageUrls.map((x, j) => (j === i ? e.target.value : x)))} className="h-10 w-full rounded-lg border border-zinc-300 px-3 text-sm" />
+                <div key={i} className="flex items-start gap-2">
+                  <FileUpload className="min-w-0 flex-1" folder="testimonials" label={`Image ${i + 1}`} value={u} onChange={(url) => set("imageUrls", f.imageUrls.map((x, j) => (j === i ? url : x)))} />
                   <Button variant="outline" size="icon" aria-label={`Remove image ${i + 1}`} onClick={() => set("imageUrls", f.imageUrls.length > 1 ? f.imageUrls.filter((_, j) => j !== i) : [""])}><X className="h-4 w-4" aria-hidden /></Button>
                 </div>
               ))}
-              {f.imageUrls.length < MAX_IMAGES && <Button variant="outline" size="sm" onClick={() => set("imageUrls", [...f.imageUrls, ""])}><Plus className="h-4 w-4" aria-hidden /> Add image URL</Button>}
+              {f.imageUrls.length < MAX_IMAGES && <Button variant="outline" size="sm" onClick={() => set("imageUrls", [...f.imageUrls, ""])}><Plus className="h-4 w-4" aria-hidden /> Add image</Button>}
               {errors.imageUrls && <p role="alert" className="text-xs text-error">{errors.imageUrls}</p>}
-              <p className="text-xs text-zinc-500">Tip: upload images to Cloudinary, then paste the URLs here.</p>
             </div>
           )}
           {showVideo && (
             <div className="space-y-2">
-              <Input label="Video URL" value={f.videoUrl} placeholder="YouTube, Vimeo or a direct .mp4 link" error={errors.videoUrl} onChange={(e) => set("videoUrl", e.target.value)} />
+              <FileUpload kind="video" folder="testimonials" label="Video" value={f.videoUrl} urlPlaceholder="YouTube, Vimeo or a direct .mp4 link" error={errors.videoUrl} onChange={(url) => set("videoUrl", url)} />
               {video && <p className="text-xs text-zinc-500">{video.provider === "youtube" ? "YouTube video detected — thumbnail is derived automatically." : video.provider === "vimeo" ? "Vimeo video detected — the thumbnail is fetched when you save." : "Direct video link — add a thumbnail URL below if you want one."}</p>}
               <Input label="Thumbnail URL (optional override)" value={f.videoThumbnailUrl} onChange={(e) => set("videoThumbnailUrl", e.target.value)} />
               {(f.videoThumbnailUrl || derivedThumb) && (
@@ -146,7 +146,7 @@ export function TestimonialForm({ id }: { id?: string }) {
               <Input label="Handle / title" value={f.customerHandle} placeholder="@username or Verified Buyer" maxLength={120} onChange={(e) => set("customerHandle", e.target.value)} />
               <Input label="Location" value={f.customerLocation} placeholder="Mumbai, India" maxLength={120} onChange={(e) => set("customerLocation", e.target.value)} />
             </div>
-            <Input label="Avatar URL (optional)" value={f.customerAvatarUrl} onChange={(e) => set("customerAvatarUrl", e.target.value)} />
+            <FileUpload folder="avatars" label="Customer avatar (optional)" value={f.customerAvatarUrl} onChange={(url) => set("customerAvatarUrl", url)} />
             <div>
               <p className="mb-1 text-sm font-medium text-zinc-700">Rating</p>
               <div className="flex gap-1" role="radiogroup" aria-label="Star rating">

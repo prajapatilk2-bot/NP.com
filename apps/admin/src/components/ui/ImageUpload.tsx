@@ -2,11 +2,14 @@
 
 import { ImageOff } from "lucide-react";
 import { useState } from "react";
+import type { UploadFolder } from "@/lib/api/uploads";
+import { FileUpload } from "./FileUpload";
 import { Input } from "./FormField";
 
-/** Phase 1: no file upload — the admin pastes an image URL. TODO(Phase 2): real upload to object storage. */
-export function ImageUpload({ value, onChange, label = "Image URL", error }: { value: string; onChange: (v: string) => void; label?: string; error?: string }) {
+/** With `folder`: click/drag upload to Cloudinary (URL paste kept under "Advanced"). Without it: plain URL input (folders not supported by the upload API, e.g. categories/banners). */
+export function ImageUpload({ value, onChange, label = "Image URL", error, folder }: { value: string; onChange: (v: string) => void; label?: string; error?: string; folder?: UploadFolder }) {
   const [broken, setBroken] = useState(false);
+  if (folder) return <FileUpload value={value} onChange={onChange} folder={folder} label={label === "Image URL" ? "Image" : label} error={error} />;
   return (
     <div className="flex items-start gap-3">
       <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-300">
