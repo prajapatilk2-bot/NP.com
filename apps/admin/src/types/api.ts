@@ -6,10 +6,10 @@ export interface AdminUser { id: string; email: string; firstName: string; lastN
 
 export type Money = string | number;
 export type OrderStatus = "PENDING" | "CONFIRMED" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "REFUNDED" | "PARTIALLY_REFUNDED";
-export type PaymentStatus = "PENDING" | "PAID" | "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED";
+export type PaymentStatus = "PENDING" | "PAID" | "PARTIAL_COD_TOKEN_PAID" | "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED";
 export type FulfillmentStatus = "UNFULFILLED" | "PARTIALLY_FULFILLED" | "FULFILLED" | "RETURNED";
 export const ORDER_STATUSES: OrderStatus[] = ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED", "PARTIALLY_REFUNDED"];
-export const PAYMENT_STATUSES: PaymentStatus[] = ["PENDING", "PAID", "FAILED", "REFUNDED", "PARTIALLY_REFUNDED"];
+export const PAYMENT_STATUSES: PaymentStatus[] = ["PENDING", "PAID", "PARTIAL_COD_TOKEN_PAID", "FAILED", "REFUNDED", "PARTIALLY_REFUNDED"];
 export const FULFILLMENT_STATUSES: FulfillmentStatus[] = ["UNFULFILLED", "PARTIALLY_FULFILLED", "FULFILLED", "RETURNED"];
 /** Mirrors the API's allowed transitions (the API is authoritative and re-validates). */
 export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {

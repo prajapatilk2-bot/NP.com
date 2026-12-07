@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
-import { TokenResult, useRazorpay } from "@/hooks/useRazorpay";
+import { TokenResult, usePayment } from "@/hooks/usePayment";
 import { getPartialCodConfig } from "@/lib/api/shipping";
 import { cn } from "@/lib/cn";
 import { useAdPixels } from "@/hooks/useAdPixels";
@@ -33,7 +33,7 @@ export function CheckoutView() {
   const { user } = useAuth();
   const { cart, isLoading: cartLoading, refresh } = useCart();
   const { addToast } = useToast();
-  const { pay, payToken, paying } = useRazorpay();
+  const { pay, payToken, resumeToken, paying } = usePayment();
   const { data: saved, isLoading: addrLoading, mutate } = useSWR<Address[]>("addresses", async () => (await getAddresses()).data ?? []);
   const [step, setStep] = useState<Step>(0);
   const [addressId, setAddressId] = useState<string | null>(null);
@@ -44,8 +44,25 @@ export function CheckoutView() {
   // Once an order exists the cart is consumed server-side: retries must re-pay THIS order, never create another.
   const [order, setOrder] = useState<CreatedOrder | null>(null);
   const started = useRef(false);
-  // Redirect gateways (PayU/CCAvenue) bounce the customer back to /checkout?payment=failed when the payment didn't go through.
-  useEffect(() => { if (new URLSearchParams(window.location.search).get("payment") === "failed") { setError("Your payment didn’t go through. If money was deducted it will be refunded automatically. You can retry the payment from your orders."); setStep(2); } }, []);
+  // Redirect gateways (PayU/CCAvenue) leave the site and bounce the customer back here: restore the checkout, and either pick up the
+  // already-verified token (?tokenOrder=…&tokenPaid=1) or show the failure (?payment=failed).
+  const RETURN_KEY = "np_checkout_return";
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current) return; resumed.current = true;
+    const q = new URLSearchParams(window.location.search);
+    const tokenOrder = q.get("tokenOrder"), failed = q.get("payment") === "failed";
+    if (!tokenOrder && !failed) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(RETURN_KEY) ?? "null") as { addressId: string | null; newAddress: AddressInput | null } | null;
+      if (saved?.addressId) setAddressId(saved.addressId); else if (saved?.newAddress) { setNewAddress(saved.newAddress); setAdding(false); }
+    } catch { /* nothing to restore */ }
+    setMethod("PARTIAL_COD"); setStep(2);
+    window.history.replaceState(null, "", window.location.pathname);
+    if (tokenOrder) { sessionStorage.removeItem(RETURN_KEY); void resumeToken(tokenOrder).then((r) => { if (r.status === "paid") setToken(r); else setError(r.message); }); }
+    else setError(q.get("token") ? "Your advance payment didn’t go through. No order was placed — please try again." : "Your payment didn’t go through. If money was deducted it will be refunded automatically. You can retry the payment from your orders.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Payment option: partial COD (token now, rest on delivery) is preferred; full COD / prepaid always available.
   type Method = "PARTIAL_COD" | "COD" | "PREPAID";
   const [method, setMethod] = useState<Method | null>(null);
@@ -92,11 +109,13 @@ export function CheckoutView() {
     if (!cart?.id) { setError("Your cart could not be found."); return; }
     let t = token;
     if (m === "PARTIAL_COD" && !t) {
-      const r = await payToken({ pendingRef, amount: cod!.amount, cartId: cart.id }, user);
+      const a = chosen ?? newAddress;
+      const r = await payToken({ pendingRef, amount: cod!.amount, cartId: cart.id, contact: { name: a ? `${a.firstName} ${a.lastName}`.trim() : undefined, email: user?.email, phone: orderPhone || undefined },
+        beforeRedirect: () => sessionStorage.setItem(RETURN_KEY, JSON.stringify({ addressId, newAddress })) }, user);
       if (r.status !== "paid") { setError(r.message); return; }
       t = r; setToken(r);
     }
-    const r = await createOrder({ cartId: cart.id, ...addrBody(), paymentMethod: m, ...(m === "PARTIAL_COD" && t ? { tokenAmount: t.tokenAmount, tokenPaymentId: t.tokenPaymentId, tokenOrderId: t.tokenOrderId, tokenSignature: t.tokenSignature } : {}) });
+    const r = await createOrder({ cartId: cart.id, ...addrBody(), paymentMethod: m, ...(m === "PARTIAL_COD" && t ? { tokenAmount: t.tokenAmount, tokenOrderId: t.tokenOrderId, ...(t.tokenPaymentId ? { tokenPaymentId: t.tokenPaymentId } : {}), ...(t.tokenSignature ? { tokenSignature: t.tokenSignature } : {}) } : {}) });
     if (r.error) { setError(m === "PARTIAL_COD" ? `${r.error.message} Your payment is safe — press the button again to retry, or contact support.` : r.error.message); return; }
     await refresh();
     router.replace(`/checkout/success/${r.data.orderNumber}`);

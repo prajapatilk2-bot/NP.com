@@ -13,6 +13,7 @@ import { CcavenueGateway } from "./gateways/ccavenue.gateway";
 import { PaymentGatewayRegistry } from "./gateways/gateway.registry";
 import { PayuGateway } from "./gateways/payu.gateway";
 import { RazorpayGateway } from "./gateways/razorpay.gateway";
+import { TokenPaymentService } from "./token-payment.service";
 
-@Module({ imports: [RecommendationsModule, AutomationModule, InventoryModule, AdvertisingModule, IntegrationsModule, ShippingCoreModule], controllers: [PaymentsController, AdminPaymentsController], providers: [PaymentsService, RazorpayService, RazorpayGateway, CashfreeGateway, PayuGateway, CcavenueGateway, PaymentGatewayRegistry], exports: [PaymentsService, RazorpayService, PaymentGatewayRegistry] })
+@Module({ imports: [RecommendationsModule, AutomationModule, InventoryModule, AdvertisingModule, IntegrationsModule, ShippingCoreModule], controllers: [PaymentsController, AdminPaymentsController], providers: [PaymentsService, RazorpayService, RazorpayGateway, CashfreeGateway, PayuGateway, CcavenueGateway, PaymentGatewayRegistry, TokenPaymentService], exports: [PaymentsService, RazorpayService, TokenPaymentService, PaymentGatewayRegistry] })
 export class PaymentsModule {}

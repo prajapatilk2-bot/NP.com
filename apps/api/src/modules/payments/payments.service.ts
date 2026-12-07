@@ -16,6 +16,7 @@ import { RazorpayService } from "./razorpay.service";
 import { SecurityAuditService } from "../../common/security/security-audit.service";
 import { PAYMENT_GATEWAYS, type PaymentGatewayId } from "../../common/providers/provider-keys";
 import { PaymentGatewayRegistry } from "./gateways/gateway.registry";
+import { TokenPaymentService } from "./token-payment.service";
 import type { GatewayEvent, VerifyPaymentResult } from "./gateways/gateway.types";
 
 const toPaise = (d: Prisma.Decimal | number) => new Prisma.Decimal(d).mul(100).toDecimalPlaces(0).toNumber();
@@ -23,7 +24,7 @@ const toPaise = (d: Prisma.Decimal | number) => new Prisma.Decimal(d).mul(100).t
 const METHODS: Record<string, PaymentMethodType> = { upi: "UPI", card: "CARD", netbanking: "NETBANKING", wallet: "WALLET", cod: "COD" };
 const mapMethod = (m?: string): PaymentMethodType | undefined => (m ? METHODS[m.toLowerCase()] ?? "OTHER" : undefined);
 
-interface RzpPaymentEntity { id: string; order_id?: string; method?: string; error_description?: string; error_code?: string }
+interface RzpPaymentEntity { id: string; order_id?: string; amount?: number; method?: string; error_description?: string; error_code?: string }
 interface RzpRefundEntity { id: string; payment_id?: string; amount?: number; status?: string }
 export interface RzpWebhookEvent {
   event: string;
@@ -37,7 +38,7 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly razorpay: RazorpayService,
-    private readonly gateways: PaymentGatewayRegistry,
+    private readonly gateways: PaymentGatewayRegistry, private readonly tokens: TokenPaymentService,
     private readonly audit: SecurityAuditService,
     private readonly inventory: InventoryService,
     private readonly attribution: AttributionService,
@@ -163,7 +164,8 @@ export class PaymentsService {
    */
   async handleReturn(gatewayId: string, params: Record<string, string>, rawBody?: Buffer): Promise<string> {
     const store = (process.env.STOREFRONT_URL ?? process.env.FRONTEND_URL ?? "http://localhost:3000").split(",")[0]!.trim().replace(/\/+$/, "");
-    const failed = `${store}/checkout?payment=failed`;
+    // Even an unverifiable return can tell the checkout which kind of payment failed (the txnid is only used to pick the message).
+    const failed = `${store}/checkout?payment=failed${this.tokens.isTokenRef(params.txnid ?? params.order_id) ? "&token=1" : ""}`;
     try {
       if (!(PAYMENT_GATEWAYS as readonly string[]).includes(gatewayId) || gatewayId === "razorpay") return failed;
       const gateway = this.gateways.get(gatewayId as PaymentGatewayId);
@@ -171,7 +173,12 @@ export class PaymentsService {
       const r = await gateway.parseReturn(params, rawBody);
       if (!r.verified || !r.gatewayOrderId) { this.audit.log("PAYMENT_RETURN_REJECTED", { severity: "WARN", metadata: { gateway: gatewayId, reason: r.reason } }); return failed; }
       const payment = await this.prisma.payment.findFirst({ where: { providerOrderId: r.gatewayOrderId, provider: this.gateways.providerOf(gateway.id) }, include: { order: { select: { orderNumber: true } } } });
-      if (!payment) return failed;
+      if (!payment) {
+        // Not an order payment: a partial-COD TOKEN (the order is created after it). Record it; the checkout page picks it up.
+        const store2 = `${store}/checkout`;
+        if (r.paid && (await this.tokens.recordPaid(r.gatewayOrderId, { gatewayPaymentId: r.gatewayPaymentId ?? `${gateway.id}_${r.gatewayOrderId}`, amount: r.amount, method: r.method })) && (await this.tokens.status(r.gatewayOrderId))?.paid) return `${store2}?tokenOrder=${encodeURIComponent(r.gatewayOrderId)}&tokenPaid=1`;
+        return this.tokens.isTokenRef(r.gatewayOrderId) ? `${store2}?payment=failed&token=1` : failed;
+      }
       if (r.paid) {
         await this.settleVerified(payment, gateway.id, { verified: true, amount: r.amount, gatewayPaymentId: r.gatewayPaymentId, method: r.method });
         return `${store}/checkout/success/${payment.order.orderNumber}`;
@@ -256,7 +263,10 @@ export class PaymentsService {
     const provider = this.gateways.providerOf(id);
     if (e.kind === "paid") {
       const payment = e.gatewayOrderId ? await this.prisma.payment.findFirst({ where: { providerOrderId: e.gatewayOrderId, provider } }) : null;
-      if (!payment) return this.logger.warn(`${id} paid event for unknown order`);
+      if (!payment) {
+        if (e.gatewayOrderId && (await this.tokens.recordPaid(e.gatewayOrderId, { gatewayPaymentId: e.gatewayPaymentId ?? `${id}_${e.gatewayOrderId}`, amount: e.amount, method: e.method }))) return; // partial-COD token: only the token is paid
+        return this.logger.warn(`${id} paid event for unknown order`);
+      }
       try { await this.settleVerified(payment, id, { verified: true, amount: e.amount, gatewayPaymentId: e.gatewayPaymentId, method: e.method }); }
       catch (err) { this.logger.warn(`${id} paid event rejected: ${(err as Error).message}`); }
     } else if (e.kind === "failed") {
@@ -291,7 +301,10 @@ export class PaymentsService {
   private async onPaymentCaptured(entity?: RzpPaymentEntity) {
     if (!entity?.order_id) return this.logger.warn("payment.captured without order_id");
     const payment = await this.prisma.payment.findFirst({ where: { providerOrderId: entity.order_id } });
-    if (!payment) return this.logger.warn(`payment.captured for unknown Razorpay order ${entity.order_id}`);
+    if (!payment) {
+      if (await this.tokens.recordPaid(entity.order_id, { gatewayPaymentId: entity.id, amount: entity.amount, method: entity.method })) return; // partial-COD token
+      return this.logger.warn(`payment.captured for unknown Razorpay order ${entity.order_id}`);
+    }
     await this.markPaid(payment.id, { providerPaymentId: entity.id, method: mapMethod(entity.method) });
   }
 

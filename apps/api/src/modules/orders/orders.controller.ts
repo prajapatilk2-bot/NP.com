@@ -65,9 +65,9 @@ export class TokenOrderController {
 
   @Public() @ApiBearerAuth() @ApiHeader({ name: "X-Guest-Token", required: false }) @RateLimit({ bucket: "payments-token", limit: 20, windowMs: 15 * 60 * 1000 })
   @Post("create-token-order") @HttpCode(200)
-  @ApiDoc("Create a Razorpay order for the partial-COD token amount only", { description: "{ razorpayOrderId, amount (paise), tokenAmount, keyId, remainingAmount }. Then POST /orders with paymentMethod PARTIAL_COD.", errors: [400, 404, 409, 502, 503] })
-  create(@Body() dto: CreateTokenOrderDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt?: string) {
-    return this.orders.createTokenOrder(user, CartService.refFrom(user, gt), dto);
+  @ApiDoc("Create a payment on the ACTIVE gateway for the partial-COD token amount only", { description: "{ razorpayOrderId, amount (paise), tokenAmount, keyId, remainingAmount }. Then POST /orders with paymentMethod PARTIAL_COD.", errors: [400, 404, 409, 502, 503] })
+  create(@Body() dto: CreateTokenOrderDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt?: string, @Req() req?: Request) {
+    return this.orders.createTokenOrder(user, CartService.refFrom(user, gt), dto, req ? `${req.protocol}://${req.get("host") ?? ""}` : undefined);
   }
 }
 
