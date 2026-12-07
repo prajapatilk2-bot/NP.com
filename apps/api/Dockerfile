@@ -25,7 +25,6 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=deps /app/packages/database/node_modules ./packages/database/node_modules
-COPY --from=deps /app/packages/config/node_modules ./packages/config/node_modules
 COPY . .
 RUN pnpm --filter @nutropact/database db:generate
 # tsc emit + tsc-alias → apps/api/dist/apps/api/src/main.js (the shared @nutropact/database source is compiled alongside it)
