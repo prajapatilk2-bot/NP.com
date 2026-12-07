@@ -52,6 +52,8 @@ export const EXTENDED_KEYS = [
   "policies.privacy_policy", "policies.terms_of_service", "policies.refund_return_policy", "policies.shipping_policy", "policies.cookie_policy",
   // analytics (storefront tags; integration.meta_pixel_id is the server-side CAPI one)
   "analytics.ga4_id", "analytics.gtm_id", "analytics.facebook_pixel_id", "analytics.hotjar_id", "analytics.clarity_id", "analytics.custom_head_scripts", "analytics.custom_body_end_scripts",
+  // ad-spend currency conversion (ROAS / ROI reports)
+  "ads.usd_inr_rate", "ads.currency_meta", "ads.currency_google", "ads.currency_tiktok", "ads.currency_pinterest",
   // signup form builder
   "signup.form_schema", "signup.email_verify_required", "signup.phone_otp_required",
 ] as const;
@@ -78,6 +80,7 @@ export const SECRET_MASK = "••••••••";
 const BOOL = ["true", "false"] as const;
 /** Exact (case-sensitive) allowed values. Empty string always means "unset / use the default". */
 export const SETTING_ENUMS: Record<string, readonly string[]> = {
+  "ads.currency_meta": ["INR", "USD"], "ads.currency_google": ["INR", "USD"], "ads.currency_tiktok": ["INR", "USD"], "ads.currency_pinterest": ["INR", "USD"],
   "store.currency_position": ["BEFORE", "AFTER"],
   "store.status": ["OPEN", "MAINTENANCE", "CLOSED"],
   "brand.watermark_enabled": BOOL,
@@ -107,11 +110,12 @@ export const NUMERIC_KEYS: readonly string[] = [
   "shipping.estimated_days_min", "shipping.estimated_days_max", "shipping.return_window_days", "shipping.refund_processing_days",
   "checkout.min_order_value", "checkout.cart_reserve_minutes", "checkout.auto_cancel_unpaid_minutes", "payment.payment_timeout_minutes",
   "tax.default_tax_rate", "email.smtp_port", "email.review_request_delay_days", "email.abandoned_cart_delay_minutes",
+  "ads.usd_inr_rate",
   "products.per_page", "products.low_stock_threshold", "products.low_stock_notify_threshold", "products.image_quality", "brand.watermark_opacity",
 ];
 /** Numeric keys with an upper bound. */
 export const NUMERIC_MAX: Record<string, number> = { "brand.watermark_opacity": 100, "products.image_quality": 100, "tax.default_tax_rate": 100, "email.smtp_port": 65535 };
-export const NUMERIC_MIN: Record<string, number> = { "products.image_quality": 50, "products.per_page": 1 };
+export const NUMERIC_MIN: Record<string, number> = { "ads.usd_inr_rate": 1, "products.image_quality": 50, "products.per_page": 1 };
 
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 /** Extra per-key format checks; return an error message or null. */
