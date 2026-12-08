@@ -8,6 +8,8 @@ import { Customer360Service } from "./customer360.service";
 import { IdentityService } from "./identity.service";
 import { AnalyticsWorker } from "./analytics.processor";
 import { AnalyticsService } from "./analytics.service";
+import { RoasController } from "./roas.controller";
+import { RoasReportsService } from "./roas-reports.service";
 import { AlertCheckerService } from "./alert-checker.service";
 import { WhatsAppModule } from "../whatsapp/whatsapp.module";
 import { RoasPipelineService, RoasProcessor, RoasSchedulerService } from "./roas-scheduler.service";
@@ -22,7 +24,7 @@ import { TiktokSpendSyncService } from "./spend-sync/tiktok-spend-sync.service";
 @Module({
   imports: [IntegrationsModule, WhatsAppModule, BullModule.registerQueue({ name: ANALYTICS_QUEUE }, { name: ANALYTICS_FAILED_QUEUE }, { name: ROAS_QUEUE })],
   controllers: [AnalyticsController, AdminAnalyticsController, AdminCustomer360Controller],
-  providers: [AnalyticsService, AnalyticsWorker, IdentityService, AnalyticsReportsService, Customer360Service, SpendCurrencyService, MetaSpendSyncService, GoogleSpendSyncService, TiktokSpendSyncService, PinterestSpendSyncService, AdSpendSyncService, MetricsComputeService, AlertCheckerService, RoasPipelineService, RoasSchedulerService, RoasProcessor],
+  providers: [AnalyticsService, AnalyticsWorker, IdentityService, AnalyticsReportsService, Customer360Service, SpendCurrencyService, MetaSpendSyncService, GoogleSpendSyncService, TiktokSpendSyncService, PinterestSpendSyncService, AdSpendSyncService, MetricsComputeService, AlertCheckerService, RoasReportsService, RoasPipelineService, RoasSchedulerService, RoasProcessor],
   exports: [AnalyticsService, IdentityService],
 })
 export class AnalyticsModule {}
