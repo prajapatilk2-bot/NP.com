@@ -8,6 +8,7 @@ import { Customer360Service } from "./customer360.service";
 import { IdentityService } from "./identity.service";
 import { AnalyticsWorker } from "./analytics.processor";
 import { AnalyticsService } from "./analytics.service";
+import { MetricsComputeService } from "./metrics-compute.service";
 import { AdSpendSyncService } from "./spend-sync/ad-spend-sync.service";
 import { GoogleSpendSyncService } from "./spend-sync/google-spend-sync.service";
 import { MetaSpendSyncService } from "./spend-sync/meta-spend-sync.service";
@@ -18,7 +19,7 @@ import { TiktokSpendSyncService } from "./spend-sync/tiktok-spend-sync.service";
 @Module({
   imports: [IntegrationsModule, BullModule.registerQueue({ name: ANALYTICS_QUEUE }, { name: ANALYTICS_FAILED_QUEUE })],
   controllers: [AnalyticsController, AdminAnalyticsController, AdminCustomer360Controller],
-  providers: [AnalyticsService, AnalyticsWorker, IdentityService, AnalyticsReportsService, Customer360Service, SpendCurrencyService, MetaSpendSyncService, GoogleSpendSyncService, TiktokSpendSyncService, PinterestSpendSyncService, AdSpendSyncService],
+  providers: [AnalyticsService, AnalyticsWorker, IdentityService, AnalyticsReportsService, Customer360Service, SpendCurrencyService, MetaSpendSyncService, GoogleSpendSyncService, TiktokSpendSyncService, PinterestSpendSyncService, AdSpendSyncService, MetricsComputeService],
   exports: [AnalyticsService, IdentityService],
 })
 export class AnalyticsModule {}
