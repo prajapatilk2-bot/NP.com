@@ -126,6 +126,7 @@ model Product {
   shortDescription String?
   isActive         Boolean  @default(true)
   isFeatured       Boolean  @default(false)
+  isGiftProduct    Boolean  @default(false)
   metaTitle        String?
   /// Used by the packaging bin-packing algorithm; products without dimensions need manual packaging.
   lengthCm         Float?
@@ -154,6 +155,7 @@ model Product {
   visitorEvents    VisitorEvent[]
   adCreatives      AdCreative[]
   recoTargets      ProductRecommendationScore[] @relation("RecoTarget")
+  birthdayBundleItems BirthdayBundleItem[]
 
   @@index([slug])
   @@index([isActive])
@@ -282,6 +284,7 @@ model Customer {
   isActive         Boolean  @default(true)
   marketingConsent Boolean  @default(false)
   whatsappConsent  Boolean  @default(false)
+  dateOfBirth      DateTime?
   metadata         Json     @default("{}")
   /// Predictive analytics (recomputed nightly): churn risk 0-100 (100 = highest), predicted lifetime value in INR, RFM inputs and segment.
   churnScore           Float?
@@ -310,6 +313,7 @@ model Customer {
   consentRecords      ConsentRecord[]
   whatsappMessages    WhatsAppMessage[]
   workflowEnrollments WorkflowEnrollment[]
+  birthdayGiftOrders  BirthdayGiftOrder[]
 
   @@index([email])
   @@index([phone])
@@ -426,6 +430,7 @@ model Order {
   metadata          Json              @default("{}")
   /// PREPAID (Razorpay), COD (full cash on delivery) or PARTIAL_COD (token paid upfront, rest on delivery).
   paymentMethod     String            @default("PREPAID")
+  orderType         String            @default("STANDARD")
   utmSource         String?
   utmMedium         String?
   utmCampaign       String?
@@ -1881,4 +1886,130 @@ model MetricsAlertRule {
   cooldownHours Int         @default(24)
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
+}
+
+// ── Product Authentication ──────────────────────────────────────────────────
+
+enum AuthBatchStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum AuthCodeStatus {
+  UNVERIFIED
+  VERIFIED
+  FLAGGED
+  EXPIRED
+}
+
+enum ScanResult {
+  AUTHENTIC
+  ALREADY_VERIFIED
+  EXPIRED
+  INVALID
+  SUSPICIOUS
+}
+
+model ProductAuthBatch {
+  id             String          @id @default(cuid())
+  name           String
+  skuId          String?
+  productionDate DateTime
+  shelfLifeDays  Int             @default(730)
+  bufferDays     Int             @default(90)
+  expiresAt      DateTime
+  codeCount      Int
+  verifiedCount  Int             @default(0)
+  flaggedCount   Int             @default(0)
+  status         AuthBatchStatus @default(ACTIVE)
+  createdBy      String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  codes          ProductAuthCode[]
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model ProductAuthCode {
+  id                   String          @id @default(cuid())
+  batchId              String
+  batch                ProductAuthBatch @relation(fields: [batchId], references: [id])
+  codeHash             String          @unique
+  status               AuthCodeStatus  @default(UNVERIFIED)
+  scanCount            Int             @default(0)
+  firstVerifiedAt      DateTime?
+  firstVerifiedIp      String?
+  firstVerifiedCountry String?
+  firstVerifiedCity    String?
+  lastScannedAt        DateTime?
+  createdAt            DateTime        @default(now())
+  scanLogs             AuthScanLog[]
+  @@index([batchId])
+  @@index([status])
+}
+
+model AuthScanLog {
+  id        String          @id @default(cuid())
+  codeId    String
+  code      ProductAuthCode @relation(fields: [codeId], references: [id])
+  ip        String?
+  country   String?
+  city      String?
+  userAgent String?
+  result    ScanResult
+  scannedAt DateTime        @default(now())
+  @@index([codeId])
+  @@index([scannedAt])
+}
+
+// ── Birthday Gift Automation ────────────────────────────────────────────────
+
+enum BirthdayGiftStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  SKIPPED
+  CANCELLED
+}
+
+model BirthdayGiftConfig {
+  id                 String               @id @default(cuid())
+  enabled            Boolean              @default(false)
+  daysBeforeBirthday Int                  @default(7)
+  reminderHours      Int                  @default(48)
+  skipAfterHours     Int                  @default(72)
+  messageTemplate    String               @default("🎁 Hi {{name}}, your birthday is in {{days}} days! We have a special gift for you. Confirm your delivery address here: {{link}}")
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  bundleItems        BirthdayBundleItem[]
+}
+
+model BirthdayBundleItem {
+  id        String             @id @default(cuid())
+  configId  String
+  config    BirthdayGiftConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product            @relation(fields: [productId], references: [id])
+  quantity  Int                @default(1)
+  @@unique([configId, productId])
+}
+
+model BirthdayGiftOrder {
+  id               String              @id @default(cuid())
+  customerId       String
+  customer         Customer            @relation(fields: [customerId], references: [id])
+  birthdayYear     Int
+  status           BirthdayGiftStatus  @default(PENDING_CONFIRMATION)
+  confirmedAddress Json?
+  messageSentAt    DateTime?
+  reminderSentAt   DateTime?
+  tokenExpiresAt   DateTime?
+  confirmedAt      DateTime?
+  skippedAt        DateTime?
+  orderId          String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  @@unique([customerId, birthdayYear])
+  @@index([status])
+  @@index([tokenExpiresAt])
 }
