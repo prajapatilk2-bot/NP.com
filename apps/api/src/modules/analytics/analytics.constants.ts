@@ -16,3 +16,4 @@ export interface AnalyticsJobData {
   userAgent: string | null;
   occurredAt: string;
 }
+export const ROAS_QUEUE = "roas-metrics";
