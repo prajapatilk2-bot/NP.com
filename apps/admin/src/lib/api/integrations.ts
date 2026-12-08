@@ -60,6 +60,7 @@ export const PLATFORMS: PlatformDef[] = [
     sections: [{ title: "TikTok credentials", fields: [
       { key: "integration.tiktok_pixel_id", label: "Pixel ID", hint: "Public. The browser pixel loads from NEXT_PUBLIC_TIKTOK_PIXEL_ID at build time." },
       { key: "integration.tiktok_access_token", label: "Events API Access Token", secret: true },
+      { key: "integration.tiktok_advertiser_id", label: "Advertiser ID", hint: "Needed to sync ad spend for the ROAS report. Public identifier." },
     ] }],
   },
   {

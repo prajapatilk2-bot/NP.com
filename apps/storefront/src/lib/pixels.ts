@@ -75,3 +75,7 @@ export function pintrkTrack(event: string, params?: Record<string, unknown>): vo
 export function pintrkPage(): void {
   try { if (live() && PINTEREST_PIXEL_ID) window.pintrk?.("page"); } catch { /* ignore */ }
 }
+
+/** Admin-configured pixel id (Settings) wins; the NEXT_PUBLIC_* build-time id is the fallback. Always validated. */
+export const resolvePixelId = (fromSettings: string | undefined, fromEnv: string | undefined): string =>
+  clean(fromSettings ?? "") || clean(fromEnv) || "";

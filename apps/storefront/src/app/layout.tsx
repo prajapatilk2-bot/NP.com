@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Syne } from "next/font/google";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Suspense, type ReactNode } from "react";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { Footer } from "@/components/layout/Footer";
@@ -19,24 +19,66 @@ import { RecoSettingsProvider } from "@/context/RecoSettingsContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { getCategories } from "@/lib/api/categories";
 import { getMenu } from "@/lib/api/cms";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { WhatsAppWidget } from "@/components/layout/WhatsAppWidget";
+import { DEFAULT_PUBLIC_SETTINGS, getPublicSettings } from "@/lib/api/public-settings";
+import { brandCss, isHex } from "@/lib/brand";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const syne = Syne({ subsets: ["latin"], weight: ["400", "600", "700", "800"], variable: "--font-syne", display: "swap" });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: { default: `${SITE_NAME} — Premium Sports Nutrition`, template: `%s | ${SITE_NAME}` },
-  description: SITE_DESCRIPTION,
-  openGraph: { type: "website", siteName: SITE_NAME, title: SITE_NAME, description: SITE_DESCRIPTION, url: SITE_URL, locale: "en_IN" },
-  twitter: { card: "summary_large_image", title: SITE_NAME, description: SITE_DESCRIPTION },
-  robots: { index: true, follow: true },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getPublicSettings();
+  const storeName = settings["store.name"] || SITE_NAME;
+  const tagline = settings["store.tagline"] || "Premium Sports Nutrition";
+  const description = settings["store.description"] || DEFAULT_PUBLIC_SETTINGS["store.description"];
+  const ogImage = settings["brand.og_image_url"];
+  const favicon = settings["brand.favicon_url"];
+  const card = settings["seo.twitter_card"] === "summary" ? "summary" : "summary_large_image";
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: { default: `${storeName} — ${tagline}`, template: settings["seo.title_template"] || `%s | ${storeName}` },
+    description,
+    openGraph: {
+      type: "website", siteName: storeName, title: storeName, description, url: SITE_URL, locale: settings["seo.og_locale"] || "en_IN",
+      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+    },
+    twitter: {
+      card, title: storeName, description,
+      ...(settings["seo.twitter_site"] ? { site: settings["seo.twitter_site"] } : {}),
+      ...(ogImage ? { images: [ogImage] } : {}),
+    },
+    icons: favicon ? { icon: favicon, shortcut: favicon } : undefined,
+    robots: { index: true, follow: true },
+  };
+}
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#FF6B00" };
+export async function generateViewport(): Promise<Viewport> {
+  const settings = await getPublicSettings();
+  const p = settings["brand.primary_color"];
+  return { width: "device-width", initialScale: 1, themeColor: isHex(p) ? p : "#FF6B00" };
+}
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
+  const settings = await getPublicSettings();
+  const isStaffPreview = (await cookies()).get("np-staff-preview")?.value === "1";
+
+  // Maintenance mode: every storefront page shows the notice (API routes are unaffected). The default is OPEN, so an API outage never takes the shop down.
+  if (settings["store.status"] === "MAINTENANCE" && !isStaffPreview) {
+    return (
+      <html lang="en-IN" className={`${inter.variable} ${syne.variable}`}>
+        <body className="flex min-h-screen items-center justify-center bg-zinc-50 p-6 text-center font-sans">
+          <div>
+            <p className="text-4xl" aria-hidden>🛠️</p>
+            <h1 className="mt-4 text-2xl font-bold">Maintenance Mode</h1>
+            <p className="mt-2 max-w-md text-zinc-500">{settings["store.maintenance_msg"] || "We'll be back shortly."}</p>
+          </div>
+        </body>
+      </html>
+    );
+  }
+
   // Never blocks rendering: if the API is down the menus are simply empty.
   const { data } = await getCategories();
   const categories = data ?? [];
@@ -46,8 +88,16 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const flashSales = (await getActiveFlashSales().then((r) => r.data ?? []).catch(() => []));
   // Per-request CSP nonce set by middleware (x-nonce). Reading headers() makes the layout dynamic — fetch-level caching still applies.
   const nonce = headers().get("x-nonce") ?? undefined;
+  const brand = brandCss(settings["brand.primary_color"], settings["brand.accent_color"]);
+  const headScripts = settings["analytics.custom_head_scripts"], bodyScripts = settings["analytics.custom_body_end_scripts"];
+  const waNumber = settings["social.whatsapp_number"] || settings["store.whatsapp_number"];
   return (
     <html lang="en-IN" className={`${inter.variable} ${syne.variable}`}>
+      <head>
+        {brand && <style nonce={nonce} dangerouslySetInnerHTML={{ __html: brand }} />}
+        {/* Admin-authored snippets (Settings → Analytics). Same nonce as the other scripts so the CSP allows them. */}
+        {headScripts && <script nonce={nonce} dangerouslySetInnerHTML={{ __html: headScripts }} />}
+      </head>
       <body>
         <ToastProvider>
           <FlashSaleProvider sales={flashSales}>
@@ -55,9 +105,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <CartProvider>
             <RecoSettingsProvider>
               <AnnouncementBar menu={hm} />
-              <Header categories={categories} menu={hm} mobileMenu={mm} />
+              <Header settings={settings} categories={categories} menu={hm} mobileMenu={mm} />
               <main id="main">{children}</main>
-              <Footer categories={categories} menu={fm} />
+              <Footer settings={settings} categories={categories} menu={fm} />
               <MobileQuickBar menu={mm} />
               <CartDrawer />
               <PageViewTracker />
@@ -67,7 +117,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </AuthProvider>
           </FlashSaleProvider>
         </ToastProvider>
-        <Suspense fallback={null}><ScriptsLoader nonce={nonce} /></Suspense>
+        {settings["social.show_whatsapp_widget"] === "true" && !!waNumber && <WhatsAppWidget number={waNumber} />}
+        <Suspense fallback={null}>
+          <ScriptsLoader nonce={nonce} ga4Id={settings["analytics.ga4_id"]} gtmId={settings["analytics.gtm_id"]} fbPixelId={settings["analytics.facebook_pixel_id"]} hotjarId={settings["analytics.hotjar_id"]} clarityId={settings["analytics.clarity_id"]} />
+        </Suspense>
+        {bodyScripts && <script nonce={nonce} dangerouslySetInnerHTML={{ __html: bodyScripts }} />}
         <ConsentBanner />
       </body>
     </html>

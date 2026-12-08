@@ -11,7 +11,7 @@ const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1"
 // (convenient for dev/CMS-managed URLs) — set NEXT_PUBLIC_IMAGE_HOSTS in production.
 const hosts = (process.env.NEXT_PUBLIC_IMAGE_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
 const remotePatterns = hosts.length
-  ? hosts.map((hostname) => ({ protocol: "https", hostname }))
+  ? [...new Set([...hosts, "res.cloudinary.com"])].map((hostname) => ({ protocol: "https", hostname })) // admin uploads (logo etc.) are served from Cloudinary
   : [{ protocol: "https", hostname: "**" }];
 try {
   const u = new URL(apiUrl);

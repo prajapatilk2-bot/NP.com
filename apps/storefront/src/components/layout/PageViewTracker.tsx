@@ -21,5 +21,13 @@ export function PageViewTracker() {
       }
     } catch { /* never affects the page */ }
   }, [pathname]);
+  // Heartbeat: a visitor who stays on one page (reading, watching) would otherwise drop out of the admin "live" view after 5 minutes.
+  // Only fires while the tab is visible, so background tabs do not keep a session alive or pile up events.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") track("PAGE_VIEW", { path: pathname, heartbeat: true });
+    }, 2 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [pathname]);
   return null;
 }

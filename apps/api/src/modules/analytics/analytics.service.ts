@@ -74,6 +74,14 @@ export class AnalyticsService {
    * so cart/checkout/storefront latency and availability are unaffected by analytics.
    */
   ingest(dto: IngestEventDto, meta: { ip?: string; userAgent?: string; customerId?: string; adCookies?: { fbp?: string; fbc?: string; ttclid?: string } | null }): void {
+    // Heartbeat (storefront keep-alive): no event row, no queue job, no ad-platform forwarding, no pageCount/eventCount change.
+    // It only moves lastSeenAt/currentPage on a session that already exists, keeping the visitor inside the live window.
+    if (dto.properties?.heartbeat === true) {
+      void this.prisma.visitorSession
+        .updateMany({ where: { sessionId: dto.sessionId }, data: { lastSeenAt: new Date(), currentPage: pathOf(dto.pageUrl.slice(0, 2048)) } })
+        .catch((e: Error) => this.logger.warn(`heartbeat update failed: ${e.message}`));
+      return;
+    }
     let job: AnalyticsJobData | undefined;
     try {
       const consent = dto.consentGiven;
