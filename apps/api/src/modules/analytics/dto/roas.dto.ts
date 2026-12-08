@@ -38,10 +38,10 @@ export class CreateAlertRuleDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(64) campaignId?: string;
   @ApiProperty({ enum: ["BELOW", "ABOVE"] }) @IsIn(["BELOW", "ABOVE"]) condition!: "BELOW" | "ABOVE";
   @ApiProperty({ description: "roi and acos in percent, cpa in rupees, others as a multiple (e.g. 2.5 = 2.5x)" }) @Type(() => Number) @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(-1_000_000) @Max(1_000_000) threshold!: number;
-  @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(30) windowDays: number = 1;
+  @ApiPropertyOptional({ default: 1, description: "Defaults to 1 on create" }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(30) windowDays?: number;
   @ApiProperty({ enum: ["email", "whatsapp"], isArray: true }) @IsArray() @ArrayMinSize(1) @ArrayUnique() @IsIn(["email", "whatsapp"], { each: true }) channels!: string[];
   @ApiProperty({ description: "Email addresses and/or WhatsApp numbers" }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @IsString({ each: true }) @MaxLength(120, { each: true }) recipients!: string[];
-  @ApiPropertyOptional({ default: 24 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(168) cooldownHours: number = 24;
+  @ApiPropertyOptional({ default: 24, description: "Defaults to 24 on create" }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(168) cooldownHours?: number;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
 }
 

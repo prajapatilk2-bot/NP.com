@@ -23,7 +23,7 @@ import { TiktokSpendSyncService } from "./spend-sync/tiktok-spend-sync.service";
 
 @Module({
   imports: [IntegrationsModule, WhatsAppModule, BullModule.registerQueue({ name: ANALYTICS_QUEUE }, { name: ANALYTICS_FAILED_QUEUE }, { name: ROAS_QUEUE })],
-  controllers: [AnalyticsController, AdminAnalyticsController, AdminCustomer360Controller],
+  controllers: [AnalyticsController, AdminAnalyticsController, AdminCustomer360Controller, RoasController],
   providers: [AnalyticsService, AnalyticsWorker, IdentityService, AnalyticsReportsService, Customer360Service, SpendCurrencyService, MetaSpendSyncService, GoogleSpendSyncService, TiktokSpendSyncService, PinterestSpendSyncService, AdSpendSyncService, MetricsComputeService, AlertCheckerService, RoasReportsService, RoasPipelineService, RoasSchedulerService, RoasProcessor],
   exports: [AnalyticsService, IdentityService],
 })

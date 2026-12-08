@@ -61,7 +61,7 @@ export class RoasController {
   @ApiDoc("Create an alert rule", { status: 201, errors: [400, 401, 403] })
   create(@Body() dto: CreateAlertRuleDto) {
     const recipients = checkRecipients(dto.channels, dto.recipients);
-    return this.prisma.metricsAlertRule.create({ data: { name: dto.name, metric: dto.metric, platform: dto.platform ?? null, campaignId: dto.campaignId ?? null, condition: dto.condition, threshold: dto.threshold, windowDays: dto.windowDays, channels: dto.channels, recipients, cooldownHours: dto.cooldownHours, isActive: dto.isActive ?? true } });
+    return this.prisma.metricsAlertRule.create({ data: { name: dto.name, metric: dto.metric, platform: dto.platform ?? null, campaignId: dto.campaignId ?? null, condition: dto.condition, threshold: dto.threshold, windowDays: dto.windowDays ?? 1, channels: dto.channels, recipients, cooldownHours: dto.cooldownHours ?? 24, isActive: dto.isActive ?? true } });
   }
 
   @Roles(...ADMIN_WRITE) @Patch("alerts/:id")
