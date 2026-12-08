@@ -339,6 +339,15 @@ async function main() {
   await seedSeo();
   await seedMobile();
   await seedShipping();
+
+  // Birthday automation settings
+  for (const [key, value] of Object.entries({
+    "automation.birthday_enabled": "false",
+    "automation.shipping_enabled": "true",
+  })) {
+    await prisma.settings.upsert({ where: { key }, update: {}, create: { key, value } });
+  }
+
   console.log("Seed complete.");
 }
 

@@ -52,6 +52,8 @@ import { ProvidersModule } from "./modules/providers/providers.module";
 import { AdminUsersModule } from "./modules/admin-users/admin-users.module";
 import { SmsModule } from "./modules/sms/sms.module";
 import { UploadsModule } from "./modules/uploads/uploads.module";
+import { ProductAuthModule } from "./modules/product-auth/product-auth.module";
+import { BirthdayAutomationModule } from "./modules/birthday-automation/birthday-automation.module";
 
 @Module({
   controllers: [HealthController],
@@ -105,6 +107,8 @@ import { UploadsModule } from "./modules/uploads/uploads.module";
     ShippingModule,
     MobileModule,
     AdminUsersModule,
+    ProductAuthModule,
+    BirthdayAutomationModule,
   ],
   providers: [
     // Order matters: rate limit → authenticate → authorise.

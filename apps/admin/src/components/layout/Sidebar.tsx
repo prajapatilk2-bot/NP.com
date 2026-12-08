@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BarChart3, Gauge, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, MessageCircle, MessageSquareQuote, Package, Radio, ScrollText, Settings, ShoppingCart, Search, Sparkles, Tag, TrendingUp, Target, Users, Warehouse, Truck, PackageCheck, AlertTriangle, RotateCcw, Phone, MapPin, Workflow, X, Star, PenLine, Moon, Bell, UserCog } from "lucide-react";
+import { Activity, BarChart3, Gauge, Gift, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, MessageCircle, MessageSquareQuote, Package, Radio, ScrollText, Settings, ShieldCheck, ShoppingCart, Search, Sparkles, Tag, TrendingUp, Target, Users, Warehouse, Truck, PackageCheck, AlertTriangle, RotateCcw, Phone, MapPin, Workflow, X, Star, PenLine, Moon, Bell, UserCog } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
@@ -39,6 +39,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Marketing", items: [{ href: "/automation", label: "Automation", icon: Workflow, roles: WRITERS }, { href: "/automation/whatsapp", label: "WhatsApp", icon: MessageCircle, roles: ADMINS }, { href: "/seo", label: "SEO", icon: Search, roles: WRITERS }, { href: "/blog", label: "Blog", icon: PenLine }, { href: "/testimonials", label: "Testimonials", icon: MessageSquareQuote }, { href: "/sleeping-ads", label: "Sleeping Ads", icon: Moon, roles: WRITERS }] },
   { group: "Content", items: [{ href: "/cms/pages", label: "CMS Pages", icon: FileText }, { href: "/cms/banners", label: "Banners", icon: ImageIcon }, { href: "/cms/navigation", label: "Navigation", icon: Menu }] },
   { group: "Growth", items: [{ href: "/analytics", label: "Analytics", icon: BarChart3 }, { href: "/analytics/live", label: "Live", icon: Radio, roles: WRITERS }, { href: "/analytics/roas", label: "ROAS & ROI", icon: Gauge }, { href: "/analytics/predictive", label: "Predictive", icon: TrendingUp, roles: WRITERS }] },
+  { group: "Automations", items: [{ href: "/birthday-automation", label: "Birthday Automation", icon: Gift, roles: WRITERS }, { href: "/product-auth", label: "Auth Codes", icon: ShieldCheck, roles: WRITERS }] },
   { group: "Security", items: [{ href: "/security", label: "Security", icon: Bell, roles: ADMINS }] },
   { group: "Settings", items: [{ href: "/team", label: "Team", icon: UserCog, roles: ADMINS }, { href: "/integrations", label: "Integrations", icon: Plug, roles: ADMINS }, { href: "/settings", label: "Settings", icon: Settings, roles: ADMINS }, { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, roles: ADMINS }] },
 ];
