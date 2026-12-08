@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, InternalServerErrorException, Param, Post, Query, Req } from "@nestjs/common";
+import { createHmac } from "crypto";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { ADMIN_READ } from "../../common/constants/roles";
@@ -142,5 +143,25 @@ export class AdminCustomer360Controller {
   @ApiDoc("Interleaved orders and visitor events, newest first", { errors: [400, 401, 403, 404] })
   journey(@Param() { id }: IdParamDto, @Query() q: JourneyQueryDto) {
     return this.c360.journey(id, q.limit, q.before);
+  }
+}
+
+/**
+ * Staff preview of the storefront while it is in maintenance mode. Issues a short-lived HMAC token that the storefront redeems at
+ * /api/staff-preview (valid 5 minutes there) to set a preview cookie. Needs the same STAFF_PREVIEW_SECRET on the API and the storefront.
+ */
+@ApiTags("Admin / Storefront preview")
+@ApiBearerAuth()
+@Roles(...ADMIN_READ)
+@Controller("admin")
+export class StaffPreviewController {
+  @Post("staff-preview-token") @HttpCode(200)
+  @ApiDoc("Signed, short-lived token for previewing the storefront during maintenance mode", { status: 200, errors: [401, 403, 500] })
+  staffPreviewToken(): { token: string } {
+    const secret = process.env.STAFF_PREVIEW_SECRET;
+    if (!secret) throw new InternalServerErrorException("STAFF_PREVIEW_SECRET not set");
+    const ts = Date.now().toString();
+    const mac = createHmac("sha256", secret).update(`staff-preview:${ts}`).digest("hex");
+    return { token: `${mac}|${ts}` };
   }
 }

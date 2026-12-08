@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Syne } from "next/font/google";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Suspense, type ReactNode } from "react";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { Footer } from "@/components/layout/Footer";
@@ -62,9 +62,10 @@ export async function generateViewport(): Promise<Viewport> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const settings = await getPublicSettings();
+  const isStaffPreview = (await cookies()).get("np-staff-preview")?.value === "1";
 
   // Maintenance mode: every storefront page shows the notice (API routes are unaffected). The default is OPEN, so an API outage never takes the shop down.
-  if (settings["store.status"] === "MAINTENANCE") {
+  if (settings["store.status"] === "MAINTENANCE" && !isStaffPreview) {
     return (
       <html lang="en-IN" className={`${inter.variable} ${syne.variable}`}>
         <body className="flex min-h-screen items-center justify-center bg-zinc-50 p-6 text-center font-sans">
