@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Heart, Menu, Search, ShoppingBag, User, X } from "lucide-react";
@@ -7,6 +8,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { cn } from "@/lib/cn";
+import type { PublicSettings } from "@/lib/api/public-settings";
+import { safeImageUrl } from "@/lib/brand";
 import { SITE_NAME } from "@/lib/site";
 import { cfg, navItems } from "@/lib/nav";
 import type { Category, NavMenu } from "@/types/api";
@@ -14,7 +17,7 @@ import { NavLink } from "./NavLink";
 import { MobileNav } from "./MobileNav";
 
 /** Sticky header: transparent over the home hero, solid white after scroll / on other pages. */
-export function Header({ categories, menu, mobileMenu }: { categories: Category[]; menu?: NavMenu | null; mobileMenu?: NavMenu | null }) {
+export function Header({ settings, categories, menu, mobileMenu }: { settings: PublicSettings; categories: Category[]; menu?: NavMenu | null; mobileMenu?: NavMenu | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const { itemCount, setDrawerOpen } = useCart();
@@ -34,6 +37,9 @@ export function Header({ categories, menu, mobileMenu }: { categories: Category[
   useEffect(() => { setMega(false); setMobileOpen(false); setSearchOpen(false); }, [pathname]);
 
   const transparent = pathname === "/" && !scrolled && !mega && !mobileOpen;
+  const storeName = settings["store.name"] || SITE_NAME;
+  const logoUrl = safeImageUrl(settings["store.logo_url"]);
+  const activeLogo = (transparent && safeImageUrl(settings["brand.logo_dark_url"])) || logoUrl; // the dark-variant logo sits on the transparent hero
   const roots = categories.filter((c) => !c.parentId);
   const cmsItems = navItems(menu);
   const cta = cfg(menu)?.cta;
@@ -52,7 +58,13 @@ export function Header({ categories, menu, mobileMenu }: { categories: Category[
     <header className={cn("sticky top-0 z-40 transition-colors duration-200", transparent ? "bg-transparent text-white" : "bg-white text-secondary shadow-sm")}>
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
         <button type="button" aria-label="Open menu" className={cn(iconBtn, "lg:hidden")} onClick={() => setMobileOpen(true)}><Menu className="h-6 w-6" /></button>
-        <Link href="/" className="font-display text-xl font-extrabold tracking-tight">{SITE_NAME.slice(0, 5)}<span className="text-primary">{SITE_NAME.slice(5)}</span></Link>
+        <Link href="/" aria-label={storeName}>
+          {activeLogo ? (
+            <Image src={activeLogo} alt={storeName} width={140} height={40} className="h-10 w-auto object-contain" priority />
+          ) : (
+            <span className="font-display text-xl font-extrabold tracking-tight">{storeName.slice(0, 5)}<span className="text-primary">{storeName.slice(5)}</span></span>
+          )}
+        </Link>
 
         <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Primary">
           {cmsItems.length > 0 ? cmsItems.map((it) => (

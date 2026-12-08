@@ -20,12 +20,12 @@ function makeNonce(): string {
 function buildCsp(nonce: string): string {
   const scriptHosts = [
     "https://connect.facebook.net", "https://www.facebook.com", "https://www.googletagmanager.com", "https://www.google-analytics.com",
-    "https://snap.licdn.com", "https://analytics.tiktok.com", "https://s.pinimg.com", "https://bat.bing.com", "https://www.clarity.ms", "https://checkout.razorpay.com", "https://sdk.cashfree.com",
+    "https://snap.licdn.com", "https://analytics.tiktok.com", "https://s.pinimg.com", "https://bat.bing.com", "https://www.clarity.ms", "https://static.hotjar.com", "https://script.hotjar.com", "https://checkout.razorpay.com", "https://sdk.cashfree.com",
   ];
   const connectHosts = [
     API_ORIGIN, "https://www.google-analytics.com", "https://*.google-analytics.com", "https://*.analytics.google.com", "https://www.googletagmanager.com",
     "https://www.facebook.com", "https://connect.facebook.net", "https://analytics.tiktok.com", "https://ct.pinterest.com", "https://px.ads.linkedin.com",
-    "https://bat.bing.com", "https://api.razorpay.com", "https://lumberjack.razorpay.com", "https://api.cashfree.com", "https://sandbox.cashfree.com",
+    "https://bat.bing.com", "https://*.clarity.ms", "https://*.hotjar.com", "https://*.hotjar.io", "wss://*.hotjar.com", "https://api.razorpay.com", "https://lumberjack.razorpay.com", "https://api.cashfree.com", "https://sandbox.cashfree.com",
   ].filter(Boolean);
   return [
     "default-src 'self'",

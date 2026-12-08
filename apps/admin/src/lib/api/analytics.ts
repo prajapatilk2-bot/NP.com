@@ -11,7 +11,9 @@ export interface LiveSession {
   customer: { id: string; firstName: string; lastName: string } | null;
 }
 export const getLiveCount = () => apiFetch<{ count: number }>("/admin/analytics/live/count");
-export const getLive = () => apiFetch<{ count: number; sessions: LiveSession[] }>("/admin/analytics/live");
+export interface LiveData { count: number; sessions: LiveSession[] }
+export const getLive = () => apiFetch<LiveData>("/admin/analytics/live");
+export const getLiveVisitors = () => apiFetch<LiveData>("/admin/analytics/live");
 
 export interface SessionRow {
   sessionId: string; anonymousId: string; customerId: string | null; startedAt: string; lastSeenAt: string; pageCount: number; eventCount: number;

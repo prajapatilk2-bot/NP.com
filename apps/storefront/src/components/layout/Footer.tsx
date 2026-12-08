@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cfg, navItems, safeHref } from "@/lib/nav";
+import type { PublicSettings } from "@/lib/api/public-settings";
 import { SITE_NAME } from "@/lib/site";
 import type { Category, NavMenu } from "@/types/api";
 import { NavLink } from "./NavLink";
@@ -16,12 +17,28 @@ const SOCIALS: Record<string, { label: string; icon: string }> = {
 };
 const PAYMENTS: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", rupay: "RuPay", upi: "UPI", netbanking: "Net Banking", cod: "COD" };
 
-export function Footer({ categories, menu }: { categories: Category[]; menu?: NavMenu | null }) {
+export function Footer({ settings, categories, menu }: { settings: PublicSettings; categories: Category[]; menu?: NavMenu | null }) {
   const col = "text-sm text-zinc-400 hover:text-white";
   const c = cfg(menu);
   // CMS columns: top-level items are columns, their children the links. Falls back to the built-in columns when none are configured.
   const columns = navItems(menu).filter((x) => x.children.length > 0).slice(0, 4);
-  const socials = Object.entries(SOCIALS).filter(([k]) => c.social?.[k]?.enabled && /^https?:\/\//i.test(safeHref(c.social?.[k]?.url) ?? "")).map(([k, v]) => ({ ...v, key: k, url: safeHref(c.social[k].url)! }));
+  // Social links: the admin Settings (Social Media tab) are the source of truth. The CMS footer-menu socials are kept as a fallback
+  // for stores that configured them there before the Settings tab existed.
+  const SOCIAL_KEYS = [
+    { key: "social.instagram_url" as const, label: "Instagram", icon: "📸" },
+    { key: "social.facebook_url" as const, label: "Facebook", icon: "📘" },
+    { key: "social.twitter_url" as const, label: "Twitter / X", icon: "𝕏" },
+    { key: "social.youtube_url" as const, label: "YouTube", icon: "▶️" },
+    { key: "social.linkedin_url" as const, label: "LinkedIn", icon: "💼" },
+    { key: "social.pinterest_url" as const, label: "Pinterest", icon: "📌" },
+  ];
+  const waNum = settings["social.whatsapp_number"] || settings["store.whatsapp_number"];
+  const fromSettings = [
+    ...SOCIAL_KEYS.filter(({ key }) => /^https?:\/\//i.test(settings[key] || "")).map(({ key, label, icon }) => ({ key, label, icon, url: settings[key] })),
+    ...(waNum && /^\+?\d[\d\s\-()]{7,}$/.test(waNum.trim()) ? [{ key: "wa", label: "WhatsApp", icon: "💬", url: `https://wa.me/${waNum.replace(/[^+\d]/g, "").replace(/^\+/, "")}` }] : []),
+  ];
+  const fromCms = Object.entries(SOCIALS).filter(([k]) => c.social?.[k]?.enabled && /^https?:\/\//i.test(safeHref(c.social?.[k]?.url) ?? "")).map(([k, v]) => ({ ...v, key: k, url: safeHref(c.social[k].url)! }));
+  const socials = fromSettings.length ? fromSettings : fromCms;
   const ct = c.contact ?? {};
   const contact = [
     ct.showAddress !== false && typeof ct.address === "string" && ct.address.trim() ? { k: "a", node: <span className="whitespace-pre-line">{ct.address}</span> } : null,
@@ -35,7 +52,7 @@ export function Footer({ categories, menu }: { categories: Category[]; menu?: Na
     <footer className="mt-20 bg-secondary text-white">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
         <div>
-          <p className="font-display text-2xl font-extrabold">{SITE_NAME.slice(0, 5)}<span className="text-primary">{SITE_NAME.slice(5)}</span></p>
+          <p className="font-display text-2xl font-extrabold">{(settings["store.name"] || SITE_NAME).slice(0, 5)}<span className="text-primary">{(settings["store.name"] || SITE_NAME).slice(5)}</span></p>
           <p className="mt-3 max-w-xs text-sm text-zinc-400">Premium, lab-tested sports nutrition for every Indian athlete.</p>
           {contact.length > 0 && <ul className="mt-4 space-y-1.5 text-sm text-zinc-400">{contact.map((x) => <li key={x.k}>{x.node}</li>)}</ul>}
           {socials.length > 0 && (
