@@ -10,7 +10,7 @@ export function CategoryTiles({ categories }: { categories: Category[] }) {
       <ul className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4">
         {categories.slice(0, 8).map((c) => (
           <li key={c.id}>
-            <Link href={`/category/${c.slug}`} className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-secondary">
+            <Link href={`/shop/${c.slug}`} className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-secondary">
               <SafeImage src={c.imageUrl} alt="" fill sizes="(min-width: 768px) 25vw, 50vw" className="object-cover opacity-70 transition-transform duration-300 group-hover:scale-105" />
               <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 font-display font-bold text-white">{c.name}</span>
             </Link>

@@ -36,6 +36,12 @@ const nextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "2mb" },
   },
+  async redirects() {
+    return [
+      // Legacy /category/:slug → /shop/:slug (308 Permanent)
+      { source: "/category/:slug", destination: "/shop/:slug", permanent: true },
+    ];
+  },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },

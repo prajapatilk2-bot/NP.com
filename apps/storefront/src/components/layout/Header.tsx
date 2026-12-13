@@ -86,9 +86,9 @@ export function Header({ settings, categories, menu, mobileMenu }: { settings: P
                 <div className="grid grid-cols-2 gap-6 rounded-2xl bg-white p-6 text-secondary shadow-xl ring-1 ring-zinc-100">
                   {roots.map((c) => (
                     <div key={c.id}>
-                      <Link href={`/category/${c.slug}`} className="font-display font-bold hover:text-primary">{c.name}</Link>
+                      <Link href={`/shop/${c.slug}`} className="font-display font-bold hover:text-primary">{c.name}</Link>
                       <ul className="mt-2 space-y-1">
-                        {(c.children ?? []).map((ch) => <li key={ch.id}><Link href={`/category/${ch.slug}`} className="text-sm text-zinc-600 hover:text-primary">{ch.name}</Link></li>)}
+                        {(c.children ?? []).map((ch) => <li key={ch.id}><Link href={`/shop/${c.slug}/${ch.slug}`} className="text-sm text-zinc-600 hover:text-primary">{ch.name}</Link></li>)}
                       </ul>
                     </div>
                   ))}

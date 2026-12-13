@@ -52,7 +52,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       {productSchema({ name: p.name, description: p.shortDescription ?? p.metaDescription, images: p.images.map((i) => i.url), sku: p.variants[0]?.sku, minPrice: p.minPrice === null ? null : toNumber(p.minPrice), maxPrice: p.maxPrice === null ? null : toNumber(p.maxPrice), offerCount: p.variants.length, inStock: inStockVariants.length > 0, rating: p.averageRating != null && (p.reviewCount ?? 0) > 0 ? { value: p.averageRating, count: p.reviewCount ?? 0 } : null }, url)}
       {faq.length > 0 && faqSchema(faq)}
-      <Breadcrumb items={[{ label: "Home", href: "/" }, ...(cat ? [{ label: cat.name, href: `/category/${cat.slug}` }] : [{ label: "Products", href: "/products" }]), { label: p.name }]} />
+      <Breadcrumb items={[{ label: "Home", href: "/" }, ...(cat ? [{ label: cat.name, href: `/shop/${cat.slug}` }] : [{ label: "Products", href: "/products" }]), { label: p.name }]} />
       <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-12">
         <ProductImageGallery images={p.images} name={p.name} />
         <div className="space-y-5">

@@ -46,10 +46,10 @@ export function MobileNav({ open, onOpenChange, categories, menu }: { open: bool
             <Link href="/products" onClick={close} className={link}>All Products</Link>
             {categories.map((c) => (
               <div key={c.id} className="border-t border-zinc-100">
-                <Link href={`/category/${c.slug}`} onClick={close} className={link}>{c.name}</Link>
+                <Link href={`/shop/${c.slug}`} onClick={close} className={link}>{c.name}</Link>
                 {(c.children ?? []).length > 0 && (
                   <ul className="mb-2 ml-3 space-y-1 border-l border-zinc-200 pl-4">
-                    {c.children!.map((ch) => <li key={ch.id}><Link href={`/category/${ch.slug}`} onClick={close} className="block py-1.5 text-zinc-600 hover:text-primary">{ch.name}</Link></li>)}
+                    {c.children!.map((ch) => <li key={ch.id}><Link href={`/shop/${c.slug}/${ch.slug}`} onClick={close} className="block py-1.5 text-zinc-600 hover:text-primary">{ch.name}</Link></li>)}
                   </ul>
                 )}
               </div>
