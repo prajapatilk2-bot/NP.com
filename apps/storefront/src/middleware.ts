@@ -70,6 +70,9 @@ export function middleware(req: NextRequest) {
   // enforcing policy would silently break tracking or checkout. Violations show in the browser console; once clean over a full release
   // cycle (check every pixel + the Razorpay flow), rename the header to `Content-Security-Policy` to enforce.
   res.headers.set("Content-Security-Policy-Report-Only", csp);
+  // Enforced (unlike the report-only policy above): only the admin origin may embed preview routes. Everything else stays
+  // protected by X-Frame-Options: DENY from next.config.mjs.
+  if (allowFraming) res.headers.set("Content-Security-Policy", `frame-ancestors ${ADMIN_ORIGIN || "'none'"}`);
   return res;
 }
 
