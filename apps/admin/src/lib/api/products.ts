@@ -10,7 +10,7 @@ export const getProduct = (id: string) => apiFetch<Product>(`/admin/products/${i
 export const createProduct = (input: ProductInput) => apiFetch<Product>("/admin/products", { method: "POST", body: input });
 export const updateProduct = (id: string, input: Partial<Omit<ProductInput, "variants">>) => apiFetch<Product>(`/admin/products/${id}`, { method: "PATCH", body: input });
 export const deleteProduct = (id: string) => apiFetch<unknown>(`/admin/products/${id}`, { method: "DELETE" });
-export const addImage = (id: string, img: { url: string; altText?: string; sortOrder?: number }) => apiFetch<ProductImage>(`/admin/products/${id}/images`, { method: "POST", body: img });
+export const addImage = (id: string, img: { url: string; altText?: string; sortOrder?: number; mediaId?: string | null }) => apiFetch<ProductImage>(`/admin/products/${id}/images`, { method: "POST", body: img });
 export const reorderImages = (id: string, items: { id: string; sortOrder: number }[]) => apiFetch<ProductImage[]>(`/admin/products/${id}/images/reorder`, { method: "PATCH", body: items });
 export const deleteImage = (id: string, imageId: string) => apiFetch<unknown>(`/admin/products/${id}/images/${imageId}`, { method: "DELETE" });
 export const createVariant = (id: string, v: VariantInput) => apiFetch<ProductVariant>(`/admin/products/${id}/variants`, { method: "POST", body: v });

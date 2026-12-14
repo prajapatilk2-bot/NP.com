@@ -37,7 +37,7 @@ const schema = z.object({
   isFeatured: z.boolean(),
   isActive: z.boolean(),
   variants: z.array(z.object({ id: z.string().optional(), name: z.string().trim().min(1, "Name"), sku: z.string().trim().min(1, "SKU"), price: num("Price", true), comparePrice: num("Compare price"), costPrice: num("Cost price"), weight: num("Weight"), isActive: z.boolean() })).min(1, "Add at least one variant"),
-  images: z.array(z.object({ id: z.string().optional(), url: z.string().trim().url("Enter a valid http(s) URL"), altText: z.string().max(200) })),
+  images: z.array(z.object({ id: z.string().optional(), url: z.string().trim().url("Enter a valid http(s) URL"), altText: z.string().max(200), mediaId: z.string().optional() })),
   metaTitle: z.string().max(200),
   metaDescription: z.string().max(400),
 });
@@ -52,7 +52,7 @@ function defaults(p?: Product): Values {
     name: p?.name ?? "", slug: p?.slug ?? "", shortDescription: p?.shortDescription ?? "", description: p?.description ?? "",
     categoryIds: p?.categories.map((c) => c.id) ?? [], isFeatured: p?.isFeatured ?? false, isActive: p?.isActive ?? true,
     variants: p?.variants.length ? p.variants.map((v) => ({ id: v.id, name: v.name, sku: v.sku, price: String(v.price), comparePrice: v.comparePrice == null ? "" : String(v.comparePrice), costPrice: v.costPrice == null ? "" : String(v.costPrice), weight: v.weight == null ? "" : String(v.weight), isActive: v.isActive })) : [blankVariant],
-    images: p?.images.map((i) => ({ id: i.id, url: i.url, altText: i.altText ?? "" })) ?? [],
+    images: p?.images.map((i) => ({ id: i.id, url: i.url, altText: i.altText ?? "", mediaId: undefined })) ?? [],
     metaTitle: p?.metaTitle ?? "", metaDescription: p?.metaDescription ?? "",
   };
 }
@@ -77,7 +77,7 @@ export function ProductForm({ product }: { product?: Product }) {
         const r = await createProduct({ ...base, metaTitle: v.metaTitle || undefined, metaDescription: v.metaDescription || undefined, variants: v.variants.map(variantBody) });
         if (r.error) { addToast(r.error.message, "error"); return; }
         let failed = 0;
-        for (const [i, img] of v.images.entries()) { const ir = await addImage(r.data.id, { url: img.url, altText: img.altText || undefined, sortOrder: i }); if (ir.error) failed++; }
+        for (const [i, img] of v.images.entries()) { const ir = await addImage(r.data.id, { url: img.url, altText: img.altText || undefined, sortOrder: i, mediaId: img.mediaId || null }); if (ir.error) failed++; }
         addToast(failed ? `Product created, but ${failed} image(s) failed to save` : "Product created", failed ? "error" : "success");
         router.replace(`/products/${r.data.id}/edit`);
         return;
@@ -93,7 +93,7 @@ export function ProductForm({ product }: { product?: Product }) {
       const reorder: { id: string; sortOrder: number }[] = [];
       for (const [i, img] of v.images.entries()) {
         if (img.id) reorder.push({ id: img.id, sortOrder: i });
-        else { const r = await addImage(original.id, { url: img.url, altText: img.altText || undefined, sortOrder: i }); if (r.error) errs.push(r.error.message); }
+        else { const r = await addImage(original.id, { url: img.url, altText: img.altText || undefined, sortOrder: i, mediaId: img.mediaId || null }); if (r.error) errs.push(r.error.message); }
       }
       if (reorder.length) { const r = await reorderImages(original.id, reorder); if (r.error) errs.push(r.error.message); }
       if (errs.length) addToast(`Saved with problems: ${errs.join("; ")}`, "error"); else addToast("Product saved", "success");
@@ -167,7 +167,7 @@ export function ProductForm({ product }: { product?: Product }) {
           {images.fields.length === 0 && <p className="text-sm text-zinc-500">No images yet. The first image is the main product image (thumbnail); add up to 4 more for the gallery.</p>}
           {images.fields.map((f, i) => (
             <div key={f.id} className="flex flex-wrap items-start gap-3 rounded-xl border border-zinc-200 p-3">
-              <div className="min-w-0 flex-1"><Controller control={control} name={`images.${i}.url`} render={({ field }) => <MediaField label={i === 0 ? "Main image" : `Gallery image ${i}`} value={field.value ? { externalUrl: field.value } : {}} onChange={(v) => field.onChange(v.media?.url ?? v.externalUrl ?? "")} error={errors.images?.[i]?.url?.message} />} /></div>
+              <div className="min-w-0 flex-1"><Controller control={control} name={`images.${i}.url`} render={({ field }) => <MediaField label={i === 0 ? "Main image" : `Gallery image ${i}`} value={field.value ? { externalUrl: field.value } : {}} onChange={(v) => { field.onChange(v.media?.url ?? v.externalUrl ?? ""); setValue(`images.${i}.mediaId`, v.mediaId); }} error={errors.images?.[i]?.url?.message} />} /></div>
               <div className="w-full sm:w-56"><Input label="Alt text" {...register(`images.${i}.altText`)} /></div>
               <div className="flex items-end gap-1 pt-6">
                 <Button variant="outline" size="icon" aria-label="Move up" disabled={i === 0} onClick={() => images.move(i, i - 1)}><ArrowUp className="h-4 w-4" /></Button>

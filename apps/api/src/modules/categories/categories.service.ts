@@ -5,7 +5,7 @@ import type { ReorderItemDto } from "../../common/dto/reorder.dto";
 import { slugify } from "../../common/utils/slug.util";
 import type { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
 
-type Flat = Prisma.ProductCategoryGetPayload<{ include: { _count: { select: { productMaps: true } } } }>;
+type Flat = Prisma.ProductCategoryGetPayload<{ include: { _count: { select: { productMaps: true } }; imageMedia: true } }>;
 export type CategoryNode = Flat & { children: CategoryNode[] };
 
 function buildTree(rows: Flat[]): CategoryNode[] {
@@ -28,7 +28,7 @@ export class CategoriesService {
   async tree(opts: { includeInactive?: boolean } = {}) {
     const rows = await this.prisma.productCategory.findMany({
       where: opts.includeInactive ? {} : { isActive: true },
-      include: { _count: { select: { productMaps: true } } },
+      include: { _count: { select: { productMaps: true } }, imageMedia: true },
     });
     return buildTree(rows);
   }
@@ -37,7 +37,7 @@ export class CategoriesService {
   async findBySlug(slug: string, page: PaginationDto) {
     const category = await this.prisma.productCategory.findFirst({
       where: { slug, isActive: true },
-      include: { children: { where: { isActive: true }, orderBy: { sortOrder: "asc" } } },
+      include: { children: { where: { isActive: true }, orderBy: { sortOrder: "asc" }, include: { imageMedia: true } }, imageMedia: true },
     });
     if (!category) throw new NotFoundException("Category not found");
 
