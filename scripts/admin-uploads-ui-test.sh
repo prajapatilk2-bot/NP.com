@@ -46,6 +46,9 @@ const { chromium } = require('playwright');
     const folder = u.pathname.split('/').pop(); const isVid = /clip/.test((r.postDataBuffer() || Buffer.alloc(0)).toString('latin1'));
     await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ url: `https://res.cloudinary.com/demo/${isVid ? 'video' : 'image'}/upload/${folder}/${isVid ? 'clip.mp4' : 'x.png'}`, publicId: 'x', resourceType: isVid ? 'video' : 'image', bytes: 10 }) });
   });
+  // Intercept Cloudinary image loads so preview <img> elements don't fire onError and disappear.
+  const PNG1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIABQ' + 'AABjkB6BQAAAAASUVORK5CYII=', 'base64');
+  await p.route('**/res.cloudinary.com/**', async (route) => { await route.fulfill({ status: 200, contentType: 'image/png', body: PNG1x1 }); });
   await p.locator('input[type=file]').first().setInputFiles(D + '/a.png');
   await p.waitForSelector('img[src*="res.cloudinary.com/demo/image/upload/testimonials/x.png"]', { timeout: 10000 }).catch(() => {});
   out.thumb = await p.locator('img[src*="res.cloudinary.com/demo/image/upload/testimonials/x.png"]').count();
