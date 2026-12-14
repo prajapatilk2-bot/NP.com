@@ -14,7 +14,7 @@ import useSWR from "swr";
 import { Input, Select } from "@/components/ui/FormField";
 import { unwrap } from "@/lib/api/client";
 import { listSegments } from "@/lib/api/segments";
-import { ImageUpload } from "@/components/ui/ImageUpload";
+import { MediaField } from "@/components/media/MediaField";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -53,8 +53,8 @@ function BannerModal({ banner, onClose, onSaved }: { banner: Banner | null; onCl
     <Modal open onOpenChange={(o) => !o && !isSubmitting && onClose()} title={banner ? "Edit banner" : "Add banner"} className="max-w-xl">
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-3">
         <Input label="Name" error={errors.name?.message} {...register("name")} />
-        <Controller control={control} name="imageUrl" render={({ field }) => <ImageUpload value={field.value} onChange={field.onChange} label="Image URL (desktop)" error={errors.imageUrl?.message} />} />
-        <Controller control={control} name="mobileImageUrl" render={({ field }) => <ImageUpload value={field.value} onChange={field.onChange} label="Mobile image URL (optional)" error={errors.mobileImageUrl?.message} />} />
+        <Controller control={control} name="imageUrl" render={({ field }) => <MediaField label="Image (desktop)" value={field.value ? { externalUrl: field.value } : {}} onChange={(v) => field.onChange(v.media?.url ?? v.externalUrl ?? "")} error={errors.imageUrl?.message} />} />
+        <Controller control={control} name="mobileImageUrl" render={({ field }) => <MediaField label="Mobile image (optional)" value={field.value ? { externalUrl: field.value } : {}} onChange={(v) => field.onChange(v.media?.url ?? v.externalUrl ?? "")} error={errors.mobileImageUrl?.message} />} />
         <Input label="Link URL" placeholder="/products or https://…" error={errors.linkUrl?.message} {...register("linkUrl")} />
         <Input label="Alt text" {...register("altText")} />
         <div className="grid grid-cols-2 gap-3"><Input label="Sort order" inputMode="numeric" error={errors.sortOrder?.message} {...register("sortOrder")} /><div className="flex items-end pb-2"><Controller control={control} name="isActive" render={({ field }) => <Switch label="Active" checked={field.value} onCheckedChange={field.onChange} />} /></div></div>

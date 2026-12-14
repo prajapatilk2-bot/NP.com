@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input, Select, Textarea } from "@/components/ui/FormField";
-import { ImageUpload } from "@/components/ui/ImageUpload";
+import { MediaField } from "@/components/media/MediaField";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -59,7 +59,7 @@ function CategoryModal({ editing, all, onClose, onSaved }: { editing: Category |
         <Input label="Slug" error={errors.slug?.message} {...register("slug")} />
         <Textarea label="Description" rows={2} {...register("description")} />
         <Select label="Parent category" {...register("parentId")}><option value="">None (top level)</option>{parents.map((c) => <option key={c.id} value={c.id}>{`${"— ".repeat(c.depth)}${c.name}`}</option>)}</Select>
-        <Controller control={control} name="imageUrl" render={({ field }) => <ImageUpload value={field.value} onChange={field.onChange} error={errors.imageUrl?.message} />} />
+        <Controller control={control} name="imageUrl" render={({ field }) => <MediaField label="Category image" value={field.value ? { externalUrl: field.value } : {}} onChange={(v) => field.onChange(v.media?.url ?? v.externalUrl ?? "")} error={errors.imageUrl?.message} />} />
         <Input label="Sort order" inputMode="numeric" error={errors.sortOrder?.message} {...register("sortOrder")} />
         {!cat && <><Input label="Meta title" {...register("metaTitle")} /><Textarea label="Meta description" rows={2} {...register("metaDescription")} /></>}
         <Controller control={control} name="isActive" render={({ field }) => <Switch label="Active" checked={field.value} onCheckedChange={field.onChange} />} />

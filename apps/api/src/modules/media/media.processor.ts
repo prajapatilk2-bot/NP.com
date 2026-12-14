@@ -3,8 +3,9 @@ import { Logger } from "@nestjs/common";
 import { Job } from "bull";
 import { PrismaClient } from "@nutropact/database";
 import { CloudinaryService } from "../uploads/cloudinary.service";
+import { safeFetch } from "../../common/security/ssrf.guard";
 
-interface ProcessImageJob { mediaId: string; buffer: string }
+interface ProcessImageJob { mediaId: string }
 interface Variant { w: number; url: string; format: string }
 
 const WIDTHS = [320, 640, 960, 1280, 1920];
@@ -20,11 +21,19 @@ export class MediaProcessor {
 
   @Process("process-image")
   async processImage(job: Job<ProcessImageJob>) {
-    const { mediaId, buffer: b64 } = job.data;
+    const { mediaId } = job.data;
     try {
+      const media = await this.prisma.media.findUnique({ where: { id: mediaId } });
+      if (!media) { this.log.warn(`Media ${mediaId} not found, skipping`); return; }
+
+      // Fetch original from Cloudinary — avoids passing large buffers through Redis
+      const res = await safeFetch(media.url, { timeoutMs: 30000 });
+      if (!res.ok) throw new Error(`Failed to fetch original: ${res.status}`);
+      const arrayBuf = await res.arrayBuffer();
+      const raw = Buffer.from(arrayBuf);
+
       // Dynamically import sharp so we don't crash if it's missing
       const sharp = (await import("sharp")).default;
-      const raw = Buffer.from(b64, "base64");
 
       // Auto-rotate, strip EXIF
       const img = sharp(raw).rotate();

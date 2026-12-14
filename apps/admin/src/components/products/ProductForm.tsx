@@ -10,7 +10,7 @@ import { z } from "zod";
 import { RequireRole } from "@/components/RequireRole";
 import { Button } from "@/components/ui/Button";
 import { FormField, Input, Textarea } from "@/components/ui/FormField";
-import { ImageUpload } from "@/components/ui/ImageUpload";
+import { MediaField } from "@/components/media/MediaField";
 import { RichTextEditor } from "@/components/ui/RichTextEditor";
 import { Switch } from "@/components/ui/Switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
@@ -167,7 +167,7 @@ export function ProductForm({ product }: { product?: Product }) {
           {images.fields.length === 0 && <p className="text-sm text-zinc-500">No images yet. The first image is the main product image (thumbnail); add up to 4 more for the gallery.</p>}
           {images.fields.map((f, i) => (
             <div key={f.id} className="flex flex-wrap items-start gap-3 rounded-xl border border-zinc-200 p-3">
-              <div className="min-w-0 flex-1"><Controller control={control} name={`images.${i}.url`} render={({ field }) => <ImageUpload folder="products" label={i === 0 ? "Main image" : `Gallery image ${i}`} value={field.value} onChange={field.onChange} error={errors.images?.[i]?.url?.message} />} /></div>
+              <div className="min-w-0 flex-1"><Controller control={control} name={`images.${i}.url`} render={({ field }) => <MediaField label={i === 0 ? "Main image" : `Gallery image ${i}`} value={field.value ? { externalUrl: field.value } : {}} onChange={(v) => field.onChange(v.media?.url ?? v.externalUrl ?? "")} error={errors.images?.[i]?.url?.message} />} /></div>
               <div className="w-full sm:w-56"><Input label="Alt text" {...register(`images.${i}.altText`)} /></div>
               <div className="flex items-end gap-1 pt-6">
                 <Button variant="outline" size="icon" aria-label="Move up" disabled={i === 0} onClick={() => images.move(i, i - 1)}><ArrowUp className="h-4 w-4" /></Button>

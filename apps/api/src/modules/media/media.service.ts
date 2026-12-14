@@ -4,6 +4,7 @@ import { Queue } from "bull";
 import { PrismaClient, MediaKind, MediaSource } from "@nutropact/database";
 import { CloudinaryService } from "../uploads/cloudinary.service";
 import { safeFetch } from "../../common/security/ssrf.guard";
+import { sniff } from "../uploads/file-sniff";
 
 export interface MediaVariant { w: number; url: string; format: string }
 
@@ -22,10 +23,12 @@ export class MediaService {
     sizeBytes: number,
     uploadedBy: string | undefined,
   ) {
-    const kind = mimeType.startsWith("video/") ? MediaKind.VIDEO : MediaKind.IMAGE;
+    // Magic-byte validation — never trust the client-supplied MIME type
+    const sniffed = sniff(buffer);
+    if (!sniffed) throw new BadRequestException("Unsupported file type");
+    const kind = sniffed.kind === "video" ? MediaKind.VIDEO : MediaKind.IMAGE;
     const folder = kind === MediaKind.IMAGE ? "media/images" : "media/videos";
 
-    // Basic validation
     const maxBytes = kind === MediaKind.IMAGE ? 10 * 1024 * 1024 : 100 * 1024 * 1024;
     if (sizeBytes > maxBytes) throw new BadRequestException(`File too large (max ${maxBytes / 1024 / 1024} MB)`);
 
@@ -39,7 +42,7 @@ export class MediaService {
         source: MediaSource.UPLOAD,
         url: uploaded.url,
         storageKey: uploaded.publicId,
-        mimeType,
+        mimeType: sniffed.mime,
         width: uploaded.width ?? null,
         height: uploaded.height ?? null,
         sizeBytes,
@@ -47,9 +50,9 @@ export class MediaService {
       },
     });
 
-    // Queue async processing for images (variants, blur, EXIF strip)
+    // Queue async processing for images — pass only mediaId, processor fetches the original
     if (kind === MediaKind.IMAGE) {
-      await this.queue.add("process-image", { mediaId: media.id, buffer: buffer.toString("base64") });
+      await this.queue.add("process-image", { mediaId: media.id });
     }
 
     return media;
