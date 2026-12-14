@@ -29,6 +29,9 @@ importers:
       '@next/env':
         specifier: 14.2.35
         version: 14.2.35
+      '@nutropact/blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
       '@nutropact/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
@@ -195,6 +198,9 @@ importers:
       '@nestjs/throttler':
         specifier: ^6.8.0
         version: 6.8.0(@nestjs/common@11.2.12(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.12)(reflect-metadata@0.2.2)
+      '@nutropact/blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
       '@nutropact/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -334,6 +340,9 @@ importers:
       '@next/env':
         specifier: 14.2.35
         version: 14.2.35
+      '@nutropact/blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
       '@nutropact/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
@@ -437,6 +446,12 @@ importers:
       typescript:
         specifier: ~5.9.3
         version: 5.9.3
+
+  packages/blocks:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/config: {}
 

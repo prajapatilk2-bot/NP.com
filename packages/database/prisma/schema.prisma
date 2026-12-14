@@ -156,6 +156,7 @@ model Product {
   adCreatives      AdCreative[]
   recoTargets      ProductRecommendationScore[] @relation("RecoTarget")
   birthdayBundleItems BirthdayBundleItem[]
+  sections         ProductSection[]
 
   @@index([slug])
   @@index([isActive])
@@ -2062,4 +2063,47 @@ model Media {
   @@index([kind])
   @@index([source])
   @@index([createdAt])
+// ─── BLOCK ENGINE ─────────────────────────────────────────────────────────────
+
+/// A section on a product page, containing ordered blocks (JSON).
+model ProductSection {
+  id          String    @id @default(cuid())
+  productId   String
+  title       String
+  subtitle    String?
+  /// URL-safe slug for in-page anchor nav, e.g. "how-to-use"
+  anchorSlug  String?
+  sortOrder   Int       @default(0)
+  isVisible   Boolean   @default(true)
+  /// Visibility override per device: { mobile, tablet, desktop }
+  visibleOn   Json      @default("{\"mobile\":true,\"tablet\":true,\"desktop\":true}")
+  bgColor     String?
+  layout      String    @default("full")
+  /// Array of Block objects, validated against BlockSchema at the API layer
+  blocks      Json      @default("[]")
+  /// Set to null for published (live). Non-null = unpublished draft copy.
+  draftOf     String?
+  publishAt   DateTime?
+  unpublishAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([productId, sortOrder])
+  @@index([publishAt])
+}
+
+/// Reusable section templates ("Insert from template")
+model SectionTemplate {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  /// Array of Block objects
+  blocks      Json     @default("[]")
+  previewUrl  String?
+  usageCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }

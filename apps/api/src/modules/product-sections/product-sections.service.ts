@@ -1,0 +1,210 @@
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { Prisma, PrismaClient } from "@nutropact/database";
+import { validateBlocksSafe } from "@nutropact/blocks";
+import type { CreateTemplateDto, ReorderSectionsDto, UpsertSectionDto } from "./dto/product-section.dto";
+
+const toJson = (v: unknown): Prisma.InputJsonValue => v as Prisma.InputJsonValue;
+
+const NOW = () => new Date();
+
+function assertProduct(id: string | null | undefined): asserts id is string {
+  if (!id) throw new NotFoundException("Product not found");
+}
+
+@Injectable()
+export class ProductSectionsService {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  // ─── Sections ──────────────────────────────────────────────────────────────
+
+  async listAdmin(productId: string) {
+    await this.requireProduct(productId);
+    return this.prisma.productSection.findMany({
+      where: { productId },
+      orderBy: { sortOrder: "asc" },
+    });
+  }
+
+  /** Public: only published, visible, and within schedule */
+  async listPublic(productId: string) {
+    const now = NOW();
+    return this.prisma.productSection.findMany({
+      where: {
+        productId,
+        isVisible: true,
+        draftOf: null,
+        OR: [{ publishAt: null }, { publishAt: { lte: now } }],
+        AND: [{ OR: [{ unpublishAt: null }, { unpublishAt: { gt: now } }] }],
+      },
+      orderBy: { sortOrder: "asc" },
+      select: {
+        id: true,
+        title: true,
+        subtitle: true,
+        anchorSlug: true,
+        sortOrder: true,
+        visibleOn: true,
+        bgColor: true,
+        layout: true,
+        blocks: true,
+      },
+    });
+  }
+
+  async createSection(productId: string, dto: UpsertSectionDto) {
+    await this.requireProduct(productId);
+    const blocks = this.validateBlocks(dto.blocks ?? []);
+    const count = await this.prisma.productSection.count({ where: { productId } });
+    return this.prisma.productSection.create({
+      data: {
+        productId,
+        title: dto.title,
+        subtitle: dto.subtitle,
+        anchorSlug: dto.anchorSlug,
+        sortOrder: dto.sortOrder ?? count,
+        isVisible: dto.isVisible ?? true,
+        visibleOn: toJson(dto.visibleOn ?? { mobile: true, tablet: true, desktop: true }),
+        bgColor: dto.bgColor,
+        layout: dto.layout ?? "full",
+        blocks: toJson(blocks),
+        publishAt: dto.publishAt ? new Date(dto.publishAt) : null,
+        unpublishAt: dto.unpublishAt ? new Date(dto.unpublishAt) : null,
+      },
+    });
+  }
+
+  async updateSection(productId: string, sectionId: string, dto: UpsertSectionDto) {
+    const section = await this.requireSection(productId, sectionId);
+    const blocks = dto.blocks !== undefined ? this.validateBlocks(dto.blocks) : undefined;
+    return this.prisma.productSection.update({
+      where: { id: section.id },
+      data: {
+        ...(dto.title !== undefined && { title: dto.title }),
+        ...(dto.subtitle !== undefined && { subtitle: dto.subtitle }),
+        ...(dto.anchorSlug !== undefined && { anchorSlug: dto.anchorSlug }),
+        ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
+        ...(dto.isVisible !== undefined && { isVisible: dto.isVisible }),
+        ...(dto.visibleOn !== undefined && { visibleOn: toJson(dto.visibleOn) }),
+        ...(dto.bgColor !== undefined && { bgColor: dto.bgColor }),
+        ...(dto.layout !== undefined && { layout: dto.layout }),
+        ...(blocks !== undefined && { blocks: toJson(blocks) }),
+        ...(dto.publishAt !== undefined && { publishAt: dto.publishAt ? new Date(dto.publishAt) : null }),
+        ...(dto.unpublishAt !== undefined && { unpublishAt: dto.unpublishAt ? new Date(dto.unpublishAt) : null }),
+      },
+    });
+  }
+
+  async deleteSection(productId: string, sectionId: string) {
+    await this.requireSection(productId, sectionId);
+    await this.prisma.productSection.delete({ where: { id: sectionId } });
+  }
+
+  async reorderSections(productId: string, dto: ReorderSectionsDto) {
+    await this.requireProduct(productId);
+    await this.prisma.$transaction(
+      dto.ids.map((id, index) =>
+        this.prisma.productSection.update({
+          where: { id, productId },
+          data: { sortOrder: index },
+        }),
+      ),
+    );
+    return { ok: true };
+  }
+
+  /** Save a draft copy (draftOf = original ID), deleting any existing draft for that section. */
+  async saveDraft(productId: string, sectionId: string, dto: UpsertSectionDto) {
+    await this.requireSection(productId, sectionId);
+    const blocks = this.validateBlocks(dto.blocks ?? []);
+
+    // Delete previous draft if exists
+    await this.prisma.productSection.deleteMany({ where: { draftOf: sectionId } });
+
+    return this.prisma.productSection.create({
+      data: {
+        productId,
+        title: dto.title,
+        subtitle: dto.subtitle,
+        anchorSlug: dto.anchorSlug,
+        sortOrder: -1,
+        isVisible: dto.isVisible ?? true,
+        visibleOn: toJson(dto.visibleOn ?? { mobile: true, tablet: true, desktop: true }),
+        bgColor: dto.bgColor,
+        layout: dto.layout ?? "full",
+        blocks: toJson(blocks),
+        draftOf: sectionId,
+        publishAt: dto.publishAt ? new Date(dto.publishAt) : null,
+        unpublishAt: dto.unpublishAt ? new Date(dto.unpublishAt) : null,
+      },
+    });
+  }
+
+  /** Promote the draft for sectionId: overwrite the live section and delete the draft */
+  async publishDraft(productId: string, sectionId: string) {
+    const draft = await this.prisma.productSection.findFirst({ where: { draftOf: sectionId, productId } });
+    if (!draft) throw new NotFoundException("No draft found for this section");
+    const live = await this.requireSection(productId, sectionId);
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.productSection.update({
+        where: { id: live.id },
+        data: {
+          title: draft.title,
+          subtitle: draft.subtitle,
+          anchorSlug: draft.anchorSlug,
+          isVisible: draft.isVisible,
+          visibleOn: toJson(draft.visibleOn),
+          bgColor: draft.bgColor,
+          layout: draft.layout,
+          blocks: toJson(draft.blocks),
+          publishAt: draft.publishAt,
+          unpublishAt: draft.unpublishAt,
+        },
+      });
+      await tx.productSection.delete({ where: { id: draft.id } });
+      return tx.productSection.findUniqueOrThrow({ where: { id: live.id } });
+    });
+  }
+
+  // ─── Templates ─────────────────────────────────────────────────────────────
+
+  async listTemplates() {
+    return this.prisma.sectionTemplate.findMany({ orderBy: { usageCount: "desc" } });
+  }
+
+  async createTemplate(dto: CreateTemplateDto) {
+    const blocks = this.validateBlocks(dto.blocks);
+    return this.prisma.sectionTemplate.create({
+      data: { name: dto.name, description: dto.description, blocks: toJson(blocks) },
+    });
+  }
+
+  async deleteTemplate(id: string) {
+    const t = await this.prisma.sectionTemplate.findUnique({ where: { id } });
+    if (!t) throw new NotFoundException("Template not found");
+    await this.prisma.sectionTemplate.delete({ where: { id } });
+  }
+
+  // ─── Private helpers ───────────────────────────────────────────────────────
+
+  private async requireProduct(productId: string) {
+    const p = await this.prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
+    if (!p) throw new NotFoundException("Product not found");
+    return p;
+  }
+
+  private async requireSection(productId: string, sectionId: string) {
+    const s = await this.prisma.productSection.findFirst({ where: { id: sectionId, productId } });
+    if (!s) throw new NotFoundException("Section not found");
+    return s;
+  }
+
+  private validateBlocks(raw: unknown[]): unknown {
+    const result = validateBlocksSafe(raw);
+    if (!result.success) {
+      const issues = (result.error as { issues?: Array<{ path: (string | number)[]; message: string }> }).issues ?? [];
+      throw new BadRequestException(`Invalid blocks: ${issues.map((e) => `${e.path.join(".")}: ${e.message}`).join("; ")}`);
+    }
+    return result.data as unknown;
+  }
+}

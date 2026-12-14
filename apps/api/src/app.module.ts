@@ -37,6 +37,7 @@ import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { ProductsModule } from "./modules/products/products.module";
+import { ProductSectionsModule } from "./modules/product-sections/product-sections.module";
 import { ShippingModule } from "./modules/shipping/shipping.module";
 import { PredictiveModule } from "./modules/predictive/predictive.module";
 import { MobileModule } from "./modules/mobile/mobile.module";
@@ -79,6 +80,7 @@ import { BirthdayAutomationModule } from "./modules/birthday-automation/birthday
     }),
     AuthModule,
     ProductsModule,
+    ProductSectionsModule,
     CategoriesModule,
     InventoryModule,
     CartModule,

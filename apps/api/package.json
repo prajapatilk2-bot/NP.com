@@ -51,7 +51,8 @@
     "remark-parse": "^11.0.0",
     "rxjs": "^7.8.2",
     "sharp": "^0.35.6",
-    "unified": "^11.0.5"
+    "unified": "^11.0.5",
+    "@nutropact/blocks": "workspace:*"
   },
   "devDependencies": {
     "@nutropact/config": "workspace:*",
