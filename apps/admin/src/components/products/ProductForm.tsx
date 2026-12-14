@@ -200,7 +200,7 @@ export function ProductForm({ product }: { product?: Product }) {
         </TabsContent>
         {product && (
           <TabsContent value="sections" className="card p-5">
-            <ContentSectionsTab productId={product.id} />
+            <ContentSectionsTab productId={product.id} productSlug={product.slug} />
           </TabsContent>
         )}
       </Tabs>

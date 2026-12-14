@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import { FormField, Input, Textarea } from "@/components/ui/FormField";
 import { Switch } from "@/components/ui/Switch";
 import { RichTextEditor } from "@/components/ui/RichTextEditor";
+import { ImageUpload } from "@/components/ui/ImageUpload";
 
 // ─── Default props per type ───────────────────────────────────────────────────
 
@@ -62,7 +63,7 @@ function RichTextEditorBlock({ props, onChange }: { props: Extract<Block, { type
 function ImageEditor({ props, onChange }: { props: Extract<Block, { type: "image" }>["props"]; onChange: (p: typeof props) => void }) {
   return (
     <div className="space-y-3">
-      <FormField label="External URL"><Input value={props.externalUrl ?? ""} onChange={(e) => onChange({ ...props, externalUrl: e.target.value })} placeholder="https://..." /></FormField>
+      <ImageUpload label="Image" value={props.externalUrl ?? ""} onChange={(v) => onChange({ ...props, externalUrl: v })} folder="blocks" />
       <FormField label="Alt text"><Input value={props.altText ?? ""} onChange={(e) => onChange({ ...props, altText: e.target.value })} /></FormField>
       <FormField label="Caption"><Input value={props.caption ?? ""} onChange={(e) => onChange({ ...props, caption: e.target.value })} /></FormField>
       <FormField label="Link URL"><Input value={props.linkUrl ?? ""} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
@@ -87,8 +88,8 @@ function VideoEditor({ props, onChange }: { props: Extract<Block, { type: "video
 function BannerStripEditor({ props, onChange }: { props: Extract<Block, { type: "bannerStrip" }>["props"]; onChange: (p: typeof props) => void }) {
   return (
     <div className="space-y-3">
-      <FormField label="Image URL (desktop)"><Input value={props.externalUrl ?? ""} onChange={(e) => onChange({ ...props, externalUrl: e.target.value })} /></FormField>
-      <FormField label="Image URL (mobile)"><Input value={props.mobileExternalUrl ?? ""} onChange={(e) => onChange({ ...props, mobileExternalUrl: e.target.value })} /></FormField>
+      <ImageUpload label="Desktop image" value={props.externalUrl ?? ""} onChange={(v) => onChange({ ...props, externalUrl: v })} folder="blocks" />
+      <ImageUpload label="Mobile image" value={props.mobileExternalUrl ?? ""} onChange={(v) => onChange({ ...props, mobileExternalUrl: v })} folder="blocks" />
       <FormField label="Alt text"><Input value={props.altText ?? ""} onChange={(e) => onChange({ ...props, altText: e.target.value })} /></FormField>
       <FormField label="Link URL"><Input value={props.linkUrl ?? ""} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
       <FormField label="Overlay text"><Input value={props.overlayText ?? ""} onChange={(e) => onChange({ ...props, overlayText: e.target.value })} /></FormField>
@@ -302,7 +303,7 @@ function CertificatesEditor({ props, onChange }: { props: Extract<Block, { type:
       {props.items.map((item, i) => (
         <div key={i} className="rounded-lg border border-zinc-200 p-3 space-y-2">
           <FormField label="Name"><Input value={item.name} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, name: e.target.value }; onChange({ ...props, items }); }} /></FormField>
-          <FormField label="Image URL"><Input value={item.externalUrl ?? ""} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, externalUrl: e.target.value }; onChange({ ...props, items }); }} /></FormField>
+          <ImageUpload label="Image" value={item.externalUrl ?? ""} onChange={(v) => { const items = [...props.items]; items[i] = { ...item, externalUrl: v }; onChange({ ...props, items }); }} folder="blocks" />
           <button type="button" className="text-xs text-red-500" onClick={() => onChange({ ...props, items: props.items.filter((_, idx) => idx !== i) })}>Remove</button>
         </div>
       ))}
@@ -317,7 +318,7 @@ function ImageGridEditor({ props, onChange }: { props: Extract<Block, { type: "i
       <FormField label="Columns"><Input type="number" min={1} max={6} value={props.columns} onChange={(e) => onChange({ ...props, columns: Number(e.target.value) })} /></FormField>
       {props.items.map((item, i) => (
         <div key={i} className="rounded-lg border border-zinc-200 p-3 space-y-2">
-          <FormField label={`Image ${i + 1} URL`}><Input value={item.externalUrl ?? ""} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, externalUrl: e.target.value }; onChange({ ...props, items }); }} /></FormField>
+          <ImageUpload label={`Image ${i + 1}`} value={item.externalUrl ?? ""} onChange={(v) => { const items = [...props.items]; items[i] = { ...item, externalUrl: v }; onChange({ ...props, items }); }} folder="blocks" />
           <FormField label="Alt text"><Input value={item.altText ?? ""} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, altText: e.target.value }; onChange({ ...props, items }); }} /></FormField>
           <button type="button" className="text-xs text-red-500" onClick={() => onChange({ ...props, items: props.items.filter((_, idx) => idx !== i) })}>Remove</button>
         </div>

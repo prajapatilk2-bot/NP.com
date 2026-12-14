@@ -10,11 +10,14 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { FormField, Input, Textarea } from "@/components/ui/FormField";
+import { Modal } from "@/components/ui/Modal";
 import { Switch } from "@/components/ui/Switch";
+import { useToast } from "@/context/ToastContext";
+import { createTemplate } from "@/lib/api/product-sections";
 import type { ProductSection, UpsertSectionInput } from "@/lib/api/product-sections";
 import { BLOCK_META, BlockTypeMenu } from "./BlockTypeMenu";
 import { BlockEditor, defaultBlock } from "./BlockEditor";
@@ -66,6 +69,7 @@ interface Props {
 }
 
 export function SectionEditor({ section, onSave, onPublish, onDelete, saving }: Props) {
+  const { addToast } = useToast();
   const [title, setTitle] = useState(section.title);
   const [subtitle, setSubtitle] = useState(section.subtitle ?? "");
   const [anchorSlug, setAnchorSlug] = useState(section.anchorSlug ?? "");
@@ -73,6 +77,26 @@ export function SectionEditor({ section, onSave, onPublish, onDelete, saving }: 
   const [bgColor, setBgColor] = useState(section.bgColor ?? "");
   const [blocks, setBlocks] = useState<Block[]>(section.blocks as Block[]);
   const [dirty, setDirty] = useState(false);
+
+  // Per-device visibility
+  const [visibleOn, setVisibleOn] = useState({
+    desktop: section.visibleOn?.desktop ?? true,
+    tablet: section.visibleOn?.tablet ?? true,
+    mobile: section.visibleOn?.mobile ?? true,
+  });
+
+  // Publish schedule
+  const [publishAt, setPublishAt] = useState<string>(
+    section.publishAt ? new Date(section.publishAt).toISOString().slice(0, 16) : "",
+  );
+  const [unpublishAt, setUnpublishAt] = useState<string>(
+    section.unpublishAt ? new Date(section.unpublishAt).toISOString().slice(0, 16) : "",
+  );
+
+  // Save-as-template modal
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [templateName, setTemplateName] = useState("");
+  const [templateSaving, setTemplateSaving] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -114,8 +138,33 @@ export function SectionEditor({ section, onSave, onPublish, onDelete, saving }: 
   }
 
   async function handleSaveDraft() {
-    await onSave({ title, subtitle: subtitle || undefined, anchorSlug: anchorSlug || undefined, isVisible, bgColor: bgColor || undefined, blocks });
+    await onSave({
+      title,
+      subtitle: subtitle || undefined,
+      anchorSlug: anchorSlug || undefined,
+      isVisible,
+      visibleOn,
+      bgColor: bgColor || undefined,
+      blocks,
+      publishAt: publishAt || undefined,
+      unpublishAt: unpublishAt || undefined,
+    });
     setDirty(false);
+  }
+
+  async function handleSaveTemplate() {
+    if (!templateName.trim()) return;
+    setTemplateSaving(true);
+    try {
+      await createTemplate({ name: templateName.trim(), blocks });
+      addToast("Template saved", "success");
+      setTemplateOpen(false);
+      setTemplateName("");
+    } catch {
+      addToast("Failed to save template", "error");
+    } finally {
+      setTemplateSaving(false);
+    }
   }
 
   return (
@@ -132,11 +181,55 @@ export function SectionEditor({ section, onSave, onPublish, onDelete, saving }: 
       <FormField label="Subtitle">
         <Input value={subtitle} onChange={(e) => markDirty(setSubtitle)(e.target.value)} />
       </FormField>
-      <div className="flex items-center gap-6">
+
+      <div className="flex items-center gap-6 flex-wrap">
         <Switch label="Visible" checked={isVisible} onCheckedChange={markDirty(setIsVisible)} />
         <FormField label="Background colour">
           <Input value={bgColor} onChange={(e) => markDirty(setBgColor)(e.target.value)} placeholder="#ffffff" className="w-32" />
         </FormField>
+      </div>
+
+      {/* Per-device visibility */}
+      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-2">
+        <p className="text-xs font-semibold text-zinc-500 uppercase tracking-wide">Show on devices</p>
+        <div className="flex gap-6">
+          <Switch
+            label="Desktop"
+            checked={visibleOn.desktop}
+            onCheckedChange={(v) => { setVisibleOn((s) => ({ ...s, desktop: v })); setDirty(true); }}
+          />
+          <Switch
+            label="Tablet"
+            checked={visibleOn.tablet}
+            onCheckedChange={(v) => { setVisibleOn((s) => ({ ...s, tablet: v })); setDirty(true); }}
+          />
+          <Switch
+            label="Mobile"
+            checked={visibleOn.mobile}
+            onCheckedChange={(v) => { setVisibleOn((s) => ({ ...s, mobile: v })); setDirty(true); }}
+          />
+        </div>
+      </div>
+
+      {/* Publish schedule */}
+      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-3">
+        <p className="text-xs font-semibold text-zinc-500 uppercase tracking-wide">Publish schedule (optional)</p>
+        <div className="grid grid-cols-2 gap-3">
+          <FormField label="Publish at">
+            <Input
+              type="datetime-local"
+              value={publishAt}
+              onChange={(e) => { setPublishAt(e.target.value); setDirty(true); }}
+            />
+          </FormField>
+          <FormField label="Unpublish at">
+            <Input
+              type="datetime-local"
+              value={unpublishAt}
+              onChange={(e) => { setUnpublishAt(e.target.value); setDirty(true); }}
+            />
+          </FormField>
+        </div>
       </div>
 
       {/* Block canvas */}
@@ -158,17 +251,48 @@ export function SectionEditor({ section, onSave, onPublish, onDelete, saving }: 
       <BlockTypeMenu onSelect={addBlock} />
 
       {/* Actions */}
-      <div className="flex items-center gap-3 border-t border-zinc-100 pt-4">
+      <div className="flex items-center gap-3 border-t border-zinc-100 pt-4 flex-wrap">
         <Button type="button" onClick={handleSaveDraft} disabled={saving || !dirty} className="flex-1">
           {saving ? "Saving…" : dirty ? "Save draft" : "Saved"}
         </Button>
         <Button type="button" variant="primary" onClick={onPublish} disabled={saving}>
           Publish
         </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => setTemplateOpen(true)}
+          disabled={blocks.length === 0}
+          title="Save blocks as a reusable template"
+        >
+          <Save className="h-4 w-4 mr-1" /> Save as template
+        </Button>
         <button type="button" onClick={onDelete} className="ml-auto text-sm text-red-500 hover:underline">
           Delete section
         </button>
       </div>
+
+      {/* Save-as-template modal */}
+      <Modal open={templateOpen} onOpenChange={setTemplateOpen} title="Save as template">
+        <div className="space-y-4">
+          <p className="text-sm text-zinc-600">Save these {blocks.length} blocks as a reusable template.</p>
+          <FormField label="Template name">
+            <Input
+              value={templateName}
+              onChange={(e) => setTemplateName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleSaveTemplate()}
+              placeholder="e.g. How-to Steps"
+              autoFocus
+            />
+          </FormField>
+          <div className="flex gap-3 justify-end">
+            <Button type="button" variant="secondary" onClick={() => setTemplateOpen(false)}>Cancel</Button>
+            <Button type="button" onClick={handleSaveTemplate} disabled={templateSaving || !templateName.trim()}>
+              {templateSaving ? "Saving…" : "Save template"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Plus, Save } from "lucide-react";
+import { Eye, EyeOff, GripVertical, LayoutTemplate, Monitor, Plus } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/Button";
@@ -19,15 +19,17 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/context/ToastContext";
 import { unwrap } from "@/lib/api/client";
 import {
-  type ProductSection,
+  type ProductSection, type SectionTemplate,
   createSection,
   deleteSection,
   listSections,
+  listTemplates,
   publishDraft,
   reorderSections,
   saveDraft,
   sectionsSWRKey,
 } from "@/lib/api/product-sections";
+import { PreviewPane } from "./PreviewPane";
 import { SectionEditor } from "./SectionEditor";
 
 // ─── Sortable row ─────────────────────────────────────────────────────────────
@@ -75,12 +77,16 @@ function SortableRow({
 
 // ─── Main tab ─────────────────────────────────────────────────────────────────
 
-export function ContentSectionsTab({ productId }: { productId: string }) {
+export function ContentSectionsTab({ productId, productSlug }: { productId: string; productSlug?: string }) {
   const { data: sections, mutate } = useSWR(sectionsSWRKey(productId), () => listSections(productId));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
+  const [showPreview, setShowPreview] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [templates, setTemplates] = useState<SectionTemplate[] | null>(null);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
   const { addToast } = useToast();
 
   const sensors = useSensors(
@@ -125,6 +131,33 @@ export function ContentSectionsTab({ productId }: { productId: string }) {
     }
   }
 
+  async function handleAddFromTemplate(tpl: SectionTemplate) {
+    setSaving(true);
+    try {
+      await createSection(productId, { title: tpl.name, blocks: tpl.blocks });
+      await mutate();
+      setTemplateOpen(false);
+      addToast(`Section "${tpl.name}" added from template`, "success");
+    } catch {
+      addToast("Failed to add from template", "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function openTemplates() {
+    setTemplatesLoading(true);
+    setTemplateOpen(true);
+    try {
+      const data = await listTemplates();
+      setTemplates(data);
+    } catch {
+      addToast("Failed to load templates", "error");
+    } finally {
+      setTemplatesLoading(false);
+    }
+  }
+
   async function handleSaveDraft(input: Parameters<typeof saveDraft>[2]) {
     if (!selectedId) return;
     setSaving(true);
@@ -146,8 +179,7 @@ export function ContentSectionsTab({ productId }: { productId: string }) {
       await publishDraft(productId, selectedId);
       await mutate();
       addToast("Section published", "success");
-    } catch (e: unknown) {
-      // If no draft exists, do a direct update (already live)
+    } catch {
       if (selectedSection) {
         await saveDraft(productId, selectedId, {
           title: selectedSection.title,
@@ -183,51 +215,89 @@ export function ContentSectionsTab({ productId }: { productId: string }) {
   if (!sections) return <div className="flex justify-center py-12"><Spinner /></div>;
 
   return (
-    <div className="flex gap-6">
-      {/* Left: section list */}
-      <div className="w-72 shrink-0 space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-zinc-600">Sections ({liveItems.length})</h3>
-          <button type="button" onClick={() => setAddOpen(true)} className="flex items-center gap-1 rounded-lg bg-primary px-2 py-1 text-xs font-medium text-white hover:bg-primary/90">
-            <Plus className="h-3 w-3" /> Add
-          </button>
-        </div>
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={liveItems.map((s) => s.id)} strategy={verticalListSortingStrategy}>
-            <div className="space-y-2">
-              {liveItems.map((s) => (
-                <SortableRow
-                  key={s.id}
-                  section={s}
-                  selected={selectedId === s.id}
-                  onSelect={() => setSelectedId(s.id)}
-                />
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
-        {liveItems.length === 0 && (
-          <p className="text-center text-sm text-zinc-400 py-8">No sections yet. Click Add to create one.</p>
-        )}
+    <div className="space-y-4">
+      {/* Top bar with preview toggle */}
+      <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setShowPreview((v) => !v)}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${showPreview ? "bg-primary/10 text-primary" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"}`}
+        >
+          <Monitor className="h-3.5 w-3.5" />
+          {showPreview ? "Hide preview" : "Show preview"}
+        </button>
       </div>
 
-      {/* Right: editor */}
-      <div className="flex-1 min-w-0">
-        {selectedSection ? (
-          <SectionEditor
-            key={selectedSection.id}
-            section={selectedSection}
-            onSave={handleSaveDraft}
-            onPublish={handlePublish}
-            onDelete={handleDelete}
-            saving={saving}
-          />
-        ) : (
-          <div className="flex h-64 items-center justify-center rounded-xl border-2 border-dashed border-zinc-200 text-sm text-zinc-400">
-            Select a section to edit, or add a new one.
+      <div className="flex gap-6">
+        {/* Left: section list */}
+        <div className="w-72 shrink-0 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-zinc-600">Sections ({liveItems.length})</h3>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={openTemplates}
+                title="Insert from template"
+                className="flex items-center gap-1 rounded-lg bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200"
+              >
+                <LayoutTemplate className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddOpen(true)}
+                className="flex items-center gap-1 rounded-lg bg-primary px-2 py-1 text-xs font-medium text-white hover:bg-primary/90"
+              >
+                <Plus className="h-3 w-3" /> Add
+              </button>
+            </div>
           </div>
-        )}
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <SortableContext items={liveItems.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+              <div className="space-y-2">
+                {liveItems.map((s) => (
+                  <SortableRow
+                    key={s.id}
+                    section={s}
+                    selected={selectedId === s.id}
+                    onSelect={() => setSelectedId(s.id)}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+          {liveItems.length === 0 && (
+            <p className="text-center text-sm text-zinc-400 py-8">No sections yet. Click Add to create one.</p>
+          )}
+        </div>
+
+        {/* Right: editor */}
+        <div className="flex-1 min-w-0">
+          {selectedSection ? (
+            <SectionEditor
+              key={selectedSection.id}
+              section={selectedSection}
+              onSave={handleSaveDraft}
+              onPublish={handlePublish}
+              onDelete={handleDelete}
+              saving={saving}
+            />
+          ) : (
+            <div className="flex h-64 items-center justify-center rounded-xl border-2 border-dashed border-zinc-200 text-sm text-zinc-400">
+              Select a section to edit, or add a new one.
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* Preview pane */}
+      {showPreview && (
+        <div className="mt-4">
+          <PreviewPane
+            productSlug={productSlug}
+            anchorSlug={selectedSection?.anchorSlug ?? undefined}
+          />
+        </div>
+      )}
 
       {/* Add section modal */}
       <Modal open={addOpen} onOpenChange={setAddOpen} title="Add section">
@@ -249,6 +319,28 @@ export function ContentSectionsTab({ productId }: { productId: string }) {
               {saving ? "Creating…" : "Create section"}
             </Button>
           </div>
+        </div>
+      </Modal>
+
+      {/* Insert from template modal */}
+      <Modal open={templateOpen} onOpenChange={setTemplateOpen} title="Insert from template">
+        <div className="space-y-3">
+          {templatesLoading && <div className="flex justify-center py-8"><Spinner /></div>}
+          {!templatesLoading && templates && templates.length === 0 && (
+            <p className="text-center text-sm text-zinc-400 py-8">No templates saved yet. Use "Save as template" in the section editor.</p>
+          )}
+          {!templatesLoading && templates && templates.map((tpl) => (
+            <button
+              key={tpl.id}
+              type="button"
+              className="w-full rounded-xl border border-zinc-200 bg-white p-4 text-left hover:border-primary hover:bg-primary/5 transition-colors"
+              onClick={() => handleAddFromTemplate(tpl)}
+            >
+              <p className="font-medium text-zinc-800">{tpl.name}</p>
+              {tpl.description && <p className="text-sm text-zinc-500 mt-0.5">{tpl.description}</p>}
+              <p className="text-xs text-zinc-400 mt-1">{tpl.blocks.length} block{tpl.blocks.length !== 1 ? "s" : ""}</p>
+            </button>
+          ))}
         </div>
       </Modal>
     </div>

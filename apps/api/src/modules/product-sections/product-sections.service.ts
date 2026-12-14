@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@nutropact/database";
 import { validateBlocksSafe } from "@nutropact/blocks";
+import { sanitizeHtml } from "../../common/security/sanitize.util";
 import type { CreateTemplateDto, ReorderSectionsDto, UpsertSectionDto } from "./dto/product-section.dto";
 
 const toJson = (v: unknown): Prisma.InputJsonValue => v as Prisma.InputJsonValue;
@@ -205,6 +206,24 @@ export class ProductSectionsService {
       const issues = (result.error as { issues?: Array<{ path: (string | number)[]; message: string }> }).issues ?? [];
       throw new BadRequestException(`Invalid blocks: ${issues.map((e) => `${e.path.join(".")}: ${e.message}`).join("; ")}`);
     }
-    return result.data as unknown;
+    return this.sanitizeBlockHtml(result.data as unknown[]) as unknown;
+  }
+
+  /** Sanitize HTML content in richText and html blocks at write time. */
+  private sanitizeBlockHtml(blocks: unknown[]): unknown[] {
+    return blocks.map((block) => {
+      const b = block as Record<string, unknown>;
+      const type = b["type"] as string;
+      const props = b["props"] as Record<string, unknown> | undefined;
+      if (!props) return block;
+      if (type === "richText" && typeof props["html"] === "string") {
+        return { ...b, props: { ...props, html: sanitizeHtml(props["html"]) } };
+      }
+      if (type === "html" && typeof props["html"] === "string") {
+        // Super-admin HTML block: allow more tags but still strip dangerous attrs
+        return { ...b, props: { ...props, html: sanitizeHtml(props["html"]) } };
+      }
+      return block;
+    });
   }
 }
