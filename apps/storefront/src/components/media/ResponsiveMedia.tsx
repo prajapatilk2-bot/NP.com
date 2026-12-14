@@ -28,6 +28,8 @@ export interface ResponsiveMediaProps {
   loading?: "lazy" | "eager";
   className?: string;
   imgClassName?: string;
+  /** Extra inline style applied to the inner <img> (e.g. zoom transform). Merged with focal-point style. */
+  imgStyle?: React.CSSProperties;
   /** Kind — video requires autoplay/loop/muted toggles. */
   kind?: "IMAGE" | "VIDEO";
   /** Poster image URL for video. */
@@ -53,7 +55,7 @@ function buildSrcSet(variants: MediaVariant[], format: string): string {
  */
 export function ResponsiveMedia({
   url, alt = "", variants, blurDataUrl, width, height, sizes = "100vw", fit = "cover",
-  focalX = 0.5, focalY = 0.5, loading = "lazy", className, imgClassName,
+  focalX = 0.5, focalY = 0.5, loading = "lazy", className, imgClassName, imgStyle,
   kind = "IMAGE", posterUrl, autoplay = true, loop = true, muted = true,
 }: ResponsiveMediaProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -119,7 +121,7 @@ export function ResponsiveMedia({
           height={height ?? undefined}
           sizes={sizes}
           className={cn("h-full w-full", imgClassName)}
-          style={focalStyle}
+          style={{ ...focalStyle, ...imgStyle }}
         />
       </picture>
     </div>

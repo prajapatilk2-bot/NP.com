@@ -96,7 +96,8 @@ export function ProductImageGallery({ images, name }: { images: ProductImage[]; 
               sizes="(min-width: 1024px) 28vw, 50vw"
               loading="eager"
               className="absolute inset-0"
-              imgClassName={cn("h-full w-full object-contain transition-transform duration-150 ease-out")}
+              imgClassName="h-full w-full object-contain transition-transform duration-150 ease-out"
+              imgStyle={zoom ? { transform: "scale(2)", transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
             />
           ) : (
             <SafeImage

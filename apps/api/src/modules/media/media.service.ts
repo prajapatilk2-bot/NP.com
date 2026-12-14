@@ -110,6 +110,17 @@ export class MediaService {
     const media = await this.prisma.media.findUnique({ where: { id } });
     if (!media) throw new NotFoundException("Media not found");
 
+    // In-use check — refuse deletion if any entity still references this record
+    const [bannerImage, bannerMobile, category, productImg] = await Promise.all([
+      this.prisma.banner.count({ where: { imageMediaId: id } }),
+      this.prisma.banner.count({ where: { mobileImageMediaId: id } }),
+      this.prisma.productCategory.count({ where: { imageMediaId: id } }),
+      this.prisma.productImage.count({ where: { mediaId: id } }),
+    ]);
+    if (bannerImage + bannerMobile + category + productImg > 0) {
+      throw new BadRequestException("Media is still in use and cannot be deleted. Remove the reference first.");
+    }
+
     // Delete from Cloudinary if it was uploaded
     if (media.storageKey && media.source === MediaSource.UPLOAD) {
       try {
