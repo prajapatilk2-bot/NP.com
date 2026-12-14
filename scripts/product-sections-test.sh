@@ -30,7 +30,7 @@ check "auth: admin login succeeds" $(ok "$(code "$R")" 200) "$(code "$R")"
 
 PID=$(q "select id from \"Product\" where slug='nutropact-whey-protein-gold'")
 check "seed: product exists" $([ -n "$PID" ] && echo 0 || echo 1) "product not found"
-[ -z "$PID" ] && echo "Cannot continue — seed product missing"; exit 1
+[ -z "$PID" ] && { echo "Cannot continue — seed product missing"; exit 1; }
 
 # ── CRUD ──────────────────────────────────────────────────────────────────────
 BLOCKS='[{"id":"b1","type":"heading","props":{"text":"Hello World","level":"h2","align":"left"}}]'
@@ -59,7 +59,7 @@ blocks = [{'id':'xss1','type':'richText','props':{'html':payload}}]
 print(json.dumps(blocks))" "$XSS_PAYLOAD")
 
 R=$(req -X PUT "$API/admin/products/$PID/sections/$SID" -H "$H" -H "$A" \
-  -d "{\"blocks\":$RBLOCKS}")
+  -d "{\"title\":\"XSS Test\",\"blocks\":$RBLOCKS}")
 check "4 richText XSS payload saves (200)" $(ok "$(code "$R")" 200) "$(code "$R") $(body "$R" | head -c 200)"
 
 # Retrieve and check stored HTML
@@ -71,10 +71,10 @@ HAS_ONERROR=$(echo "$STORED" | grep -ci 'onerror' || true)
 HAS_ONCLICK=$(echo "$STORED" | grep -ci 'onclick' || true)
 HAS_JSURL=$(echo "$STORED" | grep -ci 'javascript:' || true)
 
-check "5 <script> tag removed from stored richText" $([ "$HAS_SCRIPT" = 0 ] && echo 0 || echo 1) "script count=$HAS_SCRIPT stored=$STORED"
-check "6 onerror= attribute removed from stored richText" $([ "$HAS_ONERROR" = 0 ] && echo 0 || echo 1) "onerror count=$HAS_ONERROR stored=$STORED"
-check "7 onclick= attribute removed from stored richText" $([ "$HAS_ONCLICK" = 0 ] && echo 0 || echo 1) "onclick count=$HAS_ONCLICK stored=$STORED"
-check "8 javascript: href removed from stored richText" $([ "$HAS_JSURL" = 0 ] && echo 0 || echo 1) "jsurl count=$HAS_JSURL stored=$STORED"
+check "5 <script> tag removed from stored richText" $([ -n "$STORED" ] && [ "$HAS_SCRIPT" = 0 ] && echo 0 || echo 1) "script count=$HAS_SCRIPT stored=$STORED"
+check "6 onerror= attribute removed from stored richText" $([ -n "$STORED" ] && [ "$HAS_ONERROR" = 0 ] && echo 0 || echo 1) "onerror count=$HAS_ONERROR stored=$STORED"
+check "7 onclick= attribute removed from stored richText" $([ -n "$STORED" ] && [ "$HAS_ONCLICK" = 0 ] && echo 0 || echo 1) "onclick count=$HAS_ONCLICK stored=$STORED"
+check "8 javascript: href removed from stored richText" $([ -n "$STORED" ] && [ "$HAS_JSURL" = 0 ] && echo 0 || echo 1) "jsurl count=$HAS_JSURL stored=$STORED"
 
 # Text content must survive (not empty)
 HAS_HELLO=$(echo "$STORED" | grep -ci 'Hello' || true)
@@ -87,22 +87,22 @@ blocks = [{'id':'html1','type':'html','props':{'html':sys.argv[1],'superAdminOnl
 print(json.dumps(blocks))" "$HTML_PAYLOAD")
 
 R=$(req -X PUT "$API/admin/products/$PID/sections/$SID" -H "$H" -H "$A" \
-  -d "{\"blocks\":$HBLOCKS}")
+  -d "{\"title\":\"XSS Test\",\"blocks\":$HBLOCKS}")
 check "10 html block XSS payload saves (200)" $(ok "$(code "$R")" 200) "$(code "$R")"
 HSTORED=$(body "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d['blocks'][0]['props']['html'])" 2>/dev/null)
 HAS_HSCRIPT=$(echo "$HSTORED" | grep -ci '<script' || true)
-check "11 <script> tag removed from html block" $([ "$HAS_HSCRIPT" = 0 ] && echo 0 || echo 1) "script count=$HAS_HSCRIPT stored=$HSTORED"
+check "11 <script> tag removed from html block" $([ -n "$HSTORED" ] && [ "$HAS_HSCRIPT" = 0 ] && echo 0 || echo 1) "script count=$HAS_HSCRIPT stored=$HSTORED"
 
 # ── Draft/publish ─────────────────────────────────────────────────────────────
 # Reset blocks to something clean first
 R=$(req -X PUT "$API/admin/products/$PID/sections/$SID" -H "$H" -H "$A" \
-  -d "{\"blocks\":$BLOCKS}")
+  -d "{\"title\":\"Reset\",\"blocks\":$BLOCKS}")
 check "12 reset section blocks (200)" $(ok "$(code "$R")" 200) "$(code "$R")"
 
 DRAFT_BLOCKS='[{"id":"d1","type":"richText","props":{"html":"<p>Draft content</p>"}}]'
 R=$(req -X PUT "$API/admin/products/$PID/sections/$SID/draft" -H "$H" -H "$A" \
   -d "{\"title\":\"Draft Title\",\"blocks\":$DRAFT_BLOCKS}")
-check "13 save draft returns 201" $(ok "$(code "$R")" 201) "$(code "$R")"
+check "13 save draft returns 200" $(ok "$(code "$R")" 200) "$(code "$R")"
 DRAFT_ID=$(body "$R" | json id)
 DRAFT_OF=$(body "$R" | json draftOf)
 check "13b draft has draftOf=$SID" $(ok "$DRAFT_OF" "$SID") "$DRAFT_OF"
@@ -113,7 +113,7 @@ DRAFT_PUBLIC=$(body "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);pr
 check "14 draft does not appear in public listing" $(ok "$DRAFT_PUBLIC" "False") "$DRAFT_PUBLIC"
 
 R=$(req -X POST "$API/admin/products/$PID/sections/$SID/publish" -H "$H" -H "$A")
-check "15 publish draft returns 200" $(ok "$(code "$R")" 200) "$(code "$R")"
+check "15 publish draft returns 201" $(ok "$(code "$R")" 201) "$(code "$R")"
 LIVE_TITLE=$(body "$R" | json title)
 check "15b published title is 'Draft Title'" $(ok "$LIVE_TITLE" "Draft Title") "$LIVE_TITLE"
 
@@ -133,6 +133,17 @@ check "18 template appears in list" $(ok "$TFOUND" "True") "$TFOUND"
 
 R=$(req -X DELETE "$API/admin/section-templates/$TID" -H "$A")
 check "19 delete template returns 200" $(ok "$(code "$R")" 200) "$(code "$R")"
+
+# ── Signed preview token ──────────────────────────────────────────────────────
+R=$(req "$API/admin/products/$PID/sections/$SID/preview-token" -H "$A")
+PTOKEN=$(body "$R" | json token)
+check "20 preview-token issued for admin" $([ "$(code "$R")" = 200 ] && [ -n "$PTOKEN" ] && echo 0 || echo 1) "$(code "$R")"
+R=$(req "$API/product-sections/preview/$PTOKEN")
+check "21 valid preview token returns the section" $([ "$(code "$R")" = 200 ] && [ "$(body "$R" | json id)" = "$SID" ] && echo 0 || echo 1) "$(code "$R")"
+R=$(req "$API/product-sections/preview/${PTOKEN%?}x")
+check "22 tampered preview token rejected (401)" $(ok "$(code "$R")" 401) "$(code "$R")"
+R=$(req "$API/admin/products/$PID/sections/$SID/preview-token")
+check "23 preview-token requires admin auth" $([ "$(code "$R")" = 401 ] && echo 0 || echo 1) "$(code "$R")"
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 req -X DELETE "$API/admin/products/$PID/sections/$SID" -H "$A" > /dev/null
