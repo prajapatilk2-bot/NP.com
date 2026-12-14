@@ -1,0 +1,359 @@
+"use client";
+
+import type { Block, BlockType } from "@nutropact/blocks";
+import { nanoid } from "nanoid";
+import { FormField, Input, Textarea } from "@/components/ui/FormField";
+import { Switch } from "@/components/ui/Switch";
+import { RichTextEditor } from "@/components/ui/RichTextEditor";
+
+// ─── Default props per type ───────────────────────────────────────────────────
+
+function defaultBlock(type: BlockType): Block {
+  const id = nanoid();
+  switch (type) {
+    case "heading":         return { id, type, props: { text: "New Heading", level: "h2", align: "left" } };
+    case "richText":        return { id, type, props: { html: "<p>Enter your content here.</p>" } };
+    case "image":           return { id, type, props: { altText: "", width: "full" as const } };
+    case "video":           return { id, type, props: { autoplay: false, loop: false, muted: true } };
+    case "bannerStrip":     return { id, type, props: { altText: "", height: "auto" } };
+    case "imageGrid":       return { id, type, props: { items: [{ altText: "" }], columns: 3, gap: "md" } };
+    case "iconFeatures":    return { id, type, props: { items: [{ title: "Feature 1" }], columns: 4, align: "center" } };
+    case "twoColumn":       return { id, type, props: { imageLeft: true, reverseOnMobile: false, ratio: "50/50" } };
+    case "nutritionTable":  return { id, type, props: { rows: [{ nutrient: "Energy", indent: false }] } };
+    case "comparisonTable": return { id, type, props: { columns: [{ label: "Us", isHighlighted: true }, { label: "Them", isHighlighted: false }], rows: [{ feature: "Feature", values: ["✓", "✗"], isHeaderRow: false }] } };
+    case "stepsList":       return { id, type, props: { steps: [{ title: "Step 1" }], style: "numbered" } };
+    case "accordion":       return { id, type, props: { items: [{ question: "Question?", answer: "Answer.", isOpenByDefault: false }], allowMultiple: false } };
+    case "faqList":         return { id, type, props: { items: [{ question: "FAQ question?", answer: "Answer.", isOpenByDefault: false }], allowMultiple: false } };
+    case "certificates":    return { id, type, props: { items: [{ name: "Certificate" }], columns: 4 } };
+    case "ctaButton":       return { id, type, props: { text: "Shop Now", linkUrl: "/", variant: "primary", size: "md", align: "center", openInNewTab: false } };
+    case "productCarousel": return { id, type, props: { productIds: [], autoplay: false, showPrice: true, showRating: true } };
+    case "divider":         return { id, type, props: { style: "solid", thickness: 1, margin: "md" } };
+    case "spacer":          return { id, type, props: { height: "md" } };
+    case "html":            return { id, type, props: { html: "<!-- your HTML here -->", superAdminOnly: true } };
+  }
+}
+
+// ─── Individual block prop editors ───────────────────────────────────────────
+
+function HeadingEditor({ props, onChange }: { props: Extract<Block, { type: "heading" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Text"><Input value={props.text} onChange={(e) => onChange({ ...props, text: e.target.value })} /></FormField>
+      <div className="flex gap-3">
+        <FormField label="Level">
+          <select className="input" value={props.level} onChange={(e) => onChange({ ...props, level: e.target.value as typeof props.level })}>
+            {["h1","h2","h3","h4"].map((l) => <option key={l}>{l}</option>)}
+          </select>
+        </FormField>
+        <FormField label="Align">
+          <select className="input" value={props.align} onChange={(e) => onChange({ ...props, align: e.target.value as typeof props.align })}>
+            {["left","center","right"].map((a) => <option key={a}>{a}</option>)}
+          </select>
+        </FormField>
+      </div>
+    </div>
+  );
+}
+
+function RichTextEditorBlock({ props, onChange }: { props: Extract<Block, { type: "richText" }>["props"]; onChange: (p: typeof props) => void }) {
+  return <RichTextEditor value={props.html} onChange={(html) => onChange({ ...props, html })} />;
+}
+
+function ImageEditor({ props, onChange }: { props: Extract<Block, { type: "image" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="External URL"><Input value={props.externalUrl ?? ""} onChange={(e) => onChange({ ...props, externalUrl: e.target.value })} placeholder="https://..." /></FormField>
+      <FormField label="Alt text"><Input value={props.altText ?? ""} onChange={(e) => onChange({ ...props, altText: e.target.value })} /></FormField>
+      <FormField label="Caption"><Input value={props.caption ?? ""} onChange={(e) => onChange({ ...props, caption: e.target.value })} /></FormField>
+      <FormField label="Link URL"><Input value={props.linkUrl ?? ""} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
+    </div>
+  );
+}
+
+function VideoEditor({ props, onChange }: { props: Extract<Block, { type: "video" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="YouTube ID"><Input value={props.youtubeId ?? ""} onChange={(e) => onChange({ ...props, youtubeId: e.target.value })} placeholder="dQw4w9WgXcQ" /></FormField>
+      <FormField label="Or direct video URL"><Input value={props.url ?? ""} onChange={(e) => onChange({ ...props, url: e.target.value })} placeholder="https://..." /></FormField>
+      <div className="flex gap-4">
+        <Switch label="Autoplay" checked={props.autoplay} onCheckedChange={(v) => onChange({ ...props, autoplay: v })} />
+        <Switch label="Loop" checked={props.loop} onCheckedChange={(v) => onChange({ ...props, loop: v })} />
+        <Switch label="Muted" checked={props.muted} onCheckedChange={(v) => onChange({ ...props, muted: v })} />
+      </div>
+    </div>
+  );
+}
+
+function BannerStripEditor({ props, onChange }: { props: Extract<Block, { type: "bannerStrip" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Image URL (desktop)"><Input value={props.externalUrl ?? ""} onChange={(e) => onChange({ ...props, externalUrl: e.target.value })} /></FormField>
+      <FormField label="Image URL (mobile)"><Input value={props.mobileExternalUrl ?? ""} onChange={(e) => onChange({ ...props, mobileExternalUrl: e.target.value })} /></FormField>
+      <FormField label="Alt text"><Input value={props.altText ?? ""} onChange={(e) => onChange({ ...props, altText: e.target.value })} /></FormField>
+      <FormField label="Link URL"><Input value={props.linkUrl ?? ""} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
+      <FormField label="Overlay text"><Input value={props.overlayText ?? ""} onChange={(e) => onChange({ ...props, overlayText: e.target.value })} /></FormField>
+    </div>
+  );
+}
+
+function IconFeaturesEditor({ props, onChange }: { props: Extract<Block, { type: "iconFeatures" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-3">
+        <FormField label="Columns">
+          <Input type="number" min={2} max={6} value={props.columns} onChange={(e) => onChange({ ...props, columns: Number(e.target.value) })} />
+        </FormField>
+        <FormField label="Align">
+          <select className="input" value={props.align} onChange={(e) => onChange({ ...props, align: e.target.value as typeof props.align })}>
+            <option>left</option><option>center</option>
+          </select>
+        </FormField>
+      </div>
+      {props.items.map((item, i) => (
+        <div key={i} className="rounded-lg border border-zinc-200 p-3 space-y-2">
+          <FormField label={`Item ${i + 1} title`}><Input value={item.title} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, title: e.target.value }; onChange({ ...props, items }); }} /></FormField>
+          <FormField label="Description"><Input value={item.description ?? ""} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, description: e.target.value }; onChange({ ...props, items }); }} /></FormField>
+          <FormField label="Icon emoji or URL"><Input value={item.iconEmoji ?? item.iconExternalUrl ?? ""} onChange={(e) => { const items = [...props.items]; const v = e.target.value; items[i] = { ...item, iconEmoji: v.startsWith("http") ? undefined : v, iconExternalUrl: v.startsWith("http") ? v : undefined }; onChange({ ...props, items }); }} /></FormField>
+          <button type="button" className="text-xs text-red-500" onClick={() => { const items = props.items.filter((_, idx) => idx !== i); onChange({ ...props, items }); }}>Remove</button>
+        </div>
+      ))}
+      <button type="button" className="btn-secondary text-sm" onClick={() => onChange({ ...props, items: [...props.items, { title: "New feature" }] })}>+ Add item</button>
+    </div>
+  );
+}
+
+function NutritionTableEditor({ props, onChange }: { props: Extract<Block, { type: "nutritionTable" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-3">
+        <FormField label="Serving size"><Input value={props.servingSize ?? ""} onChange={(e) => onChange({ ...props, servingSize: e.target.value })} placeholder="30g" /></FormField>
+        <FormField label="Servings per pack"><Input value={props.servingsPerPack ?? ""} onChange={(e) => onChange({ ...props, servingsPerPack: e.target.value })} /></FormField>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="bg-zinc-50"><th className="p-2 text-left">Nutrient</th><th className="p-2">Per 100g</th><th className="p-2">Per serving</th><th className="p-2">Unit</th><th /></tr></thead>
+          <tbody>
+            {props.rows.map((row, i) => (
+              <tr key={i} className="border-b border-zinc-100">
+                <td className="p-1"><Input value={row.nutrient} onChange={(e) => { const rows = [...props.rows]; rows[i] = { ...row, nutrient: e.target.value }; onChange({ ...props, rows }); }} /></td>
+                <td className="p-1"><Input value={row.per100g ?? ""} onChange={(e) => { const rows = [...props.rows]; rows[i] = { ...row, per100g: e.target.value }; onChange({ ...props, rows }); }} /></td>
+                <td className="p-1"><Input value={row.perServing ?? ""} onChange={(e) => { const rows = [...props.rows]; rows[i] = { ...row, perServing: e.target.value }; onChange({ ...props, rows }); }} /></td>
+                <td className="p-1"><Input value={row.unit ?? ""} onChange={(e) => { const rows = [...props.rows]; rows[i] = { ...row, unit: e.target.value }; onChange({ ...props, rows }); }} /></td>
+                <td className="p-1"><button type="button" className="text-red-400 text-xs" onClick={() => onChange({ ...props, rows: props.rows.filter((_, idx) => idx !== i) })}>✕</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button type="button" className="btn-secondary text-sm" onClick={() => onChange({ ...props, rows: [...props.rows, { nutrient: "", indent: false }] })}>+ Add row</button>
+      <FormField label="Disclaimer"><Textarea value={props.disclaimer ?? ""} onChange={(e) => onChange({ ...props, disclaimer: e.target.value })} rows={2} /></FormField>
+    </div>
+  );
+}
+
+function StepsListEditor({ props, onChange }: { props: Extract<Block, { type: "stepsList" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Style">
+        <select className="input" value={props.style} onChange={(e) => onChange({ ...props, style: e.target.value as typeof props.style })}>
+          <option value="numbered">Numbered</option><option value="icons">Icons</option><option value="compact">Compact</option>
+        </select>
+      </FormField>
+      {props.steps.map((step, i) => (
+        <div key={i} className="rounded-lg border border-zinc-200 p-3 space-y-2">
+          <FormField label={`Step ${i + 1}`}><Input value={step.title} onChange={(e) => { const steps = [...props.steps]; steps[i] = { ...step, title: e.target.value }; onChange({ ...props, steps }); }} /></FormField>
+          <FormField label="Description"><Textarea value={step.description ?? ""} onChange={(e) => { const steps = [...props.steps]; steps[i] = { ...step, description: e.target.value }; onChange({ ...props, steps }); }} rows={2} /></FormField>
+          <button type="button" className="text-xs text-red-500" onClick={() => onChange({ ...props, steps: props.steps.filter((_, idx) => idx !== i) })}>Remove</button>
+        </div>
+      ))}
+      <button type="button" className="btn-secondary text-sm" onClick={() => onChange({ ...props, steps: [...props.steps, { title: `Step ${props.steps.length + 1}` }] })}>+ Add step</button>
+    </div>
+  );
+}
+
+function AccordionEditor({ props, onChange }: { props: Extract<Block, { type: "accordion" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <Switch label="Allow multiple open" checked={props.allowMultiple} onCheckedChange={(v) => onChange({ ...props, allowMultiple: v })} />
+      {props.items.map((item, i) => (
+        <div key={i} className="rounded-lg border border-zinc-200 p-3 space-y-2">
+          <FormField label="Question"><Input value={item.question} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, question: e.target.value }; onChange({ ...props, items }); }} /></FormField>
+          <FormField label="Answer"><Textarea value={item.answer} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, answer: e.target.value }; onChange({ ...props, items }); }} rows={3} /></FormField>
+          <button type="button" className="text-xs text-red-500" onClick={() => onChange({ ...props, items: props.items.filter((_, idx) => idx !== i) })}>Remove</button>
+        </div>
+      ))}
+      <button type="button" className="btn-secondary text-sm" onClick={() => onChange({ ...props, items: [...props.items, { question: "New question?", answer: "", isOpenByDefault: false }] })}>+ Add item</button>
+    </div>
+  );
+}
+
+function CtaButtonEditor({ props, onChange }: { props: Extract<Block, { type: "ctaButton" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Button text"><Input value={props.text} onChange={(e) => onChange({ ...props, text: e.target.value })} /></FormField>
+      <FormField label="Link URL"><Input value={props.linkUrl} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
+      <div className="flex gap-3">
+        <FormField label="Variant">
+          <select className="input" value={props.variant} onChange={(e) => onChange({ ...props, variant: e.target.value as typeof props.variant })}>
+            {["primary","secondary","outline","ghost"].map((v) => <option key={v}>{v}</option>)}
+          </select>
+        </FormField>
+        <FormField label="Size">
+          <select className="input" value={props.size} onChange={(e) => onChange({ ...props, size: e.target.value as typeof props.size })}>
+            {["sm","md","lg"].map((v) => <option key={v}>{v}</option>)}
+          </select>
+        </FormField>
+        <FormField label="Align">
+          <select className="input" value={props.align} onChange={(e) => onChange({ ...props, align: e.target.value as typeof props.align })}>
+            {["left","center","right"].map((v) => <option key={v}>{v}</option>)}
+          </select>
+        </FormField>
+      </div>
+      <Switch label="Open in new tab" checked={props.openInNewTab} onCheckedChange={(v) => onChange({ ...props, openInNewTab: v })} />
+    </div>
+  );
+}
+
+function HtmlEditor({ props, onChange }: { props: Extract<Block, { type: "html" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <FormField label="Raw HTML">
+      <Textarea value={props.html} onChange={(e) => onChange({ ...props, html: e.target.value })} rows={8} className="font-mono text-xs" />
+    </FormField>
+  );
+}
+
+function SpacerEditor({ props, onChange }: { props: Extract<Block, { type: "spacer" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <FormField label="Height">
+      <select className="input" value={props.height} onChange={(e) => onChange({ ...props, height: e.target.value as typeof props.height })}>
+        {["xs","sm","md","lg","xl","2xl"].map((h) => <option key={h}>{h}</option>)}
+      </select>
+    </FormField>
+  );
+}
+
+function DividerEditor({ props, onChange }: { props: Extract<Block, { type: "divider" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="flex gap-3">
+      <FormField label="Style">
+        <select className="input" value={props.style} onChange={(e) => onChange({ ...props, style: e.target.value as typeof props.style })}>
+          {["solid","dashed","dotted","none"].map((s) => <option key={s}>{s}</option>)}
+        </select>
+      </FormField>
+      <FormField label="Margin">
+        <select className="input" value={props.margin} onChange={(e) => onChange({ ...props, margin: e.target.value as typeof props.margin })}>
+          {["none","sm","md","lg"].map((m) => <option key={m}>{m}</option>)}
+        </select>
+      </FormField>
+    </div>
+  );
+}
+
+function TwoColumnEditor({ props, onChange }: { props: Extract<Block, { type: "twoColumn" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Ratio">
+        <select className="input" value={props.ratio} onChange={(e) => onChange({ ...props, ratio: e.target.value as typeof props.ratio })}>
+          {["50/50","60/40","40/60","33/67","67/33"].map((r) => <option key={r}>{r}</option>)}
+        </select>
+      </FormField>
+      <div className="flex gap-4">
+        <Switch label="Image on left" checked={props.imageLeft} onCheckedChange={(v) => onChange({ ...props, imageLeft: v })} />
+        <Switch label="Reverse on mobile" checked={props.reverseOnMobile} onCheckedChange={(v) => onChange({ ...props, reverseOnMobile: v })} />
+      </div>
+      <FormField label="Left column HTML"><Textarea value={props.leftHtml ?? ""} onChange={(e) => onChange({ ...props, leftHtml: e.target.value })} rows={3} /></FormField>
+      <FormField label="Right column HTML"><Textarea value={props.rightHtml ?? ""} onChange={(e) => onChange({ ...props, rightHtml: e.target.value })} rows={3} /></FormField>
+      <FormField label="Left image URL"><Input value={props.leftExternalUrl ?? ""} onChange={(e) => onChange({ ...props, leftExternalUrl: e.target.value })} /></FormField>
+      <FormField label="Right image URL"><Input value={props.rightExternalUrl ?? ""} onChange={(e) => onChange({ ...props, rightExternalUrl: e.target.value })} /></FormField>
+    </div>
+  );
+}
+
+function ComparisonTableEditor({ props, onChange }: { props: Extract<Block, { type: "comparisonTable" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Title"><Input value={props.title ?? ""} onChange={(e) => onChange({ ...props, title: e.target.value })} /></FormField>
+      <p className="text-xs text-zinc-500">Columns: {props.columns.map((c) => c.label).join(", ")}</p>
+      <p className="text-xs text-zinc-400">Full comparison table editing is available in a future update. Add rows and columns via JSON for now.</p>
+    </div>
+  );
+}
+
+function ProductCarouselEditor({ props, onChange }: { props: Extract<Block, { type: "productCarousel" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Title"><Input value={props.title ?? ""} onChange={(e) => onChange({ ...props, title: e.target.value })} /></FormField>
+      <FormField label="Product IDs (comma separated)">
+        <Textarea value={props.productIds.join(", ")} onChange={(e) => onChange({ ...props, productIds: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} rows={2} />
+      </FormField>
+      <div className="flex gap-4">
+        <Switch label="Autoplay" checked={props.autoplay} onCheckedChange={(v) => onChange({ ...props, autoplay: v })} />
+        <Switch label="Show price" checked={props.showPrice} onCheckedChange={(v) => onChange({ ...props, showPrice: v })} />
+        <Switch label="Show rating" checked={props.showRating} onCheckedChange={(v) => onChange({ ...props, showRating: v })} />
+      </div>
+    </div>
+  );
+}
+
+function CertificatesEditor({ props, onChange }: { props: Extract<Block, { type: "certificates" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Columns"><Input type="number" min={2} max={8} value={props.columns} onChange={(e) => onChange({ ...props, columns: Number(e.target.value) })} /></FormField>
+      {props.items.map((item, i) => (
+        <div key={i} className="rounded-lg border border-zinc-200 p-3 space-y-2">
+          <FormField label="Name"><Input value={item.name} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, name: e.target.value }; onChange({ ...props, items }); }} /></FormField>
+          <FormField label="Image URL"><Input value={item.externalUrl ?? ""} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, externalUrl: e.target.value }; onChange({ ...props, items }); }} /></FormField>
+          <button type="button" className="text-xs text-red-500" onClick={() => onChange({ ...props, items: props.items.filter((_, idx) => idx !== i) })}>Remove</button>
+        </div>
+      ))}
+      <button type="button" className="btn-secondary text-sm" onClick={() => onChange({ ...props, items: [...props.items, { name: "Certificate" }] })}>+ Add certificate</button>
+    </div>
+  );
+}
+
+function ImageGridEditor({ props, onChange }: { props: Extract<Block, { type: "imageGrid" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Columns"><Input type="number" min={1} max={6} value={props.columns} onChange={(e) => onChange({ ...props, columns: Number(e.target.value) })} /></FormField>
+      {props.items.map((item, i) => (
+        <div key={i} className="rounded-lg border border-zinc-200 p-3 space-y-2">
+          <FormField label={`Image ${i + 1} URL`}><Input value={item.externalUrl ?? ""} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, externalUrl: e.target.value }; onChange({ ...props, items }); }} /></FormField>
+          <FormField label="Alt text"><Input value={item.altText ?? ""} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, altText: e.target.value }; onChange({ ...props, items }); }} /></FormField>
+          <button type="button" className="text-xs text-red-500" onClick={() => onChange({ ...props, items: props.items.filter((_, idx) => idx !== i) })}>Remove</button>
+        </div>
+      ))}
+      <button type="button" className="btn-secondary text-sm" onClick={() => onChange({ ...props, items: [...props.items, { altText: "" }] })}>+ Add image</button>
+    </div>
+  );
+}
+
+// ─── Main dispatcher ──────────────────────────────────────────────────────────
+
+export function BlockEditor({ block, onChange }: { block: Block; onChange: (b: Block) => void }) {
+  const wrap = (props: unknown) => onChange({ ...block, props } as Block);
+
+  switch (block.type) {
+    case "heading":         return <HeadingEditor props={block.props} onChange={wrap} />;
+    case "richText":        return <RichTextEditorBlock props={block.props} onChange={wrap} />;
+    case "image":           return <ImageEditor props={block.props} onChange={wrap} />;
+    case "video":           return <VideoEditor props={block.props} onChange={wrap} />;
+    case "bannerStrip":     return <BannerStripEditor props={block.props} onChange={wrap} />;
+    case "imageGrid":       return <ImageGridEditor props={block.props} onChange={wrap} />;
+    case "iconFeatures":    return <IconFeaturesEditor props={block.props} onChange={wrap} />;
+    case "twoColumn":       return <TwoColumnEditor props={block.props} onChange={wrap} />;
+    case "nutritionTable":  return <NutritionTableEditor props={block.props} onChange={wrap} />;
+    case "comparisonTable": return <ComparisonTableEditor props={block.props} onChange={wrap} />;
+    case "stepsList":       return <StepsListEditor props={block.props} onChange={wrap} />;
+    case "accordion":       return <AccordionEditor props={block.props} onChange={wrap} />;
+    case "faqList":         return <AccordionEditor props={block.props} onChange={wrap} />;
+    case "certificates":    return <CertificatesEditor props={block.props} onChange={wrap} />;
+    case "ctaButton":       return <CtaButtonEditor props={block.props} onChange={wrap} />;
+    case "productCarousel": return <ProductCarouselEditor props={block.props} onChange={wrap} />;
+    case "divider":         return <DividerEditor props={block.props} onChange={wrap} />;
+    case "spacer":          return <SpacerEditor props={block.props} onChange={wrap} />;
+    case "html":            return <HtmlEditor props={block.props} onChange={wrap} />;
+    default:                return <p className="text-sm text-zinc-400">No editor for this block type.</p>;
+  }
+}
+
+export { defaultBlock };
