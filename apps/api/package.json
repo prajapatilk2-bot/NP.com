@@ -22,6 +22,7 @@
     "@nestjs/platform-express": "^11.2.12",
     "@nestjs/swagger": "^11.4.8",
     "@nestjs/throttler": "^6.8.0",
+    "@nutropact/blocks": "workspace:*",
     "@nutropact/database": "workspace:*",
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",
@@ -52,7 +53,8 @@
     "rxjs": "^7.8.2",
     "sharp": "^0.35.6",
     "unified": "^11.0.5",
-    "@nutropact/blocks": "workspace:*"
+    "@nutropact/blocks": "workspace:*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nutropact/config": "workspace:*",
