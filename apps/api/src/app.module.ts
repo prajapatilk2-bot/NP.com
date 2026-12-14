@@ -52,6 +52,7 @@ import { ProvidersModule } from "./modules/providers/providers.module";
 import { AdminUsersModule } from "./modules/admin-users/admin-users.module";
 import { SmsModule } from "./modules/sms/sms.module";
 import { UploadsModule } from "./modules/uploads/uploads.module";
+import { MediaModule } from "./modules/media/media.module";
 import { ProductAuthModule } from "./modules/product-auth/product-auth.module";
 import { BirthdayAutomationModule } from "./modules/birthday-automation/birthday-automation.module";
 
@@ -92,6 +93,7 @@ import { BirthdayAutomationModule } from "./modules/birthday-automation/birthday
     ProvidersCoreModule,
     MailModule,
     UploadsModule,
+    MediaModule,
     SmsModule,
     ProvidersModule,
     SegmentsModule,

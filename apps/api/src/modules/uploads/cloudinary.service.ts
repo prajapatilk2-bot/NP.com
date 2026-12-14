@@ -25,6 +25,11 @@ export class CloudinaryService {
 
   /** Streams the in-memory buffer to Cloudinary (signed) and returns the HTTPS URL. Nothing is written to local disk. */
   upload(buffer: Buffer, folder: UploadFolder, kind: UploadKind): Promise<UploadResult> {
+    return this.uploadToFolder(buffer, folder, kind);
+  }
+
+  /** Same as upload() but accepts any folder string (for media module). */
+  uploadToFolder(buffer: Buffer, folder: string, kind: UploadKind): Promise<UploadResult> {
     this.init();
     return new Promise<UploadResult>((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
@@ -36,5 +41,11 @@ export class CloudinaryService {
       );
       stream.end(buffer);
     });
+  }
+
+  /** Deletes an asset from Cloudinary by public ID. */
+  async delete(publicId: string, kind: UploadKind): Promise<void> {
+    this.init();
+    await cloudinary.uploader.destroy(publicId, { resource_type: kind });
   }
 }

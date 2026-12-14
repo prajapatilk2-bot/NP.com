@@ -2013,3 +2013,40 @@ model BirthdayGiftOrder {
   @@index([status])
   @@index([tokenExpiresAt])
 }
+
+// ── Universal Media ──────────────────────────────────────────────────────────
+
+enum MediaKind {
+  IMAGE
+  VIDEO
+}
+
+enum MediaSource {
+  UPLOAD
+  EXTERNAL
+}
+
+model Media {
+  id          String      @id @default(cuid())
+  kind        MediaKind
+  source      MediaSource
+  url         String
+  storageKey  String?
+  mimeType    String?
+  width       Int?
+  height      Int?
+  durationSec Float?
+  sizeBytes   Int?
+  blurDataUrl String?
+  posterUrl   String?
+  variants    Json?
+  alt         String?
+  focalX      Float?      @default(0.5)
+  focalY      Float?      @default(0.5)
+  uploadedBy  String?
+  createdAt   DateTime    @default(now())
+
+  @@index([kind])
+  @@index([source])
+  @@index([createdAt])
+}
