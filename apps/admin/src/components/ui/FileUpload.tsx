@@ -2,12 +2,14 @@
 
 import { FileVideo, ImageOff, Loader2, UploadCloud, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { ICO_TYPES, IMAGE_TYPES, VIDEO_TYPES, uploadFile, validateFile, type UploadFolder } from "@/lib/api/uploads";
+import { ICO_TYPES, IMAGE_TYPES, VIDEO_TYPES, uploadFile, validateFile, type UploadedFile, type UploadFolder } from "@/lib/api/uploads";
 import { cn } from "@/lib/cn";
 
 interface Props {
   value: string;
   onChange: (url: string) => void;
+  /** Called with the full Cloudinary result after a successful upload (publicId, dimensions, etc.). */
+  onResult?: (result: UploadedFile) => void;
   folder: UploadFolder;
   /** "image" (default) or "video". */
   kind?: "image" | "video";
@@ -27,7 +29,7 @@ interface Props {
 const fileName = (u: string) => { try { return decodeURIComponent(new URL(u).pathname.split("/").pop() || u); } catch { return u; } };
 
 /** Click-or-drop uploader → POST /admin/uploads/:folder → stores the returned Cloudinary URL. The URL text input stays as a collapsed fallback. */
-export function FileUpload({ value, onChange, folder, kind = "image", label, error, urlPlaceholder = "https://…", className, maxBytes, hint: hintText, allowIco }: Props) {
+export function FileUpload({ value, onChange, onResult, folder, kind = "image", label, error, urlPlaceholder = "https://…", className, maxBytes, hint: hintText, allowIco }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false), [pct, setPct] = useState(0), [msg, setMsg] = useState<string | null>(null), [drag, setDrag] = useState(false), [broken, setBroken] = useState(false);
@@ -43,7 +45,7 @@ export function FileUpload({ value, onChange, folder, kind = "image", label, err
     const r = await uploadFile(folder, file, setPct);
     setBusy(false);
     if (r.error) { setMsg(r.error.message); return; } // keep the previous value on error
-    setBroken(false); onChange(r.data.url);
+    setBroken(false); onChange(r.data.url); onResult?.(r.data);
   }
 
   const shownError = msg ?? error;

@@ -26,7 +26,8 @@ export class UploadsController {
     if (!file?.buffer?.length) throw new BadRequestException("Send a file in multipart field 'file'");
     const detected = sniff(file.buffer);
     if (!detected) throw new BadRequestException("Unsupported file type (allowed: jpeg, png, webp, gif, ico; mp4/webm for testimonials)");
-    if (detected.kind === "video" && folder !== "testimonials") throw new BadRequestException("Videos are only allowed in the 'testimonials' folder");
+    const VIDEO_FOLDERS: readonly string[] = ["testimonials", "blocks"];
+    if (detected.kind === "video" && !VIDEO_FOLDERS.includes(folder)) throw new BadRequestException(`Videos are only allowed in: ${VIDEO_FOLDERS.join(", ")}`);
     if (detected.kind === "image" && file.size > MAX_IMAGE) throw new BadRequestException("Images must be 10 MB or smaller");
     return this.cloud.upload(file.buffer, folder as UploadFolder, detected.kind);
   }

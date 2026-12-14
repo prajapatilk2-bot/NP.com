@@ -37,6 +37,7 @@ const ImageProps = z.object({
 });
 
 const VideoProps = z.object({
+  mediaId: z.string().optional(),
   youtubeId: z.string().optional(),
   url: z.string().optional(),
   posterMediaId: z.string().optional(),

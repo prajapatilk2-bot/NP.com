@@ -84,5 +84,10 @@ export async function deleteTemplate(id: string): Promise<void> {
   return unwrap(apiFetch<void>(`/admin/section-templates/${id}`, { method: "DELETE" }));
 }
 
+export async function getSectionPreviewToken(productId: string, sectionId: string): Promise<string> {
+  const r = await unwrap(apiFetch<{ token: string }>(`/admin/products/${productId}/sections/${sectionId}/preview-token`));
+  return r.token;
+}
+
 /** SWR fetcher key for a product's sections */
 export const sectionsSWRKey = (productId: string) => `${BASE}/admin/products/${productId}/sections`;

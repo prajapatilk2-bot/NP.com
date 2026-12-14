@@ -83,6 +83,28 @@ export class AdminProductSectionsController {
   publishDraft(@Param() { id, sectionId }: { id: string; sectionId: string }) {
     return this.svc.publishDraft(id, sectionId);
   }
+
+  @Get(":sectionId/preview-token")
+  @Roles(...ADMIN_READ)
+  @ApiDoc("Generate a short-lived signed token for previewing a section draft in the storefront")
+  previewToken(@Param() { sectionId }: { sectionId: string }) {
+    return { token: this.svc.generatePreviewToken(sectionId) };
+  }
+}
+
+// ─── Public preview ───────────────────────────────────────────────────────────
+
+@ApiTags("Products")
+@Public()
+@Controller("product-sections/preview")
+export class ProductSectionPreviewController {
+  constructor(private readonly svc: ProductSectionsService) {}
+
+  @Get(":token")
+  @ApiDoc("Fetch section data for a draft preview (token-authenticated, TTL 10 min)")
+  findByPreviewToken(@Param("token") token: string) {
+    return this.svc.findByPreviewToken(token);
+  }
 }
 
 // ─── Templates ────────────────────────────────────────────────────────────────

@@ -1,7 +1,8 @@
 "use client";
 
-import { Monitor, Smartphone, Tablet } from "lucide-react";
-import { useState } from "react";
+import { Monitor, RefreshCw, Smartphone, Tablet } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { getSectionPreviewToken } from "@/lib/api/product-sections";
 
 type Viewport = "desktop" | "tablet" | "mobile";
 
@@ -13,13 +14,30 @@ const VIEWPORTS: { id: Viewport; label: string; Icon: typeof Monitor; width: num
 
 interface Props {
   productSlug?: string;
+  productId?: string;
+  sectionId?: string;
   anchorSlug?: string;
 }
 
-export function PreviewPane({ productSlug, anchorSlug }: Props) {
+export function PreviewPane({ productSlug, productId, sectionId, anchorSlug }: Props) {
   const [viewport, setViewport] = useState<Viewport>("desktop");
+  const [previewToken, setPreviewToken] = useState<string | null>(null);
+  const [tokenError, setTokenError] = useState<string | null>(null);
   const storefront = (process.env.NEXT_PUBLIC_STOREFRONT_URL ?? "").replace(/\/$/, "");
   const current = VIEWPORTS.find((v) => v.id === viewport)!;
+
+  const refreshToken = useCallback(async () => {
+    if (!productId || !sectionId) return;
+    setTokenError(null);
+    try {
+      const t = await getSectionPreviewToken(productId, sectionId);
+      setPreviewToken(t);
+    } catch {
+      setTokenError("Could not load preview token.");
+    }
+  }, [productId, sectionId]);
+
+  useEffect(() => { void refreshToken(); }, [refreshToken]);
 
   if (!productSlug || !storefront) {
     return (
@@ -29,7 +47,9 @@ export function PreviewPane({ productSlug, anchorSlug }: Props) {
     );
   }
 
-  const url = `${storefront}/products/${productSlug}${anchorSlug ? `#${anchorSlug}` : ""}`;
+  const url = sectionId && previewToken
+    ? `${storefront}/preview/section/${encodeURIComponent(previewToken)}`
+    : `${storefront}/products/${productSlug}${anchorSlug ? `#${anchorSlug}` : ""}`;
 
   return (
     <div className="rounded-xl border border-zinc-200 bg-zinc-50 overflow-hidden">
@@ -50,15 +70,29 @@ export function PreviewPane({ productSlug, anchorSlug }: Props) {
           </button>
         ))}
         <span className="ml-auto text-xs text-zinc-400">{current.width}px</span>
+        {sectionId && (
+          <button
+            type="button"
+            title="Refresh preview token"
+            onClick={refreshToken}
+            className="ml-1 rounded-lg bg-zinc-100 px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-200"
+          >
+            <RefreshCw className="h-3 w-3" />
+          </button>
+        )}
         <a
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="ml-2 rounded-lg bg-zinc-100 px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-200"
+          className="ml-1 rounded-lg bg-zinc-100 px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-200"
         >
           Open ↗
         </a>
       </div>
+
+      {tokenError && (
+        <p className="px-4 py-2 text-xs text-amber-600 bg-amber-50 border-b border-amber-100">{tokenError}</p>
+      )}
 
       {/* iframe container */}
       <div className="overflow-auto bg-zinc-100 p-4" style={{ minHeight: 480 }}>
@@ -68,9 +102,10 @@ export function PreviewPane({ productSlug, anchorSlug }: Props) {
         >
           <iframe
             src={url}
+            key={url}
             title="Storefront preview"
             className="w-full border-0"
-            style={{ height: 640, transform: `scale(1)`, transformOrigin: "top left" }}
+            style={{ height: 640 }}
             loading="lazy"
           />
         </div>

@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { createHmac, timingSafeEqual } from "crypto";
+import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@nutropact/database";
 import { validateBlocksSafe } from "@nutropact/blocks";
 import { sanitizeHtml } from "../../common/security/sanitize.util";
@@ -184,6 +185,32 @@ export class ProductSectionsService {
     const t = await this.prisma.sectionTemplate.findUnique({ where: { id } });
     if (!t) throw new NotFoundException("Template not found");
     await this.prisma.sectionTemplate.delete({ where: { id } });
+  }
+
+  // ─── Preview token ─────────────────────────────────────────────────────────
+
+  /** Returns a short-lived signed token that the storefront can use to show a draft section. */
+  generatePreviewToken(sectionId: string): string {
+    const secret = process.env["STAFF_PREVIEW_SECRET"] ?? "";
+    const ts = Date.now().toString();
+    const mac = createHmac("sha256", secret).update(`section-preview:${sectionId}:${ts}`).digest("hex");
+    return `${sectionId}:${ts}:${mac}`;
+  }
+
+  /** Validate a preview token and return the section (including unreleased drafts). */
+  async findByPreviewToken(token: string) {
+    const parts = token.split(":");
+    if (parts.length !== 3) throw new UnauthorizedException("Invalid preview token");
+    const [sectionId, ts, mac] = parts as [string, string, string];
+    const secret = process.env["STAFF_PREVIEW_SECRET"] ?? "";
+    const age = Date.now() - Number(ts);
+    if (!Number.isFinite(age) || age < 0 || age > 10 * 60 * 1000) throw new UnauthorizedException("Preview token expired");
+    const expected = createHmac("sha256", secret).update(`section-preview:${sectionId}:${ts}`).digest("hex");
+    const valid = mac.length === expected.length && timingSafeEqual(Buffer.from(mac), Buffer.from(expected));
+    if (!valid) throw new UnauthorizedException("Invalid preview token");
+    const section = await this.prisma.productSection.findUnique({ where: { id: sectionId } });
+    if (!section) throw new NotFoundException("Section not found");
+    return section;
   }
 
   // ─── Private helpers ───────────────────────────────────────────────────────
