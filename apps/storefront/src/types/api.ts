@@ -18,6 +18,7 @@ export interface MediaData {
   focalX: number | null;
   focalY: number | null;
   mimeType: string | null;
+  playback?: { autoplay: boolean; loop: boolean; muted: boolean } | null;
 }
 
 export interface Paginated<T> {
@@ -97,8 +98,10 @@ export interface Banner {
   name: string;
   imageUrl: string;
   mobileImageUrl: string | null;
+  tabletImageUrl?: string | null;
   imageMedia?: MediaData | null;
   mobileImageMedia?: MediaData | null;
+  tabletImageMedia?: MediaData | null;
   linkUrl: string | null;
   altText: string | null;
   sortOrder: number;
