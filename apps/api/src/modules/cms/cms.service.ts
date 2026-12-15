@@ -37,6 +37,7 @@ export class CmsService {
     const rows = await this.prisma.banner.findMany({
       where: { AND: [this.activeBannerWhere(), { OR: [{ targetSegmentId: null }, ...(segmentIds.length ? [{ targetSegmentId: { in: segmentIds } }] : [])] }] },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      include: { imageMedia: true, mobileImageMedia: true },
     });
     return [...rows.filter((b) => b.targetSegmentId), ...rows.filter((b) => !b.targetSegmentId)];
   }
@@ -104,7 +105,7 @@ export class CmsService {
   async listBanners(q: CmsListQueryDto) {
     const where: Prisma.BannerWhereInput = q.search ? { name: { contains: q.search, mode: "insensitive" } } : {};
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.banner.findMany({ where, ...skipTake(q), orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] }),
+      this.prisma.banner.findMany({ where, ...skipTake(q), orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }], include: { imageMedia: true, mobileImageMedia: true } }),
       this.prisma.banner.count({ where }),
     ]);
     return paginated(rows, total, q);

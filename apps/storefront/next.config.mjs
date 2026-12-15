@@ -19,16 +19,16 @@ try {
 } catch {}
 
 /** Security headers for every route. (CSP is set per-request in middleware because it carries a nonce.) */
-const securityHeaders = [
+const baseSecurityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
   { key: "X-DNS-Prefetch-Control", value: "off" },
 ];
+const securityHeaders = [...baseSecurityHeaders, { key: "X-Frame-Options", value: "DENY" }];
 
 const nextConfig = {
   reactStrictMode: true,
@@ -36,8 +36,19 @@ const nextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "2mb" },
   },
+  async redirects() {
+    return [
+      // Legacy /category/:slug → /shop/:slug (308 Permanent)
+      { source: "/category/:slug", destination: "/shop/:slug", permanent: true },
+    ];
+  },
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    // /preview/* is embedded by the admin app, so it must not send X-Frame-Options (enforced by every browser, and it
+    // can't name an origin). Middleware sets an enforced `frame-ancestors <admin origin>` for those routes instead.
+    return [
+      { source: "/((?!preview/).*)", headers: securityHeaders },
+      { source: "/preview/:path*", headers: baseSecurityHeaders },
+    ];
   },
   images: {
     formats: ["image/avif", "image/webp"],

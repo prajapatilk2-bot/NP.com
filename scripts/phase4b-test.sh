@@ -102,7 +102,7 @@ check "20 robots.txt valid: disallows checkout/account/api/admin, allows AI bots
 R=$(req $SF/sitemap.xml); SB=$(body "$R")
 check "21 sitemap.xml is well-formed XML" $(python3 -c "import sys,xml.dom.minidom as m;m.parseString(sys.stdin.read());print(0)" <<<"$SB" 2>/dev/null || echo 1) "$(code "$R") $(head -c 200 <<<"$SB")"
 # The sitemap is prerendered and revalidated hourly, so a product created moments ago may not be listed yet: assert structure, not one slug.
-check "22 sitemap.xml contains product, category and home <url>s" $( grep -qE "/products/[a-z0-9-]+</loc>" <<<"$SB" && grep -qE "/category/[a-z0-9-]+</loc>" <<<"$SB" && grep -q "<priority>1</priority>" <<<"$SB" && grep -q "<priority>0.7</priority>" <<<"$SB" && echo 0 || echo 1) "$(head -c 300 <<<"$SB")"
+check "22 sitemap.xml contains product, category and home <url>s" $( grep -qE "/products/[a-z0-9-]+</loc>" <<<"$SB" && grep -qE "/shop/[a-z0-9-]+</loc>" <<<"$SB" && grep -q "<priority>1</priority>" <<<"$SB" && grep -q "<priority>0.7</priority>" <<<"$SB" && echo 0 || echo 1) "$(head -c 300 <<<"$SB")"
 R=$(req $SF/llms.txt); check "23 llms.txt reachable and starts with # NutroPact" $([ "$(code "$R")" = 200 ] && head -1 <<<"$(body "$R")" | grep -q "^# NutroPact" && echo 0 || echo 1) "$(code "$R")"
 R=$(req $SF/llms-full.txt); check "24 llms-full.txt reachable and has ## Products" $([ "$(code "$R")" = 200 ] && grep -q "^## Products" <<<"$(body "$R")" && echo 0 || echo 1) "$(code "$R")"
 # The middleware only checks the session cookie exists (the API enforces real auth), so a dummy cookie reaches the page itself.
@@ -115,7 +115,7 @@ check "29 PDP renders the visible FAQ matching the JSON-LD" $( grep -q "Frequent
 R=$(req $SF/); HB=$(body "$R")
 check "30 homepage has Organization + WebSite(SearchAction) JSON-LD" $( grep -q '"@type":"Organization"' <<<"$HB" && grep -q '"@type":"WebSite"' <<<"$HB" && grep -q 'search_term_string' <<<"$HB" && echo 0 || echo 1) "$(code "$R")"
 check "31 homepage title is \"<tagline> | NutroPact\"" $(grep -qE "<title>[^<]+ \| NutroPact</title>" <<<"$HB" && echo 0 || echo 1) "$(grep -o '<title>[^<]*' <<<"$HB")"
-CB=$(sf_wait /category/$CAT_SLUG "<title>CT $N | ")
+CB=$(sf_wait /shop/$CAT_SLUG "<title>CT $N | ")
 check "32 category page: metaTitle, ItemList and FAQPage JSON-LD" $( grep -q "<title>CT $N | " <<<"$CB" && grep -q '"@type":"ItemList"' <<<"$CB" && grep -q '"@type":"FAQPage"' <<<"$CB" && echo 0 || echo 1) "$(grep -o '<title>[^<]*' <<<"$CB")"
 R=$(req $SF/products); check "33 /products has ItemList + BreadcrumbList JSON-LD" $( grep -q '"@type":"ItemList"' <<<"$(body "$R")" && grep -q '"@type":"BreadcrumbList"' <<<"$(body "$R")" && echo 0 || echo 1) ""
 echo; echo "Passed: $PASS  Failed: $FAIL"; [ "$FAIL" = 0 ]

@@ -126,6 +126,7 @@ model Product {
   shortDescription String?
   isActive         Boolean  @default(true)
   isFeatured       Boolean  @default(false)
+  isGiftProduct    Boolean  @default(false)
   metaTitle        String?
   /// Used by the packaging bin-packing algorithm; products without dimensions need manual packaging.
   lengthCm         Float?
@@ -154,6 +155,8 @@ model Product {
   visitorEvents    VisitorEvent[]
   adCreatives      AdCreative[]
   recoTargets      ProductRecommendationScore[] @relation("RecoTarget")
+  birthdayBundleItems BirthdayBundleItem[]
+  sections         ProductSection[]
 
   @@index([slug])
   @@index([isActive])
@@ -197,9 +200,11 @@ model ProductImage {
   url       String
   altText   String?
   sortOrder Int     @default(0)
+  mediaId   String?
 
   product Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  media   Media?          @relation("ProductImageMedia", fields: [mediaId], references: [id], onDelete: SetNull)
 
   @@index([productId])
   @@index([variantId])
@@ -212,6 +217,7 @@ model ProductCategory {
   description     String?
   parentId        String?
   imageUrl        String?
+  imageMediaId    String?
   metaTitle       String?
   metaDescription String?
   ogImage         String?
@@ -223,6 +229,7 @@ model ProductCategory {
   parent       ProductCategory?    @relation("CategoryTree", fields: [parentId], references: [id])
   children     ProductCategory[]   @relation("CategoryTree")
   productMaps  ProductCategoryMap[]
+  imageMedia   Media?              @relation("ProductCategoryMedia", fields: [imageMediaId], references: [id], onDelete: SetNull)
 
   @@index([slug])
   @@index([parentId])
@@ -282,6 +289,7 @@ model Customer {
   isActive         Boolean  @default(true)
   marketingConsent Boolean  @default(false)
   whatsappConsent  Boolean  @default(false)
+  dateOfBirth      DateTime?
   metadata         Json     @default("{}")
   /// Predictive analytics (recomputed nightly): churn risk 0-100 (100 = highest), predicted lifetime value in INR, RFM inputs and segment.
   churnScore           Float?
@@ -310,6 +318,7 @@ model Customer {
   consentRecords      ConsentRecord[]
   whatsappMessages    WhatsAppMessage[]
   workflowEnrollments WorkflowEnrollment[]
+  birthdayGiftOrders  BirthdayGiftOrder[]
 
   @@index([email])
   @@index([phone])
@@ -426,6 +435,7 @@ model Order {
   metadata          Json              @default("{}")
   /// PREPAID (Razorpay), COD (full cash on delivery) or PARTIAL_COD (token paid upfront, rest on delivery).
   paymentMethod     String            @default("PREPAID")
+  orderType         String            @default("STANDARD")
   utmSource         String?
   utmMedium         String?
   utmCampaign       String?
@@ -598,20 +608,24 @@ model CmsPage {
 }
 
 model Banner {
-  id            String    @id @default(cuid())
-  name          String
-  imageUrl      String
-  mobileImageUrl String?
-  linkUrl       String?
-  altText       String?
-  isActive      Boolean   @default(true)
-  sortOrder     Int       @default(0)
-  startsAt      DateTime?
-  endsAt        DateTime?
-  createdAt     DateTime  @default(now())
+  id                 String    @id @default(cuid())
+  name               String
+  imageUrl           String
+  mobileImageUrl     String?
+  imageMediaId       String?
+  mobileImageMediaId String?
+  linkUrl            String?
+  altText            String?
+  isActive           Boolean   @default(true)
+  sortOrder          Int       @default(0)
+  startsAt           DateTime?
+  endsAt             DateTime?
+  createdAt          DateTime  @default(now())
   /// When set, only visitors in this segment see the banner (null = everyone).
   targetSegmentId String?
   targetSegment   CustomerSegment? @relation(fields: [targetSegmentId], references: [id], onDelete: SetNull)
+  imageMedia      Media?           @relation("BannerImageMedia", fields: [imageMediaId], references: [id], onDelete: SetNull)
+  mobileImageMedia Media?          @relation("BannerMobileImageMedia", fields: [mobileImageMediaId], references: [id], onDelete: SetNull)
 
   @@index([isActive])
   @@index([sortOrder])
@@ -1881,4 +1895,217 @@ model MetricsAlertRule {
   cooldownHours Int         @default(24)
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
+}
+
+// ── Product Authentication ──────────────────────────────────────────────────
+
+enum AuthBatchStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum AuthCodeStatus {
+  UNVERIFIED
+  VERIFIED
+  FLAGGED
+  EXPIRED
+}
+
+enum ScanResult {
+  AUTHENTIC
+  ALREADY_VERIFIED
+  EXPIRED
+  INVALID
+  SUSPICIOUS
+}
+
+model ProductAuthBatch {
+  id             String          @id @default(cuid())
+  name           String
+  skuId          String?
+  productionDate DateTime
+  shelfLifeDays  Int             @default(730)
+  bufferDays     Int             @default(90)
+  expiresAt      DateTime
+  codeCount      Int
+  verifiedCount  Int             @default(0)
+  flaggedCount   Int             @default(0)
+  status         AuthBatchStatus @default(ACTIVE)
+  createdBy      String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  codes          ProductAuthCode[]
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model ProductAuthCode {
+  id                   String          @id @default(cuid())
+  batchId              String
+  batch                ProductAuthBatch @relation(fields: [batchId], references: [id])
+  codeHash             String          @unique
+  status               AuthCodeStatus  @default(UNVERIFIED)
+  scanCount            Int             @default(0)
+  firstVerifiedAt      DateTime?
+  firstVerifiedIp      String?
+  firstVerifiedCountry String?
+  firstVerifiedCity    String?
+  lastScannedAt        DateTime?
+  createdAt            DateTime        @default(now())
+  scanLogs             AuthScanLog[]
+  @@index([batchId])
+  @@index([status])
+}
+
+model AuthScanLog {
+  id        String          @id @default(cuid())
+  codeId    String
+  code      ProductAuthCode @relation(fields: [codeId], references: [id])
+  ip        String?
+  country   String?
+  city      String?
+  userAgent String?
+  result    ScanResult
+  scannedAt DateTime        @default(now())
+  @@index([codeId])
+  @@index([scannedAt])
+}
+
+// ── Birthday Gift Automation ────────────────────────────────────────────────
+
+enum BirthdayGiftStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  SKIPPED
+  CANCELLED
+}
+
+model BirthdayGiftConfig {
+  id                 String               @id @default(cuid())
+  enabled            Boolean              @default(false)
+  daysBeforeBirthday Int                  @default(7)
+  reminderHours      Int                  @default(48)
+  skipAfterHours     Int                  @default(72)
+  messageTemplate    String               @default("🎁 Hi {{name}}, your birthday is in {{days}} days! We have a special gift for you. Confirm your delivery address here: {{link}}")
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  bundleItems        BirthdayBundleItem[]
+}
+
+model BirthdayBundleItem {
+  id        String             @id @default(cuid())
+  configId  String
+  config    BirthdayGiftConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product            @relation(fields: [productId], references: [id])
+  quantity  Int                @default(1)
+  @@unique([configId, productId])
+}
+
+model BirthdayGiftOrder {
+  id               String              @id @default(cuid())
+  customerId       String
+  customer         Customer            @relation(fields: [customerId], references: [id])
+  birthdayYear     Int
+  status           BirthdayGiftStatus  @default(PENDING_CONFIRMATION)
+  confirmedAddress Json?
+  messageSentAt    DateTime?
+  reminderSentAt   DateTime?
+  tokenExpiresAt   DateTime?
+  confirmedAt      DateTime?
+  skippedAt        DateTime?
+  orderId          String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  @@unique([customerId, birthdayYear])
+  @@index([status])
+  @@index([tokenExpiresAt])
+}
+
+// ── Universal Media ──────────────────────────────────────────────────────────
+
+enum MediaKind {
+  IMAGE
+  VIDEO
+}
+
+enum MediaSource {
+  UPLOAD
+  EXTERNAL
+}
+
+model Media {
+  id          String      @id @default(cuid())
+  kind        MediaKind
+  source      MediaSource
+  url         String
+  storageKey  String?
+  mimeType    String?
+  width       Int?
+  height      Int?
+  durationSec Float?
+  sizeBytes   Int?
+  blurDataUrl String?
+  posterUrl   String?
+  variants    Json?
+  alt         String?
+  focalX      Float?      @default(0.5)
+  focalY      Float?      @default(0.5)
+  uploadedBy  String?
+  createdAt   DateTime    @default(now())
+
+  bannerImages         Banner[]         @relation("BannerImageMedia")
+  bannerMobileImages   Banner[]         @relation("BannerMobileImageMedia")
+  categoryImages       ProductCategory[] @relation("ProductCategoryMedia")
+  productImages        ProductImage[]   @relation("ProductImageMedia")
+
+  @@index([kind])
+  @@index([source])
+  @@index([createdAt])
+}
+
+// ─── BLOCK ENGINE ─────────────────────────────────────────────────────────────
+
+/// A section on a product page, containing ordered blocks (JSON).
+model ProductSection {
+  id          String    @id @default(cuid())
+  productId   String
+  title       String
+  subtitle    String?
+  /// URL-safe slug for in-page anchor nav, e.g. "how-to-use"
+  anchorSlug  String?
+  sortOrder   Int       @default(0)
+  isVisible   Boolean   @default(true)
+  /// Visibility override per device: { mobile, tablet, desktop }
+  visibleOn   Json      @default("{\"mobile\":true,\"tablet\":true,\"desktop\":true}")
+  bgColor     String?
+  layout      String    @default("full")
+  /// Array of Block objects, validated against BlockSchema at the API layer
+  blocks      Json      @default("[]")
+  /// Set to null for published (live). Non-null = unpublished draft copy.
+  draftOf     String?
+  publishAt   DateTime?
+  unpublishAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([productId, sortOrder])
+  @@index([publishAt])
+}
+
+/// Reusable section templates ("Insert from template")
+model SectionTemplate {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  /// Array of Block objects
+  blocks      Json     @default("[]")
+  previewUrl  String?
+  usageCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }

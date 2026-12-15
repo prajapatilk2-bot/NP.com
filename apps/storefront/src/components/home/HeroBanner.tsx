@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SafeImage } from "@/components/ui/SafeImage";
+import { ResponsiveMedia } from "@/components/media/ResponsiveMedia";
 import { Button } from "@/components/ui/Button";
 import type { Banner } from "@/types/api";
 
@@ -9,8 +10,48 @@ export function HeroBanner({ banner }: { banner: Banner | null }) {
     <section className="relative -mt-16 flex min-h-[32rem] items-end overflow-hidden bg-gradient-to-br from-secondary via-secondary to-primary-dark text-white md:min-h-[38rem]" aria-label="Featured">
       {banner && (
         <>
-          <SafeImage src={banner.imageUrl} alt={banner.altText ?? banner.name} fill priority sizes="100vw" className="hidden object-cover md:block" />
-          <SafeImage src={banner.mobileImageUrl ?? banner.imageUrl} alt="" fill priority sizes="100vw" className="object-cover md:hidden" />
+          {/* Desktop banner — LCP element: eager loading, responsive AVIF/WebP via ResponsiveMedia */}
+          {banner.imageMedia ? (
+            <ResponsiveMedia
+              url={banner.imageMedia.url}
+              alt={banner.altText ?? banner.name}
+              variants={banner.imageMedia.variants}
+              blurDataUrl={banner.imageMedia.blurDataUrl}
+              width={banner.imageMedia.width}
+              height={banner.imageMedia.height}
+              focalX={banner.imageMedia.focalX}
+              focalY={banner.imageMedia.focalY}
+              sizes="100vw"
+              loading="eager"
+              className="absolute inset-0 hidden md:block"
+              imgClassName="h-full w-full object-cover"
+            />
+          ) : (
+            <SafeImage src={banner.imageUrl} alt={banner.altText ?? banner.name} fill priority sizes="100vw" className="hidden object-cover md:block" />
+          )}
+          {/* Mobile banner */}
+          {(() => {
+            const mob = banner.mobileImageMedia ?? banner.imageMedia;
+            const mobUrl = banner.mobileImageUrl ?? banner.imageUrl;
+            return mob ? (
+              <ResponsiveMedia
+                url={mob.url}
+                alt=""
+                variants={mob.variants}
+                blurDataUrl={mob.blurDataUrl}
+                width={mob.width}
+                height={mob.height}
+                focalX={mob.focalX}
+                focalY={mob.focalY}
+                sizes="100vw"
+                loading="eager"
+                className="absolute inset-0 md:hidden"
+                imgClassName="h-full w-full object-cover"
+              />
+            ) : (
+              <SafeImage src={mobUrl} alt="" fill priority sizes="100vw" className="object-cover md:hidden" />
+            );
+          })()}
           <div className="absolute inset-0 bg-gradient-to-t from-secondary/80 via-secondary/20 to-transparent" />
         </>
       )}

@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input, Select, Textarea } from "@/components/ui/FormField";
-import { ImageUpload } from "@/components/ui/ImageUpload";
+import { MediaField } from "@/components/media/MediaField";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -31,6 +31,7 @@ const schema = z.object({
   name: z.string().trim().min(1, "Name is required"),
   slug: z.string().trim().refine((s) => s === "" || /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s), "Lowercase letters, numbers and hyphens only"),
   description: z.string(), parentId: z.string(), imageUrl: z.string().trim().refine((s) => s === "" || /^https?:\/\//.test(s), "Must start with http(s)://"),
+  imageMediaId: z.string().optional(),
   sortOrder: z.string().refine((s) => s === "" || (Number.isInteger(Number(s)) && Number(s) >= 0), "Whole number ≥ 0"),
   isActive: z.boolean(), metaTitle: z.string(), metaDescription: z.string(),
 });
@@ -41,12 +42,12 @@ function CategoryModal({ editing, all, onClose, onSaved }: { editing: Category |
   const cat = editing === "new" ? null : editing;
   const { register, control, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { name: cat?.name ?? "", slug: cat?.slug ?? "", description: cat?.description ?? "", parentId: cat?.parentId ?? "", imageUrl: cat?.imageUrl ?? "", sortOrder: String(cat?.sortOrder ?? 0), isActive: cat?.isActive ?? true, metaTitle: cat?.metaTitle ?? "", metaDescription: cat?.metaDescription ?? "" },
+    defaultValues: { name: cat?.name ?? "", slug: cat?.slug ?? "", description: cat?.description ?? "", parentId: cat?.parentId ?? "", imageUrl: cat?.imageUrl ?? "", imageMediaId: cat?.imageMediaId ?? undefined, sortOrder: String(cat?.sortOrder ?? 0), isActive: cat?.isActive ?? true, metaTitle: cat?.metaTitle ?? "", metaDescription: cat?.metaDescription ?? "" },
   });
   // A category can't be its own parent (the API also guards cycles).
   const parents = flattenCategories(all).filter((c) => c.id !== cat?.id);
   const onSubmit = async (v: Values) => {
-    const body = { name: v.name, slug: v.slug || undefined, description: v.description || undefined, imageUrl: v.imageUrl || undefined, sortOrder: v.sortOrder === "" ? undefined : Number(v.sortOrder), isActive: v.isActive, ...(cat ? {} : { metaTitle: v.metaTitle || undefined, metaDescription: v.metaDescription || undefined }) };
+    const body = { name: v.name, slug: v.slug || undefined, description: v.description || undefined, imageUrl: v.imageUrl || undefined, imageMediaId: v.imageMediaId || null, sortOrder: v.sortOrder === "" ? undefined : Number(v.sortOrder), isActive: v.isActive, ...(cat ? {} : { metaTitle: v.metaTitle || undefined, metaDescription: v.metaDescription || undefined }) };
     const r = cat ? await updateCategory(cat.id, { ...body, parentId: v.parentId || null }) : await createCategory({ ...body, parentId: v.parentId || undefined });
     if (r.error) { addToast(r.error.message, "error"); return; }
     addToast("Category saved", "success");
@@ -59,7 +60,7 @@ function CategoryModal({ editing, all, onClose, onSaved }: { editing: Category |
         <Input label="Slug" error={errors.slug?.message} {...register("slug")} />
         <Textarea label="Description" rows={2} {...register("description")} />
         <Select label="Parent category" {...register("parentId")}><option value="">None (top level)</option>{parents.map((c) => <option key={c.id} value={c.id}>{`${"— ".repeat(c.depth)}${c.name}`}</option>)}</Select>
-        <Controller control={control} name="imageUrl" render={({ field }) => <ImageUpload value={field.value} onChange={field.onChange} error={errors.imageUrl?.message} />} />
+        <Controller control={control} name="imageUrl" render={({ field }) => <MediaField label="Category image" value={field.value ? { externalUrl: field.value } : {}} onChange={(v) => { field.onChange(v.media?.url ?? v.externalUrl ?? ""); setValue("imageMediaId", v.mediaId); }} error={errors.imageUrl?.message} />} />
         <Input label="Sort order" inputMode="numeric" error={errors.sortOrder?.message} {...register("sortOrder")} />
         {!cat && <><Input label="Meta title" {...register("metaTitle")} /><Textarea label="Meta description" rows={2} {...register("metaDescription")} /></>}
         <Controller control={control} name="isActive" render={({ field }) => <Switch label="Active" checked={field.value} onCheckedChange={field.onChange} />} />

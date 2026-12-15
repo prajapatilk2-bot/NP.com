@@ -84,6 +84,7 @@ export class AddImageDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) altText?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) sortOrder?: number;
   @ApiPropertyOptional({ description: "Attach the image to a specific variant" }) @IsOptional() @IsString() variantId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) mediaId?: string | null;
 }
 
 export class ProductImageParamDto {

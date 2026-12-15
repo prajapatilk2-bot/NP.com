@@ -71,7 +71,7 @@ export function Footer({ settings, categories, menu }: { settings: PublicSetting
             <h2 className="font-display font-bold">Shop</h2>
             <ul className="mt-3 space-y-2">
               <li><Link href="/products" className={col}>All products</Link></li>
-              {categories.filter((x) => !x.parentId).slice(0, 6).map((x) => <li key={x.id}><Link href={`/category/${x.slug}`} className={col}>{x.name}</Link></li>)}
+              {categories.filter((x) => !x.parentId).slice(0, 6).map((x) => <li key={x.id}><Link href={`/shop/${x.slug}`} className={col}>{x.name}</Link></li>)}
             </ul>
           </div>
           <div>

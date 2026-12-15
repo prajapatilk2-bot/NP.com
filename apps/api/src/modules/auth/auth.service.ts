@@ -73,9 +73,12 @@ export class AuthService {
     const needsVerification = pending.email || pending.phone;
     const passwordHash = await bcrypt.hash(prehash(dto.password), BCRYPT_ROUNDS);
     const metadata = { ...(Object.keys(answers.values).length ? { customFields: answers.values } : {}), ...(needsVerification ? { pendingVerification: pending } : {}) };
+    // Extract dateOfBirth from customFields if present (ISO string)
+    const dobRaw = dto.customFields?.["dateOfBirth"];
+    const dateOfBirth = typeof dobRaw === "string" && dobRaw ? new Date(dobRaw) : null;
     // Unique violations on email/phone surface as 409 through the Prisma filter.
     const customer = await this.prisma.customer.create({
-      data: { email: dto.email, phone: dto.phone, firstName: firstName || "Customer", lastName, passwordHash, marketingConsent: dto.marketingConsent === true, whatsappConsent: dto.whatsappConsent === true, metadata: toJson(metadata) },
+      data: { email: dto.email, phone: dto.phone, firstName: firstName || "Customer", lastName, passwordHash, marketingConsent: dto.marketingConsent === true, whatsappConsent: dto.whatsappConsent === true, metadata: toJson(metadata), ...(dateOfBirth ? { dateOfBirth } : {}) },
       select: CUSTOMER_PUBLIC_SELECT,
     });
     this.identity.linkInBackground(ctx.anonymousId, customer.id, "register");

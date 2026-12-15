@@ -7,13 +7,13 @@ import { slugify } from "../../common/utils/slug.util";
 import type { AddImageDto, CreateProductDto, CreateVariantDto, ProductQueryDto, SearchQueryDto, UpdateDimensionsDto, UpdateProductDto, UpdateVariantDto } from "./dto/product.dto";
 
 const LIST_INCLUDE = {
-  images: { orderBy: { sortOrder: "asc" as const }, take: 2 },
+  images: { orderBy: { sortOrder: "asc" as const }, take: 2, include: { media: true } },
   variants: { where: { isActive: true }, orderBy: { price: "asc" as const }, include: { inventory: { select: { quantity: true, reservedQuantity: true } } } },
   categoryMaps: { include: { category: { select: { id: true, slug: true, name: true } } } },
 } satisfies Prisma.ProductInclude;
 
 const DETAIL_INCLUDE = {
-  images: { orderBy: { sortOrder: "asc" as const } },
+  images: { orderBy: { sortOrder: "asc" as const }, include: { media: true } },
   variants: { where: { isActive: true }, orderBy: { price: "asc" as const }, include: { inventory: { select: { quantity: true, reservedQuantity: true } } } },
   categoryMaps: { include: { category: { select: { id: true, slug: true, name: true, parentId: true } } } },
 } satisfies Prisma.ProductInclude;

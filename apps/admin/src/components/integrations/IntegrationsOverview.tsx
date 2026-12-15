@@ -12,6 +12,7 @@ import { getIntegrationStatus, PLATFORMS, testIntegration, type IntegrationPlatf
 import { cn } from "@/lib/cn";
 import { ProviderSections } from "./ProviderSections";
 import { GooglePlacesCard } from "@/components/testimonials/GooglePlacesCard";
+import { CloudinaryCard } from "./CloudinaryCard";
 import { TestResultView } from "./TestResultView";
 
 const ADMINS = ["ADMIN"] as const;
@@ -59,6 +60,7 @@ export function IntegrationsOverview() {
           );
         })}
         <GooglePlacesCard />
+        <CloudinaryCard />
       </div>
       <ProviderSections />
     </RequireRole>

@@ -37,6 +37,7 @@ import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { ProductsModule } from "./modules/products/products.module";
+import { ProductSectionsModule } from "./modules/product-sections/product-sections.module";
 import { ShippingModule } from "./modules/shipping/shipping.module";
 import { PredictiveModule } from "./modules/predictive/predictive.module";
 import { MobileModule } from "./modules/mobile/mobile.module";
@@ -52,6 +53,9 @@ import { ProvidersModule } from "./modules/providers/providers.module";
 import { AdminUsersModule } from "./modules/admin-users/admin-users.module";
 import { SmsModule } from "./modules/sms/sms.module";
 import { UploadsModule } from "./modules/uploads/uploads.module";
+import { MediaModule } from "./modules/media/media.module";
+import { ProductAuthModule } from "./modules/product-auth/product-auth.module";
+import { BirthdayAutomationModule } from "./modules/birthday-automation/birthday-automation.module";
 
 @Module({
   controllers: [HealthController],
@@ -76,6 +80,7 @@ import { UploadsModule } from "./modules/uploads/uploads.module";
     }),
     AuthModule,
     ProductsModule,
+    ProductSectionsModule,
     CategoriesModule,
     InventoryModule,
     CartModule,
@@ -90,6 +95,7 @@ import { UploadsModule } from "./modules/uploads/uploads.module";
     ProvidersCoreModule,
     MailModule,
     UploadsModule,
+    MediaModule,
     SmsModule,
     ProvidersModule,
     SegmentsModule,
@@ -105,6 +111,8 @@ import { UploadsModule } from "./modules/uploads/uploads.module";
     ShippingModule,
     MobileModule,
     AdminUsersModule,
+    ProductAuthModule,
+    BirthdayAutomationModule,
   ],
   providers: [
     // Order matters: rate limit → authenticate → authorise.

@@ -79,14 +79,21 @@ const { chromium } = require('playwright');
   await p.waitForSelector('img[src*="/avatars/x.png"]', { timeout: 10000 }).catch(() => {});
   out.blogAvatar = await p.locator('img[src*="/avatars/x.png"]').count();
 
-  // ── products/new
+  // ── products/new  (MediaField uploads to /admin/media/upload, not /admin/uploads/)
+  await p.route('**/admin/media/upload', async (route) => {
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({
+      id: 'media1', kind: 'IMAGE', source: 'UPLOAD',
+      url: 'https://res.cloudinary.com/demo/image/upload/media/images/x.png',
+      mimeType: 'image/png', sizeBytes: 100, width: 1, height: 1
+    }) });
+  });
   await p.goto(AD + '/products/new', { waitUntil: 'domcontentloaded' });
   await p.getByRole('tab', { name: /Images/ }).click();
   await p.getByRole('button', { name: 'Add main image' }).click();
   out.mainLabel = await p.locator('text=Main image').count();
   await p.locator('input[type=file]').first().setInputFiles(D + '/a.png');
-  await p.waitForSelector('img[src*="/products/x.png"]', { timeout: 10000 }).catch(() => {});
-  out.productThumb = await p.locator('img[src*="/products/x.png"]').count();
+  await p.waitForSelector('img[src*="res.cloudinary.com"]', { timeout: 10000 }).catch(() => {});
+  out.productThumb = await p.locator('img[src*="res.cloudinary.com"]').count();
   for (let i = 0; i < 6; i++) { const add = p.getByRole('button', { name: 'Add gallery image' }); if (await add.count()) await add.click(); }
   out.productSlots = await p.locator('input[type=file]').count();
   out.productMax = await p.locator('text=Maximum 5 images').count();
@@ -120,6 +127,6 @@ LAST=$(echo "$OUT" | tail -n1); OUT=$LAST
 [ "$(J blogCover)" -ge 1 ] 2>/dev/null; check "blog cover → blog/ folder URL" $?
 [ "$(J blogAvatar)" -ge 1 ] 2>/dev/null; check "blog author avatar → avatars/ folder URL" $?
 [ "$(J mainLabel)" -ge 1 ] 2>/dev/null; check "product form labels the first image 'Main image'" $?
-[ "$(J productThumb)" -ge 1 ] 2>/dev/null; check "product image → products/ folder URL" $?
+[ "$(J productThumb)" -ge 1 ] 2>/dev/null; check "product image → MediaField preview shown" $?
 [ "$(J productSlots)" = 5 ] && [ "$(J productMax)" -ge 1 ]; check "product images capped at 5 (1 main + 4 gallery)" $? "$(J productSlots)"
 echo "Passed: $PASS  Failed: $FAIL"; [ "$FAIL" = 0 ]

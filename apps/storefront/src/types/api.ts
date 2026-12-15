@@ -3,6 +3,23 @@
 
 export type Money = string | number;
 
+/** Matches the Variant shape written by media.processor.ts */
+export interface MediaVariant { w: number; url: string; format: string }
+export interface MediaData {
+  id: string;
+  url: string;
+  kind: "IMAGE" | "VIDEO";
+  width: number | null;
+  height: number | null;
+  blurDataUrl: string | null;
+  posterUrl: string | null;
+  variants: MediaVariant[] | null;
+  alt: string | null;
+  focalX: number | null;
+  focalY: number | null;
+  mimeType: string | null;
+}
+
 export interface Paginated<T> {
   data: T[];
   total: number;
@@ -11,7 +28,7 @@ export interface Paginated<T> {
   totalPages: number;
 }
 
-export interface ProductImage { id?: string; url: string; altText: string | null; sortOrder?: number; variantId?: string | null }
+export interface ProductImage { id?: string; url: string; altText: string | null; sortOrder?: number; variantId?: string | null; media?: MediaData | null }
 
 export interface ProductVariant {
   id: string;
@@ -59,6 +76,7 @@ export interface Category {
   description: string | null;
   parentId: string | null;
   imageUrl: string | null;
+  imageMedia?: MediaData | null;
   metaTitle: string | null;
   metaDescription: string | null;
   ogImage?: string | null;
@@ -79,6 +97,8 @@ export interface Banner {
   name: string;
   imageUrl: string;
   mobileImageUrl: string | null;
+  imageMedia?: MediaData | null;
+  mobileImageMedia?: MediaData | null;
   linkUrl: string | null;
   altText: string | null;
   sortOrder: number;

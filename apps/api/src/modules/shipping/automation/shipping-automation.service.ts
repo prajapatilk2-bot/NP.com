@@ -60,7 +60,12 @@ export class ShippingAutomationService implements OnModuleInit {
 
   /** Fire-and-forget: never throws and never awaits the pipeline. */
   initiateShipping(orderId: string): void {
-    this.automationQ.add({ orderId, stage: "START" } satisfies AutomationJob, { ...BASE_JOB, jobId: `start-${orderId}` })
+    // Guard: respect automation.shipping_enabled setting
+    this.settings.get("automation.shipping_enabled")
+      .then((v) => {
+        if (v === "false") { this.logger.log(`shipping automation disabled (automation.shipping_enabled=false); skipping order ${orderId}`); return; }
+        return this.automationQ.add({ orderId, stage: "START" } satisfies AutomationJob, { ...BASE_JOB, jobId: `start-${orderId}` });
+      })
       .catch((e: Error) => this.logger.error(`could not enqueue shipping for order ${orderId}: ${e.message}`));
   }
 

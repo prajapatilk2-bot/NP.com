@@ -1,7 +1,7 @@
 import { BASE, refreshSession, type ApiResult, fail, ok } from "./client";
 import { getToken } from "@/lib/token";
 
-export type UploadFolder = "products" | "testimonials" | "blog" | "avatars" | "branding";
+export type UploadFolder = "products" | "testimonials" | "blog" | "avatars" | "branding" | "blocks";
 export interface UploadedFile { url: string; publicId: string; resourceType: "image" | "video"; bytes: number; width?: number; height?: number }
 
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];

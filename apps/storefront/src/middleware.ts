@@ -7,6 +7,7 @@ const GATED = ["/account", "/checkout"];
 
 const isDev = process.env.NODE_ENV !== "production";
 const API_ORIGIN = (() => { try { return new URL(process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1").origin; } catch { return ""; } })();
+const ADMIN_ORIGIN = (() => { try { return new URL(process.env.NEXT_PUBLIC_ADMIN_URL || "http://localhost:3002").origin; } catch { return ""; } })();
 
 /** 128-bit random nonce, base64. (Edge runtime has no node:crypto — Web Crypto gives the same entropy.) */
 function makeNonce(): string {
@@ -17,7 +18,7 @@ function makeNonce(): string {
   return btoa(bin);
 }
 
-function buildCsp(nonce: string): string {
+function buildCsp(nonce: string, allowFraming = false): string {
   const scriptHosts = [
     "https://connect.facebook.net", "https://www.facebook.com", "https://www.googletagmanager.com", "https://www.google-analytics.com",
     "https://snap.licdn.com", "https://analytics.tiktok.com", "https://s.pinimg.com", "https://bat.bing.com", "https://www.clarity.ms", "https://static.hotjar.com", "https://script.hotjar.com", "https://checkout.razorpay.com", "https://sdk.cashfree.com",
@@ -37,7 +38,7 @@ function buildCsp(nonce: string): string {
     `img-src 'self' data: blob: https: ${API_ORIGIN}`.trim(),
     `connect-src 'self' ${connectHosts.join(" ")}${isDev ? " ws://localhost:* http://localhost:*" : ""}`,
     "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://api.razorpay.com https://checkout.razorpay.com https://sdk.cashfree.com https://payments.cashfree.com https://sandbox.cashfree.com https://www.googletagmanager.com https://td.doubleclick.net",
-    "frame-ancestors 'none'",
+    allowFraming && ADMIN_ORIGIN ? `frame-ancestors ${ADMIN_ORIGIN}` : "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self' https://secure.payu.in https://test.payu.in https://secure.ccavenue.com https://test.ccavenue.com",
     ...(isDev ? [] : ["upgrade-insecure-requests"]),
@@ -59,7 +60,9 @@ export function middleware(req: NextRequest) {
 
   // Per-request CSP nonce. Server Components read it from the `x-nonce` request header and pass it to <Script nonce>.
   const nonce = makeNonce();
-  const csp = buildCsp(nonce);
+  // Preview routes are embedded in the admin iframe — allow framing from the admin origin.
+  const allowFraming = pathname.startsWith("/preview/");
+  const csp = buildCsp(nonce, allowFraming);
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-nonce", nonce);
   const res = NextResponse.next({ request: { headers: requestHeaders } });
@@ -67,6 +70,9 @@ export function middleware(req: NextRequest) {
   // enforcing policy would silently break tracking or checkout. Violations show in the browser console; once clean over a full release
   // cycle (check every pixel + the Razorpay flow), rename the header to `Content-Security-Policy` to enforce.
   res.headers.set("Content-Security-Policy-Report-Only", csp);
+  // Enforced (unlike the report-only policy above): only the admin origin may embed preview routes. Everything else stays
+  // protected by X-Frame-Options: DENY from next.config.mjs.
+  if (allowFraming) res.headers.set("Content-Security-Policy", `frame-ancestors ${ADMIN_ORIGIN || "'none'"}`);
   return res;
 }
 

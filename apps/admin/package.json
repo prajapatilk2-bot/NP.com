@@ -11,8 +11,12 @@
     "lint": "echo \"TODO: eslint-config-next\""
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@hookform/resolvers": "^7.0.10",
     "@next/env": "14.2.35",
+    "@nutropact/blocks": "workspace:*",
     "@nutropact/shared-types": "workspace:*",
     "@nutropact/ui": "workspace:*",
     "@radix-ui/react-checkbox": "^1.4.1",
@@ -42,6 +46,7 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "lucide-react": "^1.87.0",
+    "nanoid": "^6.0.2",
     "next": "^14.2.35",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

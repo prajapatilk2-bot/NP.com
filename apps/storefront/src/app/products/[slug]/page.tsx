@@ -15,6 +15,8 @@ import { FaqAccordion } from "@/components/product/FaqAccordion";
 import { getSeoSettings } from "@/lib/api/seo";
 import { buildMetadata } from "@/lib/seo";
 import { faqSchema, parseFaq, productSchema } from "@/lib/structured-data";
+import { getProductSections } from "@/lib/api/product-sections";
+import { SectionNav, SectionRenderer } from "@/components/blocks/BlockRenderer";
 
 export const revalidate = 60;
 
@@ -39,20 +41,32 @@ export default async function ProductPage({ params }: { params: { slug: string }
     if (error?.status === 404) notFound();
     throw new Error(error?.message ?? "Could not load product");
   }
-  const related = (await getRelated(p.slug)).data ?? [];
+  const [related, sections] = await Promise.all([
+    getRelated(p.slug).then((r) => r.data ?? []),
+    getProductSections(p.id),
+  ]);
   const cat = p.categories[0];
   const html = p.description ? sanitizeHtml(p.description, { allowedTags: sanitizeHtml.defaults.allowedTags.concat(["h2", "h3"]) }) : "";
 
   const seo = await getSeoSettings();
   const url = `${seo["general.storefront_url"]}/products/${p.slug}`;
   const faq = parseFaq(p.faqItems);
+
+  // Also extract FAQ items from faqList/accordion blocks in sections
+  const sectionFaq = sections.flatMap((s) =>
+    (s.blocks as Array<{ type: string; props: { items?: Array<{ question: string; answer: string }> } }>)
+      .filter((b) => b.type === "faqList" || b.type === "accordion")
+      .flatMap((b) => b.props.items ?? [])
+  );
+  const allFaq = [...faq, ...sectionFaq];
+
   const inStockVariants = p.variants.filter((v) => v.inStock);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       {productSchema({ name: p.name, description: p.shortDescription ?? p.metaDescription, images: p.images.map((i) => i.url), sku: p.variants[0]?.sku, minPrice: p.minPrice === null ? null : toNumber(p.minPrice), maxPrice: p.maxPrice === null ? null : toNumber(p.maxPrice), offerCount: p.variants.length, inStock: inStockVariants.length > 0, rating: p.averageRating != null && (p.reviewCount ?? 0) > 0 ? { value: p.averageRating, count: p.reviewCount ?? 0 } : null }, url)}
-      {faq.length > 0 && faqSchema(faq)}
-      <Breadcrumb items={[{ label: "Home", href: "/" }, ...(cat ? [{ label: cat.name, href: `/category/${cat.slug}` }] : [{ label: "Products", href: "/products" }]), { label: p.name }]} />
+      {allFaq.length > 0 && faqSchema(allFaq)}
+      <Breadcrumb items={[{ label: "Home", href: "/" }, ...(cat ? [{ label: cat.name, href: `/shop/${cat.slug}` }] : [{ label: "Products", href: "/products" }]), { label: p.name }]} />
       <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-12">
         <ProductImageGallery images={p.images} name={p.name} />
         <div className="space-y-5">
@@ -61,6 +75,14 @@ export default async function ProductPage({ params }: { params: { slug: string }
           <ProductPurchase product={p} />
         </div>
       </div>
+
+      {/* In-page section nav (shows only when ≥2 sections have anchor slugs) */}
+      {sections.length > 0 && <SectionNav sections={sections} />}
+
+      {/* Dynamic content sections */}
+      {sections.map((section) => (
+        <SectionRenderer key={section.id} section={section} />
+      ))}
 
       {/* TODO: Ingredients / Nutrition facts and How to use have no data source in the API yet; only the description is shown. */}
       {html && (
