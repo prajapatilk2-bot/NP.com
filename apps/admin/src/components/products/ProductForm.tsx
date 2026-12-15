@@ -21,6 +21,7 @@ import { unwrap } from "@/lib/api/client";
 import { addImage, createProduct, createVariant, deleteImage, deleteVariant, reorderImages, updateProduct, updateVariant, type VariantInput } from "@/lib/api/products";
 import { SeoPanel } from "@/components/seo/SeoPanel";
 import { ProductDimensions } from "@/components/shipping/ProductDimensions";
+import { ContentSectionsTab } from "@/components/product-sections/ContentSectionsTab";
 import { slugify } from "@/lib/format";
 import type { Product } from "@/types/api";
 
@@ -119,6 +120,7 @@ export function ProductForm({ product }: { product?: Product }) {
           <TabsTrigger value="images">Images{tabErr(["images"]) && " •"}</TabsTrigger>
           <TabsTrigger value="seo">SEO</TabsTrigger>
           <TabsTrigger value="shipping">Shipping</TabsTrigger>
+          {product && <TabsTrigger value="sections">Content Sections</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="basic" className="card space-y-4 p-5">
@@ -196,6 +198,11 @@ export function ProductForm({ product }: { product?: Product }) {
         <TabsContent value="shipping">
           {original ? <ProductDimensions productId={original.id} initial={original} /> : <p className="card p-5 text-sm text-zinc-500">Save the product first, then add its shipping dimensions here.</p>}
         </TabsContent>
+        {product && (
+          <TabsContent value="sections" className="card p-5">
+            <ContentSectionsTab productId={product.id} productSlug={product.slug} />
+          </TabsContent>
+        )}
       </Tabs>
 
       <RequireRole role={WRITE_ROLES}>

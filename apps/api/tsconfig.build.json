@@ -5,7 +5,10 @@
     "outDir": "./dist",
     "rootDir": "../..",
     "baseUrl": ".",
-    "paths": { "@nutropact/database": ["../../packages/database/src/index.ts"] },
+    "paths": {
+      "@nutropact/database": ["../../packages/database/src/index.ts"],
+      "@nutropact/blocks": ["../../packages/blocks/src/index.ts"]
+    },
     "sourceMap": false,
     "declaration": false,
     "incremental": false

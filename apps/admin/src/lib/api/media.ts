@@ -71,6 +71,13 @@ export async function linkMedia(url: string, alt?: string): Promise<ApiResult<Me
   return fail(res.status, msg ?? "Link failed");
 }
 
+export async function getMedia(id: string): Promise<ApiResult<Media>> {
+  const res = await fetch(`${BASE}/admin/media/${encodeURIComponent(id)}`, { headers: { "Accept": "application/json", ...auth() } });
+  const body = await res.json().catch(() => ({}));
+  if (res.ok) return ok(body as Media);
+  return fail(res.status, "Media not found");
+}
+
 export async function listMedia(page = 1, pageSize = 48, kind?: MediaKind): Promise<ApiResult<MediaListResponse>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   if (kind) params.set("kind", kind);
