@@ -66,9 +66,11 @@ interface Props {
   onPublish: () => Promise<void>;
   onDelete: () => Promise<void>;
   saving?: boolean;
+  /** New-product mode: sections live in the form until the product is created, so there is no draft/publish step. */
+  pending?: boolean;
 }
 
-export function SectionEditor({ section, onSave, onPublish, onDelete, saving }: Props) {
+export function SectionEditor({ section, onSave, onPublish, onDelete, saving, pending }: Props) {
   const { addToast } = useToast();
   const [title, setTitle] = useState(section.title);
   const [subtitle, setSubtitle] = useState(section.subtitle ?? "");
@@ -253,11 +255,13 @@ export function SectionEditor({ section, onSave, onPublish, onDelete, saving }: 
       {/* Actions */}
       <div className="flex items-center gap-3 border-t border-zinc-100 pt-4 flex-wrap">
         <Button type="button" onClick={handleSaveDraft} disabled={saving || !dirty} className="flex-1">
-          {saving ? "Saving…" : dirty ? "Save draft" : "Saved"}
+          {saving ? "Saving…" : dirty ? (pending ? "Apply changes" : "Save draft") : (pending ? "Applied" : "Saved")}
         </Button>
-        <Button type="button" variant="primary" onClick={onPublish} disabled={saving}>
-          Publish
-        </Button>
+        {!pending && (
+          <Button type="button" variant="primary" onClick={onPublish} disabled={saving}>
+            Publish
+          </Button>
+        )}
         <Button
           type="button"
           variant="secondary"

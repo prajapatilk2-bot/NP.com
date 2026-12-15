@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import useSWR from "swr";
 import { z } from "zod";
@@ -22,6 +22,8 @@ import { addImage, createProduct, createVariant, deleteImage, deleteVariant, reo
 import { SeoPanel } from "@/components/seo/SeoPanel";
 import { ProductDimensions } from "@/components/shipping/ProductDimensions";
 import { ContentSectionsTab } from "@/components/product-sections/ContentSectionsTab";
+import { PendingSectionsTab } from "@/components/product-sections/PendingSectionsTab";
+import { clearPending, flushPending, loadPending, savePending, type PendingSection } from "@/lib/pending-sections";
 import { slugify } from "@/lib/format";
 import type { Product } from "@/types/api";
 
@@ -64,6 +66,11 @@ export function ProductForm({ product }: { product?: Product }) {
   const cats = useSWR("categories-tree", () => unwrap(listCategories()), { revalidateOnFocus: false });
   const [slugTouched, setSlugTouched] = useState(!!product);
   const [saving, setSaving] = useState(false);
+  // Sections for a product that doesn't exist yet. Mirrored to sessionStorage so a refresh or a failed save never loses them.
+  const [pending, setPending] = useState<PendingSection[]>([]);
+  const [pendingReady, setPendingReady] = useState(!!product);
+  useEffect(() => { if (!product) { setPending(loadPending("new")); setPendingReady(true); } }, [product]);
+  useEffect(() => { if (!product && pendingReady) savePending("new", pending); }, [product, pending, pendingReady]);
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaults(product) });
   const { register, control, handleSubmit, watch, setValue, formState: { errors } } = form;
   const variants = useFieldArray({ control, name: "variants" });
@@ -79,7 +86,14 @@ export function ProductForm({ product }: { product?: Product }) {
         if (r.error) { addToast(r.error.message, "error"); return; }
         let failed = 0;
         for (const [i, img] of v.images.entries()) { const ir = await addImage(r.data.id, { url: img.url, altText: img.altText || undefined, sortOrder: i, mediaId: img.mediaId || null }); if (ir.error) failed++; }
-        addToast(failed ? `Product created, but ${failed} image(s) failed to save` : "Product created", failed ? "error" : "success");
+        let sectionsFailed = 0;
+        if (pending.length) {
+          sectionsFailed = (await flushPending(r.data.id, pending)).failed.length;
+          if (!sectionsFailed) clearPending("new");
+        }
+        const problems = [failed ? `${failed} image(s)` : "", sectionsFailed ? `${sectionsFailed} section(s) (open Content Sections to retry)` : ""].filter(Boolean);
+        addToast(problems.length ? `Product created, but ${problems.join(" and ")} failed to save` : "Product created", problems.length ? "error" : "success");
+        if (sectionsFailed) clearPending("new");
         router.replace(`/products/${r.data.id}/edit`);
         return;
       }
@@ -120,7 +134,7 @@ export function ProductForm({ product }: { product?: Product }) {
           <TabsTrigger value="images">Images{tabErr(["images"]) && " •"}</TabsTrigger>
           <TabsTrigger value="seo">SEO</TabsTrigger>
           <TabsTrigger value="shipping">Shipping</TabsTrigger>
-          {product && <TabsTrigger value="sections">Content Sections</TabsTrigger>}
+          <TabsTrigger value="sections">Content Sections{!product && pending.length > 0 ? ` (${pending.length})` : ""}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="basic" className="card space-y-4 p-5">
@@ -198,11 +212,9 @@ export function ProductForm({ product }: { product?: Product }) {
         <TabsContent value="shipping">
           {original ? <ProductDimensions productId={original.id} initial={original} /> : <p className="card p-5 text-sm text-zinc-500">Save the product first, then add its shipping dimensions here.</p>}
         </TabsContent>
-        {product && (
-          <TabsContent value="sections" className="card p-5">
-            <ContentSectionsTab productId={product.id} productSlug={product.slug} />
-          </TabsContent>
-        )}
+        <TabsContent value="sections" className="card p-5">
+          {product ? <ContentSectionsTab productId={product.id} productSlug={product.slug} /> : <PendingSectionsTab value={pending} onChange={setPending} />}
+        </TabsContent>
       </Tabs>
 
       <RequireRole role={WRITE_ROLES}>
