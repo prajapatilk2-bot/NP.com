@@ -2063,6 +2063,8 @@ model Media {
   @@index([kind])
   @@index([source])
   @@index([createdAt])
+}
+
 // ─── BLOCK ENGINE ─────────────────────────────────────────────────────────────
 
 /// A section on a product page, containing ordered blocks (JSON).
