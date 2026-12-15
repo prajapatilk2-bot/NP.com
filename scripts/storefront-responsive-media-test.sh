@@ -109,7 +109,7 @@ echo "Mock API running (PID $MOCK_PID)"
 # 2. Start Next.js storefront
 # ------------------------------------------------------------------
 cd "$ROOT/apps/storefront"
-NEXT_PUBLIC_API_URL="http://localhost:$MOCK_API_PORT" PORT=$STOREFRONT_PORT pnpm next start > $TMPD/storefront.log 2>&1 &
+NEXT_PUBLIC_API_URL="http://localhost:$MOCK_API_PORT/api/v1" PORT=$STOREFRONT_PORT pnpm next start > $TMPD/storefront.log 2>&1 &
 SF_PID=$!
 # Wait for storefront to be ready
 for i in $(seq 1 30); do
