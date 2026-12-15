@@ -1,8 +1,8 @@
 "use client";
 
 import { FileVideo, ImageOff, Link2, Loader2, UploadCloud, X } from "lucide-react";
-import { useId, useRef, useState } from "react";
-import { uploadMedia, linkMedia, type Media } from "@/lib/api/media";
+import { useEffect, useId, useRef, useState } from "react";
+import { getMedia, uploadMedia, linkMedia, type Media } from "@/lib/api/media";
 import { cn } from "@/lib/cn";
 
 export interface MediaValue {
@@ -42,13 +42,23 @@ export function MediaField({ value, onChange, kind = "image", label, error, hint
   const [drag, setDrag] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [broken, setBroken] = useState(false);
+  const [resolved, setResolved] = useState<Media | null>(null);
+
+  // A saved value carries only { mediaId }; load the record once so the preview shows what is stored.
+  useEffect(() => {
+    if (!value.mediaId || value.media) { setResolved(null); return; }
+    let live = true;
+    void getMedia(value.mediaId).then((r) => { if (live && !r.error) setResolved(r.data); });
+    return () => { live = false; };
+  }, [value.mediaId, value.media]);
+  const shown: MediaValue = value.media || !resolved ? value : { ...value, media: resolved };
 
   const accept = kind === "video" ? VIDEO_ACCEPT : kind === "any" ? IMAGE_ACCEPT + "," + VIDEO_ACCEPT : IMAGE_ACCEPT;
   const maxBytes = kind === "video" ? MAX_VIDEO : MAX_IMAGE;
   const defaultHint = hint ?? (kind === "video" ? "MP4, WebM · up to 100 MB" : "JPG, PNG, WebP · up to 10 MB");
 
-  const preview = previewUrl(value);
-  const isVideo = value.media?.kind === "VIDEO" || preview.match(/\.(mp4|webm)(\?|$)/i);
+  const preview = previewUrl(shown);
+  const isVideo = shown.media?.kind === "VIDEO" || preview.match(/\.(mp4|webm)(\?|$)/i);
 
   async function handleFile(file: File | undefined) {
     if (!file || busy) return;

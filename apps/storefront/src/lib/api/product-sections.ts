@@ -1,4 +1,5 @@
 import type { Block } from "@nutropact/blocks";
+import type { MediaData } from "@/types/api";
 
 const PUBLIC_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1").replace(/\/$/, "");
 const isBrowser = () => typeof window !== "undefined";
@@ -14,6 +15,8 @@ export interface PublicSection {
   bgColor?: string | null;
   layout: string;
   blocks: Block[];
+  /** Media records referenced by blocks, keyed by the mediaId written in the block. */
+  media?: Record<string, MediaData>;
 }
 
 export async function getProductSections(productId: string): Promise<PublicSection[]> {

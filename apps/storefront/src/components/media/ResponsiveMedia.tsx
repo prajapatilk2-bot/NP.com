@@ -37,6 +37,8 @@ export interface ResponsiveMediaProps {
   autoplay?: boolean;
   loop?: boolean;
   muted?: boolean;
+  /** Show native video controls (off by default — banners are silent loops). */
+  controls?: boolean;
 }
 
 /** Build srcset from variants for a given format. */
@@ -56,7 +58,7 @@ function buildSrcSet(variants: MediaVariant[], format: string): string {
 export function ResponsiveMedia({
   url, alt = "", variants, blurDataUrl, width, height, sizes = "100vw", fit = "cover",
   focalX = 0.5, focalY = 0.5, loading = "lazy", className, imgClassName, imgStyle,
-  kind = "IMAGE", posterUrl, autoplay = true, loop = true, muted = true,
+  kind = "IMAGE", posterUrl, autoplay = true, loop = true, muted = true, controls = false,
 }: ResponsiveMediaProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -92,6 +94,7 @@ export function ResponsiveMedia({
           autoPlay={autoplay}
           loop={loop}
           muted={muted}
+          controls={controls}
           playsInline
           className={cn("h-full w-full", imgClassName)}
           style={focalStyle}>

@@ -1,6 +1,29 @@
 import type { Block } from "@nutropact/blocks";
 import sanitizeHtml from "sanitize-html";
+import { ResponsiveMedia } from "@/components/media/ResponsiveMedia";
 import type { PublicSection } from "@/lib/api/product-sections";
+import type { MediaData } from "@/types/api";
+
+type MediaMap = Record<string, MediaData> | undefined;
+
+/**
+ * Renders a block image through ResponsiveMedia. When the Media record resolves we get AVIF/WebP srcsets, blur-up and focal point;
+ * if it does not (legacy reference, record deleted) we fall back to the stored externalUrl so nothing disappears from the page.
+ */
+function BlockImage({ mediaId, externalUrl, media, alt, sizes, className, imgClassName, fit }: {
+  mediaId?: string; externalUrl?: string; media: MediaMap; alt?: string; sizes?: string; className?: string; imgClassName?: string; fit?: "cover" | "contain" | "fill";
+}) {
+  const m = mediaId ? media?.[mediaId] : undefined;
+  const url = m?.url ?? externalUrl;
+  if (!url) return null;
+  return (
+    <ResponsiveMedia
+      url={url} alt={alt || m?.alt || ""} variants={m?.variants} blurDataUrl={m?.blurDataUrl}
+      width={m?.width} height={m?.height} focalX={m?.focalX} focalY={m?.focalY}
+      sizes={sizes} fit={fit} className={className} imgClassName={imgClassName}
+    />
+  );
+}
 
 // ─── Individual block renderers ───────────────────────────────────────────────
 
@@ -15,16 +38,15 @@ function RichTextBlock({ props }: { props: Extract<Block, { type: "richText" }>[
   return <div className="prose prose-zinc max-w-none" dangerouslySetInnerHTML={{ __html: safe }} />;
 }
 
-function ImageBlock({ props }: { props: Extract<Block, { type: "image" }>["props"] }) {
-  const src = props.externalUrl;
-  if (!src) return null;
+function ImageBlock({ props, media }: { props: Extract<Block, { type: "image" }>["props"]; media: MediaMap }) {
+  if (!props.mediaId && !props.externalUrl) return null;
   const widthClass = props.width === "narrow" ? "max-w-sm mx-auto" : props.width === "normal" ? "max-w-2xl mx-auto" : props.width === "wide" ? "max-w-5xl mx-auto" : "w-full";
-  const img = <img src={src} alt={props.altText ?? ""} className={`${widthClass} h-auto rounded-xl`} loading="lazy" />;
+  const img = <BlockImage mediaId={props.mediaId} externalUrl={props.externalUrl} media={media} alt={props.altText} sizes="(max-width: 768px) 100vw, 1024px" className={`${widthClass} rounded-xl`} />;
   if (props.linkUrl) return <a href={props.linkUrl}>{img}</a>;
   return img;
 }
 
-function VideoBlock({ props }: { props: Extract<Block, { type: "video" }>["props"] }) {
+function VideoBlock({ props, media }: { props: Extract<Block, { type: "video" }>["props"]; media: MediaMap }) {
   if (props.youtubeId) {
     return (
       <div className="relative aspect-video w-full overflow-hidden rounded-xl">
@@ -38,9 +60,19 @@ function VideoBlock({ props }: { props: Extract<Block, { type: "video" }>["props
       </div>
     );
   }
+  const m = props.mediaId ? media?.[props.mediaId] : undefined;
+  if (m && m.kind === "VIDEO") {
+    const poster = (props.posterMediaId ? media?.[props.posterMediaId]?.url : undefined) ?? props.posterExternalUrl ?? m.posterUrl;
+    return (
+      <ResponsiveMedia
+        kind="VIDEO" url={m.url} posterUrl={poster} width={m.width} height={m.height} controls
+        autoplay={props.autoplay} loop={props.loop} muted={props.muted} className="w-full rounded-xl" fit="contain"
+      />
+    );
+  }
   if (props.url) {
     return (
-      <video src={props.url} className="w-full rounded-xl" controls autoPlay={props.autoplay} loop={props.loop} muted={props.muted} playsInline poster={props.posterExternalUrl}>
+      <video src={props.url} className="w-full rounded-xl" controls autoPlay={props.autoplay} loop={props.loop} muted={props.muted} playsInline poster={(props.posterMediaId ? media?.[props.posterMediaId]?.url : undefined) ?? props.posterExternalUrl}>
         Your browser does not support the video tag.
       </video>
     );
@@ -48,14 +80,13 @@ function VideoBlock({ props }: { props: Extract<Block, { type: "video" }>["props
   return null;
 }
 
-function BannerStripBlock({ props }: { props: Extract<Block, { type: "bannerStrip" }>["props"] }) {
-  const src = props.externalUrl;
-  if (!src) return null;
+function BannerStripBlock({ props, media }: { props: Extract<Block, { type: "bannerStrip" }>["props"]; media: MediaMap }) {
+  if (!props.mediaId && !props.externalUrl) return null;
   const heights = { sm: "h-32", md: "h-64", lg: "h-96", auto: "h-auto" };
   const heightClass = heights[props.height ?? "auto"];
   const inner = (
     <div className={`relative w-full overflow-hidden ${heightClass}`}>
-      <img src={src} alt={props.altText ?? ""} className="w-full h-full object-cover" loading="lazy" />
+      <BlockImage mediaId={props.mediaId} externalUrl={props.externalUrl} media={media} alt={props.altText} sizes="100vw" className="h-full w-full" />
       {props.overlayText && (
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="text-2xl font-bold text-white drop-shadow-lg">{props.overlayText}</span>
@@ -67,29 +98,29 @@ function BannerStripBlock({ props }: { props: Extract<Block, { type: "bannerStri
   return inner;
 }
 
-function ImageGridBlock({ props }: { props: Extract<Block, { type: "imageGrid" }>["props"] }) {
+function ImageGridBlock({ props, media }: { props: Extract<Block, { type: "imageGrid" }>["props"]; media: MediaMap }) {
   const gaps = { none: "gap-0", sm: "gap-2", md: "gap-4", lg: "gap-6" };
   return (
     <div className={`grid ${gaps[props.gap ?? "md"]}`} style={{ gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))` }}>
       {props.items.map((item, i) => {
-        if (!item.externalUrl) return null;
-        const img = <img key={i} src={item.externalUrl} alt={item.altText ?? ""} className="h-auto w-full rounded-lg object-cover" loading="lazy" />;
+        if (!item.mediaId && !item.externalUrl) return null;
+        const img = <BlockImage key={i} mediaId={item.mediaId} externalUrl={item.externalUrl} media={media} alt={item.altText} sizes={`(max-width: 768px) 50vw, ${Math.round(100 / Math.max(props.columns, 1))}vw`} className="w-full rounded-lg" />;
         return item.linkUrl ? <a key={i} href={item.linkUrl}>{img}</a> : img;
       })}
     </div>
   );
 }
 
-function IconFeaturesBlock({ props }: { props: Extract<Block, { type: "iconFeatures" }>["props"] }) {
+function IconFeaturesBlock({ props, media }: { props: Extract<Block, { type: "iconFeatures" }>["props"]; media: MediaMap }) {
   const align = props.align === "center" ? "items-center text-center" : "items-start";
   return (
     <div className={`grid gap-6`} style={{ gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))` }}>
       {props.items.map((item, i) => (
         <div key={i} className={`flex flex-col gap-3 ${align}`}>
-          {(item.iconExternalUrl || item.iconEmoji) && (
+          {(item.iconMediaId || item.iconExternalUrl || item.iconEmoji) && (
             item.iconEmoji
               ? <span className="text-4xl">{item.iconEmoji}</span>
-              : <img src={item.iconExternalUrl} alt="" className="h-12 w-12 object-contain" loading="lazy" />
+              : <BlockImage mediaId={item.iconMediaId} externalUrl={item.iconExternalUrl} media={media} sizes="48px" fit="contain" className="h-12 w-12" />
           )}
           <h3 className="font-semibold text-secondary">{item.title}</h3>
           {item.description && <p className="text-sm text-zinc-600">{item.description}</p>}
@@ -99,7 +130,7 @@ function IconFeaturesBlock({ props }: { props: Extract<Block, { type: "iconFeatu
   );
 }
 
-function TwoColumnBlock({ props }: { props: Extract<Block, { type: "twoColumn" }>["props"] }) {
+function TwoColumnBlock({ props, media }: { props: Extract<Block, { type: "twoColumn" }>["props"]; media: MediaMap }) {
   const ratioMap: Record<string, [string, string]> = {
     "50/50": ["w-1/2", "w-1/2"], "60/40": ["w-3/5", "w-2/5"], "40/60": ["w-2/5", "w-3/5"],
     "33/67": ["w-1/3", "w-2/3"], "67/33": ["w-2/3", "w-1/3"],
@@ -107,9 +138,9 @@ function TwoColumnBlock({ props }: { props: Extract<Block, { type: "twoColumn" }
   const [lClass, rClass] = ratioMap[props.ratio ?? "50/50"] ?? ["w-1/2", "w-1/2"];
 
   const imgSide = props.imageLeft ? (
-    props.leftExternalUrl ? <img src={props.leftExternalUrl} alt="" className="h-auto w-full rounded-xl" loading="lazy" /> : null
+    <BlockImage mediaId={props.leftMediaId} externalUrl={props.leftExternalUrl} media={media} sizes="(max-width: 768px) 100vw, 50vw" className="w-full rounded-xl" />
   ) : (
-    props.rightExternalUrl ? <img src={props.rightExternalUrl} alt="" className="h-auto w-full rounded-xl" loading="lazy" /> : null
+    <BlockImage mediaId={props.rightMediaId} externalUrl={props.rightExternalUrl} media={media} sizes="(max-width: 768px) 100vw, 50vw" className="w-full rounded-xl" />
   );
   const textSide = props.imageLeft
     ? (props.rightHtml ? <div className="prose prose-zinc max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeHtml(props.rightHtml) }} /> : null)
@@ -192,7 +223,7 @@ function ComparisonTableBlock({ props }: { props: Extract<Block, { type: "compar
   );
 }
 
-function StepsListBlock({ props }: { props: Extract<Block, { type: "stepsList" }>["props"] }) {
+function StepsListBlock({ props, media }: { props: Extract<Block, { type: "stepsList" }>["props"]; media: MediaMap }) {
   return (
     <ol className="space-y-6">
       {props.steps.map((step, i) => (
@@ -202,8 +233,8 @@ function StepsListBlock({ props }: { props: Extract<Block, { type: "stepsList" }
               {i + 1}
             </span>
           )}
-          {step.externalUrl && props.style === "icons" && (
-            <img src={step.externalUrl} alt="" className="h-8 w-8 shrink-0 object-contain" />
+          {(step.mediaId || step.externalUrl) && props.style === "icons" && (
+            <BlockImage mediaId={step.mediaId} externalUrl={step.externalUrl} media={media} sizes="32px" fit="contain" className="h-8 w-8 shrink-0" />
           )}
           <div>
             <h3 className="font-semibold text-secondary">{step.title}</h3>
@@ -231,12 +262,12 @@ function AccordionBlock({ props }: { props: Extract<Block, { type: "accordion" }
   );
 }
 
-function CertificatesBlock({ props }: { props: Extract<Block, { type: "certificates" }>["props"] }) {
+function CertificatesBlock({ props, media }: { props: Extract<Block, { type: "certificates" }>["props"]; media: MediaMap }) {
   return (
     <div className={`grid gap-4`} style={{ gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))` }}>
       {props.items.map((item, i) => (
         <div key={i} className="flex flex-col items-center gap-2 text-center">
-          {item.externalUrl && <img src={item.externalUrl} alt={item.name} className="h-16 w-16 object-contain" loading="lazy" />}
+          {(item.mediaId || item.externalUrl) && <BlockImage mediaId={item.mediaId} externalUrl={item.externalUrl} media={media} alt={item.name} sizes="64px" fit="contain" className="h-16 w-16" />}
           <p className="text-xs font-medium text-zinc-700">{item.name}</p>
           {item.description && <p className="text-xs text-zinc-500">{item.description}</p>}
         </div>
@@ -286,22 +317,22 @@ function SpacerBlock({ props }: { props: Extract<Block, { type: "spacer" }>["pro
 
 // ─── Single block dispatcher ──────────────────────────────────────────────────
 
-function SingleBlock({ block }: { block: Block }) {
+function SingleBlock({ block, media }: { block: Block; media: MediaMap }) {
   switch (block.type) {
     case "heading":         return <HeadingBlock props={block.props} />;
     case "richText":        return <RichTextBlock props={block.props} />;
-    case "image":           return <ImageBlock props={block.props} />;
-    case "video":           return <VideoBlock props={block.props} />;
-    case "bannerStrip":     return <BannerStripBlock props={block.props} />;
-    case "imageGrid":       return <ImageGridBlock props={block.props} />;
-    case "iconFeatures":    return <IconFeaturesBlock props={block.props} />;
-    case "twoColumn":       return <TwoColumnBlock props={block.props} />;
+    case "image":           return <ImageBlock props={block.props} media={media} />;
+    case "video":           return <VideoBlock props={block.props} media={media} />;
+    case "bannerStrip":     return <BannerStripBlock props={block.props} media={media} />;
+    case "imageGrid":       return <ImageGridBlock props={block.props} media={media} />;
+    case "iconFeatures":    return <IconFeaturesBlock props={block.props} media={media} />;
+    case "twoColumn":       return <TwoColumnBlock props={block.props} media={media} />;
     case "nutritionTable":  return <NutritionTableBlock props={block.props} />;
     case "comparisonTable": return <ComparisonTableBlock props={block.props} />;
-    case "stepsList":       return <StepsListBlock props={block.props} />;
+    case "stepsList":       return <StepsListBlock props={block.props} media={media} />;
     case "accordion":
     case "faqList":         return <AccordionBlock props={block.props} />;
-    case "certificates":    return <CertificatesBlock props={block.props} />;
+    case "certificates":    return <CertificatesBlock props={block.props} media={media} />;
     case "ctaButton":       return <CtaButtonBlock props={block.props} />;
     case "divider":         return <DividerBlock props={block.props} />;
     case "spacer":          return <SpacerBlock props={block.props} />;
@@ -329,7 +360,7 @@ export function SectionRenderer({ section }: { section: PublicSection }) {
         {section.subtitle && <p className="mb-6 text-zinc-500">{section.subtitle}</p>}
         <div className="space-y-6">
           {section.blocks.map((block) => (
-            <SingleBlock key={block.id} block={block} />
+            <SingleBlock key={block.id} block={block} media={section.media} />
           ))}
         </div>
       </div>

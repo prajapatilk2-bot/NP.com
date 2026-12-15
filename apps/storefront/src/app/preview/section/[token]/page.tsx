@@ -15,7 +15,7 @@ async function getSectionByPreviewToken(token: string): Promise<PublicSection | 
     const data = await res.json() as {
       id: string; title: string; subtitle?: string | null; anchorSlug?: string | null;
       sortOrder: number; visibleOn: { mobile: boolean; tablet: boolean; desktop: boolean };
-      bgColor?: string | null; layout: string; blocks: Block[];
+      bgColor?: string | null; layout: string; blocks: Block[]; media?: PublicSection["media"];
     };
     return data;
   } catch {
@@ -24,7 +24,10 @@ async function getSectionByPreviewToken(token: string): Promise<PublicSection | 
 }
 
 export default async function SectionPreviewPage({ params }: { params: { token: string } }) {
-  const section = await getSectionByPreviewToken(params.token);
+  // Next hands dynamic params over still percent-encoded ("a%3A1%3Ab"); decode once so the fetch below doesn't double-encode the ":" separators.
+  let token = params.token;
+  try { token = decodeURIComponent(token); } catch { /* malformed escape: let the API reject it */ }
+  const section = await getSectionByPreviewToken(token);
 
   if (!section) {
     return (
