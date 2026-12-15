@@ -145,6 +145,67 @@ check "22 tampered preview token rejected (401)" $(ok "$(code "$R")" 401) "$(cod
 R=$(req "$API/admin/products/$PID/sections/$SID/preview-token")
 check "23 preview-token requires admin auth" $([ "$(code "$R")" = 401 ] && echo 0 || echo 1) "$(code "$R")"
 
+# ── Block media: Media records, legacy ids, ResponsiveMedia ───────────────────
+SF=${SF:-http://localhost:3000}
+MID="tmedia_$N"; LEG="legacy/test_$N"; LMID="tmedialeg_$N"
+q "insert into \"Media\"(id,kind,source,url,width,height,\"blurDataUrl\",variants,alt) values ('$MID','IMAGE','EXTERNAL','https://cdn.example.com/$N.jpg',1200,800,'data:image/jpeg;base64,AAAA','[{\"w\":480,\"url\":\"https://cdn.example.com/$N-480.avif\",\"format\":\"avif\"},{\"w\":480,\"url\":\"https://cdn.example.com/$N-480.webp\",\"format\":\"webp\"}]','Test alt')" >/dev/null
+q "insert into \"Media\"(id,kind,source,\"storageKey\",url) values ('$LMID','IMAGE','UPLOAD','$LEG','https://res.cloudinary.com/demo/image/upload/$LEG.jpg')" >/dev/null
+check "24 test Media rows inserted" $(ok "$(q "select count(*) from \"Media\" where id in ('$MID','$LMID')")" 2) "media rows missing"
+
+MBLOCKS=$(python3 -c "import json,sys
+n=sys.argv[1]
+print(json.dumps([
+ {'id':'m1','type':'image','props':{'mediaId':'tmedia_'+n,'externalUrl':'https://cdn.example.com/'+n+'.jpg','altText':'x'}},
+ {'id':'m2','type':'image','props':{'mediaId':'legacy/test_'+n,'externalUrl':'https://res.cloudinary.com/demo/image/upload/legacy/test_'+n+'.jpg'}},
+ {'id':'m3','type':'image','props':{'mediaId':'nope_'+n,'externalUrl':'https://cdn.example.com/fallback.jpg'}},
+]))" "$N")
+R=$(req -X PUT "$API/admin/products/$PID/sections/$SID" -H "$H" -H "$A" -d "{\"title\":\"Media Test\",\"blocks\":$MBLOCKS}")
+check "25 save blocks with media refs returns 200" $(ok "$(code "$R")" 200) "$(code "$R") $(body "$R" | head -c 200)"
+check "26 Media record id is kept as-is" $(ok "$(body "$R" | json blocks.0.props.mediaId)" "$MID") "$(body "$R" | json blocks.0.props.mediaId)"
+check "27 legacy Cloudinary id is rewritten to the Media record id" $(ok "$(body "$R" | json blocks.1.props.mediaId)" "$LMID") "$(body "$R" | json blocks.1.props.mediaId)"
+check "28 unknown id is dropped but externalUrl kept" $([ -z "$(body "$R" | json blocks.2.props.mediaId)" ] && [ "$(body "$R" | json blocks.2.props.externalUrl)" = "https://cdn.example.com/fallback.jpg" ] && echo 0 || echo 1) "$(body "$R" | json blocks.2.props)"
+
+R=$(req "$API/products/$PID/sections")
+PUBMEDIA=$(body "$R" | python3 -c "import sys,json
+d=[s for s in json.load(sys.stdin) if s['id']=='$SID'][0]['media']
+m=d.get('$MID',{})
+print(len(m.get('variants') or []), m.get('width'), m.get('url'), '$LMID' in d)")
+check "29 public sections carry the media map with variants/dimensions" $(ok "$PUBMEDIA" "2 1200 https://cdn.example.com/$N.jpg True") "$PUBMEDIA"
+
+PT=$(body "$(req "$API/admin/products/$PID/sections/$SID/preview-token" -H "$A")" | json token)
+if curl -s -m 5 -o /dev/null "$SF/"; then
+  HTML=$(curl -s -m 60 "$SF/preview/section/$PT")
+  check "30 storefront renders block image through ResponsiveMedia (<picture> + AVIF/WebP srcset)" $(grep -q "<picture>" <<<"$HTML" && grep -q "image/avif" <<<"$HTML" && grep -q "$N-480.avif 480w" <<<"$HTML" && grep -q "$N-480.webp 480w" <<<"$HTML" && echo 0 || echo 1) "no responsive markup"
+  check "31 unresolved reference still renders via externalUrl fallback" $(grep -q "cdn.example.com/fallback.jpg" <<<"$HTML" && echo 0 || echo 1) "fallback image missing"
+else
+  echo "SKIP  30/31 storefront not running on $SF"
+fi
+
+R=$(req -X DELETE "$API/admin/media/$MID" -H "$A")
+check "32 deleting Media referenced by a block is refused (400)" $(ok "$(code "$R")" 400) "$(code "$R")"
+R=$(req -X PUT "$API/admin/products/$PID/sections/$SID" -H "$H" -H "$A" -d '{"title":"Media Test","blocks":[]}')
+R=$(req -X DELETE "$API/admin/media/$MID" -H "$A")
+check "33 Media can be deleted once no block references it" $(ok "$(code "$R")" 200) "$(code "$R")"
+
+# ── Legacy data migration (scripts/backfill-block-media.sh) ───────────────────
+LSEC="legsec_$N"; LP="legacy/mig_$N"
+LBLOCKS="[{\"id\":\"l1\",\"type\":\"image\",\"props\":{\"mediaId\":\"$LP\",\"externalUrl\":\"https://res.cloudinary.com/demo/image/upload/$LP.jpg\",\"width\":\"full\"}},{\"id\":\"l2\",\"type\":\"image\",\"props\":{\"mediaId\":\"ghost_$N\",\"width\":\"full\"}},{\"id\":\"l3\",\"type\":\"image\",\"props\":{\"mediaId\":\"$LMID\",\"width\":\"full\"}}]"
+q "insert into \"ProductSection\"(id,\"productId\",title,blocks,\"updatedAt\",\"isVisible\") values ('$LSEC','$PID','Legacy','$LBLOCKS'::jsonb,now(),false)" >/dev/null
+MIG="$(dirname "$0")/backfill-block-media.sh"
+OUT=$(DATABASE_URL="$DATABASE_URL" bash "$MIG" --dry-run 2>&1)
+check "34 dry run reports the legacy reference and changes nothing" $(grep -q "would create" <<<"$OUT" && [ "$(q "select count(*) from \"ProductSection\" where id='$LSEC' and blocks::text like '%$LP%'")" = 1 ] && [ "$(q "select count(*) from \"Media\" where \"storageKey\"='$LP'")" = 0 ] && echo 0 || echo 1) "$OUT"
+OUT=$(DATABASE_URL="$DATABASE_URL" bash "$MIG" 2>&1)
+NEWID=$(q "select id from \"Media\" where \"storageKey\"='$LP'")
+check "35 migration creates a Media record for the legacy Cloudinary id" $([ -n "$NEWID" ] && [ "$(q "select source from \"Media\" where id='$NEWID'")" = UPLOAD ] && echo 0 || echo 1) "$OUT"
+MB=$(q "select blocks::text from \"ProductSection\" where id='$LSEC'")
+check "36 section blocks now reference the Media id (legacy id gone, ghost dropped, existing id kept)" $(python3 -c "import json,sys
+b=json.loads(sys.argv[1]); p=[x['props'] for x in b]
+print(0 if p[0].get('mediaId')==sys.argv[2] and 'mediaId' not in p[1] and p[2].get('mediaId')==sys.argv[3] else 1)" "$MB" "$NEWID" "$LMID") "$MB"
+OUT=$(DATABASE_URL="$DATABASE_URL" bash "$MIG" 2>&1)
+check "37 migration is idempotent (second run changes 0 rows)" $(grep -q '"rowsChanged":0' <<<"$OUT" && echo 0 || echo 1) "$OUT"
+q "delete from \"ProductSection\" where id='$LSEC'" >/dev/null
+q "delete from \"Media\" where id in ('$MID','$LMID','$NEWID')" >/dev/null
+
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 req -X DELETE "$API/admin/products/$PID/sections/$SID" -H "$A" > /dev/null
 
