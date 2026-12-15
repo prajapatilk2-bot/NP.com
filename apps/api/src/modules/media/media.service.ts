@@ -117,7 +117,14 @@ export class MediaService {
       this.prisma.productCategory.count({ where: { imageMediaId: id } }),
       this.prisma.productImage.count({ where: { mediaId: id } }),
     ]);
-    if (bannerImage + bannerMobile + category + productImg > 0) {
+    // Blocks reference media by id inside JSON, so there is no FK to enforce this — search the JSON text instead.
+    const pattern = `%"${id}"%`;
+    const [sectionRows, templateRows] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM "ProductSection" WHERE blocks::text LIKE ${pattern}`,
+      this.prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM "SectionTemplate" WHERE blocks::text LIKE ${pattern}`,
+    ]);
+    const blockRefs = Number(sectionRows[0]?.n ?? 0) + Number(templateRows[0]?.n ?? 0);
+    if (bannerImage + bannerMobile + category + productImg + blockRefs > 0) {
       throw new BadRequestException("Media is still in use and cannot be deleted. Remove the reference first.");
     }
 

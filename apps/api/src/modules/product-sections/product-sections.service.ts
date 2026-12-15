@@ -3,6 +3,8 @@ import { BadRequestException, Injectable, NotFoundException, UnauthorizedExcepti
 import { Prisma, PrismaClient } from "@nutropact/database";
 import { validateBlocksSafe } from "@nutropact/blocks";
 import { sanitizeHtml } from "../../common/security/sanitize.util";
+import { mediaMapForBlocks, normalizeBlockMedia, resolveMediaRefs, toPublicMedia, type PublicMedia } from "./block-media";
+import { collectMediaRefs } from "@nutropact/blocks";
 import type { CreateTemplateDto, ReorderSectionsDto, UpsertSectionDto } from "./dto/product-section.dto";
 
 const toJson = (v: unknown): Prisma.InputJsonValue => v as Prisma.InputJsonValue;
@@ -30,7 +32,7 @@ export class ProductSectionsService {
   /** Public: only published, visible, and within schedule */
   async listPublic(productId: string) {
     const now = NOW();
-    return this.prisma.productSection.findMany({
+    const sections = await this.prisma.productSection.findMany({
       where: {
         productId,
         isVisible: true,
@@ -51,11 +53,12 @@ export class ProductSectionsService {
         blocks: true,
       },
     });
+    return this.withMedia(sections);
   }
 
   async createSection(productId: string, dto: UpsertSectionDto) {
     await this.requireProduct(productId);
-    const blocks = this.validateBlocks(dto.blocks ?? []);
+    const blocks = await this.validateBlocks(dto.blocks ?? []);
     const count = await this.prisma.productSection.count({ where: { productId } });
     return this.prisma.productSection.create({
       data: {
@@ -77,7 +80,7 @@ export class ProductSectionsService {
 
   async updateSection(productId: string, sectionId: string, dto: UpsertSectionDto) {
     const section = await this.requireSection(productId, sectionId);
-    const blocks = dto.blocks !== undefined ? this.validateBlocks(dto.blocks) : undefined;
+    const blocks = dto.blocks !== undefined ? await this.validateBlocks(dto.blocks) : undefined;
     return this.prisma.productSection.update({
       where: { id: section.id },
       data: {
@@ -117,7 +120,7 @@ export class ProductSectionsService {
   /** Save a draft copy (draftOf = original ID), deleting any existing draft for that section. */
   async saveDraft(productId: string, sectionId: string, dto: UpsertSectionDto) {
     await this.requireSection(productId, sectionId);
-    const blocks = this.validateBlocks(dto.blocks ?? []);
+    const blocks = await this.validateBlocks(dto.blocks ?? []);
 
     // Delete previous draft if exists
     await this.prisma.productSection.deleteMany({ where: { draftOf: sectionId } });
@@ -175,7 +178,7 @@ export class ProductSectionsService {
   }
 
   async createTemplate(dto: CreateTemplateDto) {
-    const blocks = this.validateBlocks(dto.blocks);
+    const blocks = await this.validateBlocks(dto.blocks);
     return this.prisma.sectionTemplate.create({
       data: { name: dto.name, description: dto.description, blocks: toJson(blocks) },
     });
@@ -210,7 +213,7 @@ export class ProductSectionsService {
     if (!valid) throw new UnauthorizedException("Invalid preview token");
     const section = await this.prisma.productSection.findUnique({ where: { id: sectionId } });
     if (!section) throw new NotFoundException("Section not found");
-    return section;
+    return { ...section, media: await mediaMapForBlocks(this.prisma, section.blocks) };
   }
 
   // ─── Private helpers ───────────────────────────────────────────────────────
@@ -227,13 +230,26 @@ export class ProductSectionsService {
     return s;
   }
 
-  private validateBlocks(raw: unknown[]): unknown {
+  private async validateBlocks(raw: unknown[]): Promise<unknown> {
     const result = validateBlocksSafe(raw);
     if (!result.success) {
       const issues = (result.error as { issues?: Array<{ path: (string | number)[]; message: string }> }).issues ?? [];
       throw new BadRequestException(`Invalid blocks: ${issues.map((e) => `${e.path.join(".")}: ${e.message}`).join("; ")}`);
     }
-    return this.sanitizeBlockHtml(result.data as unknown[]) as unknown;
+    const clean = this.sanitizeBlockHtml(result.data as unknown[]);
+    return normalizeBlockMedia(this.prisma, clean);
+  }
+
+  /** Attach `media: { [mediaId]: PublicMedia }` to each section so the storefront can render through ResponsiveMedia in one round trip. */
+  private async withMedia<T extends { blocks: unknown }>(sections: T[]): Promise<Array<T & { media: Record<string, PublicMedia> }>> {
+    const all = new Set<string>();
+    for (const s of sections) collectMediaRefs(s.blocks, all);
+    const found = await resolveMediaRefs(this.prisma, all);
+    return sections.map((s) => {
+      const media: Record<string, PublicMedia> = {};
+      for (const id of collectMediaRefs(s.blocks)) { const m = found.get(id); if (m) media[id] = toPublicMedia(m); }
+      return { ...s, media };
+    });
   }
 
   /** Sanitize HTML content in richText and html blocks at write time. */
