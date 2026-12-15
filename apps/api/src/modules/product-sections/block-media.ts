@@ -15,11 +15,12 @@ export interface PublicMedia {
   focalX: number | null;
   focalY: number | null;
   mimeType: string | null;
+  playback: unknown;
 }
 
 export const toPublicMedia = (m: Media): PublicMedia => ({
   id: m.id, url: m.url, kind: m.kind, width: m.width, height: m.height, blurDataUrl: m.blurDataUrl,
-  posterUrl: m.posterUrl, variants: m.variants, alt: m.alt, focalX: m.focalX, focalY: m.focalY, mimeType: m.mimeType,
+  posterUrl: m.posterUrl, variants: m.variants, alt: m.alt, focalX: m.focalX, focalY: m.focalY, mimeType: m.mimeType, playback: m.playback,
 });
 
 /**

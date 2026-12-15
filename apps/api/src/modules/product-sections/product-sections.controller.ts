@@ -5,7 +5,7 @@ import { ApiDoc } from "../../common/decorators/api-doc.decorator";
 import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { IdParamDto } from "../../common/dto/id-param.dto";
-import { CreateTemplateDto, ReorderSectionsDto, UpsertSectionDto } from "./dto/product-section.dto";
+import { CopySectionsDto, CreateTemplateDto, ReorderSectionsDto, UpsertSectionDto } from "./dto/product-section.dto";
 import { ProductSectionsService } from "./product-sections.service";
 
 class ProductSectionParamDto extends IdParamDto {
@@ -47,6 +47,13 @@ export class AdminProductSectionsController {
   @ApiDoc("Create a new section", { status: 201, errors: [400, 404] })
   create(@Param() { id }: IdParamDto, @Body() dto: UpsertSectionDto) {
     return this.svc.createSection(id, dto);
+  }
+
+  @Post("copy")
+  @Roles(...ADMIN_WRITE)
+  @ApiDoc("Copy live sections from another product onto this one", { status: 201, errors: [400, 404] })
+  copy(@Param() { id }: IdParamDto, @Body() dto: CopySectionsDto) {
+    return this.svc.copySections(id, dto);
   }
 
   @Put(":sectionId")

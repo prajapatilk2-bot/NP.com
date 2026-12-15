@@ -32,6 +32,8 @@ export class CreateBannerDto {
   @ApiPropertyOptional() @IsOptional() @IsUrl({ require_protocol: true, protocols: ["http", "https"] }) @MaxLength(2048) mobileImageUrl?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) imageMediaId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) mobileImageMediaId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsUrl({ require_protocol: true, protocols: ["http", "https"] }) @MaxLength(2048) tabletImageUrl?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) tabletImageMediaId?: string | null;
   @ApiPropertyOptional() @IsOptional() @Matches(LINK, { message: "linkUrl must be a /relative path or http(s) URL" }) @MaxLength(2048) linkUrl?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) altText?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
@@ -47,6 +49,8 @@ export class UpdateBannerDto {
   @ApiPropertyOptional() @IsOptional() @IsUrl({ require_protocol: true, protocols: ["http", "https"] }) @MaxLength(2048) mobileImageUrl?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) imageMediaId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) mobileImageMediaId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsUrl({ require_protocol: true, protocols: ["http", "https"] }) @MaxLength(2048) tabletImageUrl?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) tabletImageMediaId?: string | null;
   @ApiPropertyOptional() @IsOptional() @Matches(LINK, { message: "linkUrl must be a /relative path or http(s) URL" }) @MaxLength(2048) linkUrl?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) altText?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;

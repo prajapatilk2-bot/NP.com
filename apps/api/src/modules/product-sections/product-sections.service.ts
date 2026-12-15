@@ -5,7 +5,7 @@ import { validateBlocksSafe } from "@nutropact/blocks";
 import { sanitizeHtml } from "../../common/security/sanitize.util";
 import { mediaMapForBlocks, normalizeBlockMedia, resolveMediaRefs, toPublicMedia, type PublicMedia } from "./block-media";
 import { collectMediaRefs } from "@nutropact/blocks";
-import type { CreateTemplateDto, ReorderSectionsDto, UpsertSectionDto } from "./dto/product-section.dto";
+import type { CopySectionsDto, CreateTemplateDto, ReorderSectionsDto, UpsertSectionDto } from "./dto/product-section.dto";
 
 const toJson = (v: unknown): Prisma.InputJsonValue => v as Prisma.InputJsonValue;
 
@@ -115,6 +115,47 @@ export class ProductSectionsService {
       ),
     );
     return { ok: true };
+  }
+
+  /**
+   * Copy live sections from another product. All-or-nothing; copies land after the target's existing sections in source order.
+   * Media references are shared (same Media records), anchors are de-duplicated on the target, and the publish schedule is
+   * not carried over — a copy starts as a plain live section.
+   */
+  async copySections(targetProductId: string, dto: CopySectionsDto) {
+    if (dto.fromProductId === targetProductId) throw new BadRequestException("Choose a different product to copy from");
+    await this.requireProduct(targetProductId);
+    await this.requireProduct(dto.fromProductId);
+
+    const wanted = [...new Set(dto.sectionIds)];
+    const sources = await this.prisma.productSection.findMany({
+      where: { id: { in: wanted }, productId: dto.fromProductId, draftOf: null },
+      orderBy: { sortOrder: "asc" },
+    });
+    if (sources.length !== wanted.length) throw new NotFoundException("One or more sections were not found on the source product");
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.productSection.findMany({ where: { productId: targetProductId, draftOf: null }, select: { sortOrder: true, anchorSlug: true } });
+      const taken = new Set(existing.map((e) => e.anchorSlug).filter((a): a is string => !!a));
+      let next = existing.reduce((m, e) => Math.max(m, e.sortOrder), -1) + 1;
+      const created = [];
+      for (const src of sources) {
+        let anchor = src.anchorSlug;
+        if (anchor) {
+          let candidate = anchor; let n = 2;
+          while (taken.has(candidate)) candidate = `${anchor}-${n++}`;
+          anchor = candidate;
+          taken.add(anchor);
+        }
+        created.push(await tx.productSection.create({
+          data: {
+            productId: targetProductId, title: src.title, subtitle: src.subtitle, anchorSlug: anchor, sortOrder: next++,
+            isVisible: src.isVisible, visibleOn: toJson(src.visibleOn), bgColor: src.bgColor, layout: src.layout, blocks: toJson(src.blocks),
+          },
+        }));
+      }
+      return created;
+    });
   }
 
   /** Save a draft copy (draftOf = original ID), deleting any existing draft for that section. */
