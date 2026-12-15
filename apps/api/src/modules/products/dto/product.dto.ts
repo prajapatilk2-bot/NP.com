@@ -24,6 +24,11 @@ export class SearchQueryDto extends PaginationDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) q!: string;
 }
 
+export class ByIdsQueryDto {
+  /** Comma-separated product ids, at most 20. */
+  @ApiProperty() @IsString() @Matches(/^[A-Za-z0-9_-]{1,40}(,[A-Za-z0-9_-]{1,40}){0,19}$/, { message: "ids must be 1–20 comma-separated product ids" }) ids!: string;
+}
+
 export class CreateVariantDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(150) name!: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(64) sku!: string;

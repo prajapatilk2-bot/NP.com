@@ -17,3 +17,4 @@ export const getProduct = (slug: string) => apiFetch<Product>(`/products/${encod
 export const getRelated = (slug: string) => apiFetch<Product[]>(`/products/${encodeURIComponent(slug)}/related`, { revalidate: 60 });
 export const search = (q: string, page = 1, signal?: AbortSignal) =>
   apiFetch<Paginated<Product>>(`/products/search${qs({ q, page, limit: 24 })}`, { cache: "no-store", signal });
+export const getProductsByIds = (ids: string[]) => apiFetch<Product[]>(`/products/by-ids?ids=${ids.map(encodeURIComponent).join(",")}`, { revalidate: 60 });

@@ -14,6 +14,7 @@
 #   bash scripts/storefront-responsive-media-test.sh
 set -euo pipefail
 
+TMPD=$(mktemp -d)   # scratch files (mock server script + logs)
 MOCK_API_PORT=9988
 STOREFRONT_PORT=9987
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,7 +23,7 @@ ROOT="$SCRIPT_DIR/.."
 # ------------------------------------------------------------------
 # 1. Start a mock API server
 # ------------------------------------------------------------------
-cat > /tmp/claude-0/s/563982214583/scratchpad/mock-api.mjs << 'JSEOF'
+cat > $TMPD/mock-api.mjs << 'JSEOF'
 import http from 'http';
 
 const MOCK_IMAGE_MEDIA = {
@@ -95,7 +96,7 @@ server.listen(port, () => { process.stdout.write(`MOCK_API_READY port=${port}\n`
 JSEOF
 
 # Start mock API
-node /tmp/claude-0/s/563982214583/scratchpad/mock-api.mjs &
+node $TMPD/mock-api.mjs &
 MOCK_PID=$!
 # Wait for mock to be ready
 for i in $(seq 1 10); do
@@ -108,7 +109,7 @@ echo "Mock API running (PID $MOCK_PID)"
 # 2. Start Next.js storefront
 # ------------------------------------------------------------------
 cd "$ROOT/apps/storefront"
-NEXT_PUBLIC_API_URL="http://localhost:$MOCK_API_PORT" PORT=$STOREFRONT_PORT pnpm next start > /tmp/claude-0/s/563982214583/scratchpad/storefront.log 2>&1 &
+NEXT_PUBLIC_API_URL="http://localhost:$MOCK_API_PORT/api/v1" PORT=$STOREFRONT_PORT pnpm next start > $TMPD/storefront.log 2>&1 &
 SF_PID=$!
 # Wait for storefront to be ready
 for i in $(seq 1 30); do
@@ -130,7 +131,7 @@ node - << 'JSEOF'
 const { chromium } = require('playwright');
 
 (async () => {
-  const browser = await chromium.launch({ headless: true, executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 },  // iPhone 14 mobile viewport
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1'

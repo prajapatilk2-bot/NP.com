@@ -1,9 +1,10 @@
-import { Controller, Get, Post, Delete, Param, Body, Query, UseInterceptors, UploadedFile, ParseIntPipe, DefaultValuePipe, Req } from "@nestjs/common";
+import { Controller, Get, Post, Delete, HttpCode, Param, Body, Query, UseInterceptors, UploadedFile, ParseIntPipe, DefaultValuePipe, Req } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { ADMIN_READ, ADMIN_WRITE } from "../../common/constants/roles";
 import { MediaKind } from "@nutropact/database";
 import { MediaService } from "./media.service";
+import { UpdateMediaMetaDto } from "./dto/media-meta.dto";
 
 @Roles(...ADMIN_READ)
 @Controller("admin/media")
@@ -15,8 +16,9 @@ export class MediaController {
     @Query("page", new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query("pageSize", new DefaultValuePipe(48), ParseIntPipe) pageSize: number,
     @Query("kind") kind?: MediaKind,
+    @Query("q") q?: string,
   ) {
-    return this.media.list(page, Math.min(pageSize, 100), kind);
+    return this.media.list(page, Math.min(pageSize, 100), kind, q?.slice(0, 100));
   }
 
   @Get(":id")
@@ -36,8 +38,8 @@ export class MediaController {
     return this.media.linkExternal(body.url, body.alt, req.user?.id);
   }
 
-  @Roles(...ADMIN_WRITE) @Post(":id/meta")
-  updateMeta(@Param("id") id: string, @Body() body: { alt?: string; focalX?: number; focalY?: number }) {
+  @Roles(...ADMIN_WRITE) @Post(":id/meta") @HttpCode(200)
+  updateMeta(@Param("id") id: string, @Body() body: UpdateMediaMetaDto) {
     return this.media.updateMeta(id, body);
   }
 

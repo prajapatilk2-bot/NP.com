@@ -40,7 +40,7 @@ type Values = z.infer<typeof schema>;
 function CategoryModal({ editing, all, onClose, onSaved }: { editing: Category | "new"; all: Category[]; onClose: () => void; onSaved: () => void }) {
   const { addToast } = useToast();
   const cat = editing === "new" ? null : editing;
-  const { register, control, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<Values>({
+  const { register, control, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: cat?.name ?? "", slug: cat?.slug ?? "", description: cat?.description ?? "", parentId: cat?.parentId ?? "", imageUrl: cat?.imageUrl ?? "", imageMediaId: cat?.imageMediaId ?? undefined, sortOrder: String(cat?.sortOrder ?? 0), isActive: cat?.isActive ?? true, metaTitle: cat?.metaTitle ?? "", metaDescription: cat?.metaDescription ?? "" },
   });
@@ -60,7 +60,7 @@ function CategoryModal({ editing, all, onClose, onSaved }: { editing: Category |
         <Input label="Slug" error={errors.slug?.message} {...register("slug")} />
         <Textarea label="Description" rows={2} {...register("description")} />
         <Select label="Parent category" {...register("parentId")}><option value="">None (top level)</option>{parents.map((c) => <option key={c.id} value={c.id}>{`${"— ".repeat(c.depth)}${c.name}`}</option>)}</Select>
-        <Controller control={control} name="imageUrl" render={({ field }) => <MediaField label="Category image" value={field.value ? { externalUrl: field.value } : {}} onChange={(v) => { field.onChange(v.media?.url ?? v.externalUrl ?? ""); setValue("imageMediaId", v.mediaId); }} error={errors.imageUrl?.message} />} />
+        <Controller control={control} name="imageUrl" render={({ field }) => <MediaField kind="any" label="Category image or video" hint="Shown on the homepage category tiles" value={{ mediaId: watch("imageMediaId"), externalUrl: field.value || undefined }} onChange={(v) => { field.onChange(v.media?.url ?? v.externalUrl ?? ""); setValue("imageMediaId", v.mediaId); }} error={errors.imageUrl?.message} />} />
         <Input label="Sort order" inputMode="numeric" error={errors.sortOrder?.message} {...register("sortOrder")} />
         {!cat && <><Input label="Meta title" {...register("metaTitle")} /><Textarea label="Meta description" rows={2} {...register("metaDescription")} /></>}
         <Controller control={control} name="isActive" render={({ field }) => <Switch label="Active" checked={field.value} onCheckedChange={field.onChange} />} />

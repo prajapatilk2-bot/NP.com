@@ -1,10 +1,17 @@
 import type { Block } from "@nutropact/blocks";
-import sanitizeHtml from "sanitize-html";
+import { safeHtml } from "@/lib/safe-html";
+import { getProductsByIds } from "@/lib/api/products";
+import { toCardProduct } from "@/lib/product-utils";
+import { ProductCard } from "@/components/product/ProductCard";
+import { CertificatesLightbox } from "./CertificatesLightbox";
+import { responsiveCols } from "./gridCols";
+import { ArtDirectedMedia, type MediaLike } from "@/components/media/ArtDirectedMedia";
 import { ResponsiveMedia } from "@/components/media/ResponsiveMedia";
 import type { PublicSection } from "@/lib/api/product-sections";
 import type { MediaData } from "@/types/api";
 
 type MediaMap = Record<string, MediaData> | undefined;
+
 
 /**
  * Renders a block image through ResponsiveMedia. When the Media record resolves we get AVIF/WebP srcsets, blur-up and focal point;
@@ -34,7 +41,7 @@ function HeadingBlock({ props }: { props: Extract<Block, { type: "heading" }>["p
 }
 
 function RichTextBlock({ props }: { props: Extract<Block, { type: "richText" }>["props"] }) {
-  const safe = sanitizeHtml(props.html, { allowedTags: sanitizeHtml.defaults.allowedTags.concat(["h2", "h3", "h4"]) });
+  const safe = safeHtml(props.html);
   return <div className="prose prose-zinc max-w-none" dangerouslySetInnerHTML={{ __html: safe }} />;
 }
 
@@ -81,12 +88,20 @@ function VideoBlock({ props, media }: { props: Extract<Block, { type: "video" }>
 }
 
 function BannerStripBlock({ props, media }: { props: Extract<Block, { type: "bannerStrip" }>["props"]; media: MediaMap }) {
-  if (!props.mediaId && !props.externalUrl) return null;
+  const pick = (id?: string, url?: string): MediaLike | null => {
+    const m = id ? media?.[id] : undefined;
+    return m ?? (url ? { url } : null);
+  };
+  const desktop = pick(props.mediaId, props.externalUrl);
+  if (!desktop) return null;
   const heights = { sm: "h-32", md: "h-64", lg: "h-96", auto: "h-auto" };
   const heightClass = heights[props.height ?? "auto"];
   const inner = (
     <div className={`relative w-full overflow-hidden ${heightClass}`}>
-      <BlockImage mediaId={props.mediaId} externalUrl={props.externalUrl} media={media} alt={props.altText} sizes="100vw" className="h-full w-full" />
+      <ArtDirectedMedia
+        desktop={desktop} tablet={pick(props.tabletMediaId, props.tabletExternalUrl)} mobile={pick(props.mobileMediaId, props.mobileExternalUrl)}
+        alt={props.altText} sizes="100vw" className="h-full w-full"
+      />
       {props.overlayText && (
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="text-2xl font-bold text-white drop-shadow-lg">{props.overlayText}</span>
@@ -101,10 +116,10 @@ function BannerStripBlock({ props, media }: { props: Extract<Block, { type: "ban
 function ImageGridBlock({ props, media }: { props: Extract<Block, { type: "imageGrid" }>["props"]; media: MediaMap }) {
   const gaps = { none: "gap-0", sm: "gap-2", md: "gap-4", lg: "gap-6" };
   return (
-    <div className={`grid ${gaps[props.gap ?? "md"]}`} style={{ gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))` }}>
+    <div className={`grid ${gaps[props.gap ?? "md"]} ${responsiveCols(props.columns)}`}>
       {props.items.map((item, i) => {
         if (!item.mediaId && !item.externalUrl) return null;
-        const img = <BlockImage key={i} mediaId={item.mediaId} externalUrl={item.externalUrl} media={media} alt={item.altText} sizes={`(max-width: 768px) 50vw, ${Math.round(100 / Math.max(props.columns, 1))}vw`} className="w-full rounded-lg" />;
+        const img = <BlockImage key={i} mediaId={item.mediaId} externalUrl={item.externalUrl} media={media} alt={item.altText} sizes={`(max-width: 640px) 50vw, ${Math.round(100 / Math.max(props.columns, 1))}vw`} className="w-full rounded-lg" />;
         return item.linkUrl ? <a key={i} href={item.linkUrl}>{img}</a> : img;
       })}
     </div>
@@ -114,7 +129,7 @@ function ImageGridBlock({ props, media }: { props: Extract<Block, { type: "image
 function IconFeaturesBlock({ props, media }: { props: Extract<Block, { type: "iconFeatures" }>["props"]; media: MediaMap }) {
   const align = props.align === "center" ? "items-center text-center" : "items-start";
   return (
-    <div className={`grid gap-6`} style={{ gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))` }}>
+    <div className={`grid gap-6 ${responsiveCols(props.columns)}`}>
       {props.items.map((item, i) => (
         <div key={i} className={`flex flex-col gap-3 ${align}`}>
           {(item.iconMediaId || item.iconExternalUrl || item.iconEmoji) && (
@@ -131,11 +146,12 @@ function IconFeaturesBlock({ props, media }: { props: Extract<Block, { type: "ic
 }
 
 function TwoColumnBlock({ props, media }: { props: Extract<Block, { type: "twoColumn" }>["props"]; media: MediaMap }) {
+  // Stacked (full width) on phones; the ratio only applies side by side from md. gap-8 is subtracted so the columns never wrap.
   const ratioMap: Record<string, [string, string]> = {
-    "50/50": ["w-1/2", "w-1/2"], "60/40": ["w-3/5", "w-2/5"], "40/60": ["w-2/5", "w-3/5"],
-    "33/67": ["w-1/3", "w-2/3"], "67/33": ["w-2/3", "w-1/3"],
+    "50/50": ["md:w-[calc(50%-1rem)]", "md:w-[calc(50%-1rem)]"], "60/40": ["md:w-[calc(60%-1rem)]", "md:w-[calc(40%-1rem)]"], "40/60": ["md:w-[calc(40%-1rem)]", "md:w-[calc(60%-1rem)]"],
+    "33/67": ["md:w-[calc(33.333%-1rem)]", "md:w-[calc(66.667%-1rem)]"], "67/33": ["md:w-[calc(66.667%-1rem)]", "md:w-[calc(33.333%-1rem)]"],
   };
-  const [lClass, rClass] = ratioMap[props.ratio ?? "50/50"] ?? ["w-1/2", "w-1/2"];
+  const [lClass, rClass] = ratioMap[props.ratio ?? "50/50"] ?? ratioMap["50/50"]!;
 
   const imgSide = props.imageLeft ? (
     <BlockImage mediaId={props.leftMediaId} externalUrl={props.leftExternalUrl} media={media} sizes="(max-width: 768px) 100vw, 50vw" className="w-full rounded-xl" />
@@ -143,16 +159,16 @@ function TwoColumnBlock({ props, media }: { props: Extract<Block, { type: "twoCo
     <BlockImage mediaId={props.rightMediaId} externalUrl={props.rightExternalUrl} media={media} sizes="(max-width: 768px) 100vw, 50vw" className="w-full rounded-xl" />
   );
   const textSide = props.imageLeft
-    ? (props.rightHtml ? <div className="prose prose-zinc max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeHtml(props.rightHtml) }} /> : null)
-    : (props.leftHtml ? <div className="prose prose-zinc max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeHtml(props.leftHtml) }} /> : null);
+    ? (props.rightHtml ? <div className="prose prose-zinc max-w-none" dangerouslySetInnerHTML={{ __html: safeHtml(props.rightHtml) }} /> : null)
+    : (props.leftHtml ? <div className="prose prose-zinc max-w-none" dangerouslySetInnerHTML={{ __html: safeHtml(props.leftHtml) }} /> : null);
 
   const left = props.imageLeft ? imgSide : textSide;
   const right = props.imageLeft ? textSide : imgSide;
 
   return (
     <div className={`flex flex-wrap gap-8 ${props.reverseOnMobile ? "flex-col-reverse md:flex-row" : "flex-col md:flex-row"}`}>
-      <div className={`${lClass} min-w-0`}>{left}</div>
-      <div className={`${rClass} min-w-0`}>{right}</div>
+      <div className={`w-full ${lClass} min-w-0`}>{left}</div>
+      <div className={`w-full ${rClass} min-w-0`}>{right}</div>
     </div>
   );
 }
@@ -194,12 +210,12 @@ function ComparisonTableBlock({ props }: { props: Extract<Block, { type: "compar
   return (
     <div className="overflow-x-auto">
       {props.title && <h3 className="mb-4 font-display text-xl font-bold text-secondary">{props.title}</h3>}
-      <table className="w-full text-sm border-collapse">
+      <table className="w-full min-w-[30rem] text-sm border-collapse">
         <thead>
           <tr>
             <th className="p-3 text-left" />
             {props.columns.map((col, i) => (
-              <th key={i} className={`p-3 text-center font-semibold ${col.isHighlighted ? "bg-primary text-white rounded-t-lg" : "text-zinc-700"}`}>
+              <th key={i} className={`whitespace-nowrap p-3 text-center font-semibold ${col.isHighlighted ? "bg-primary text-white rounded-t-lg" : "text-zinc-700"}`}>
                 {col.label}
                 {col.badgeText && <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-xs">{col.badgeText}</span>}
               </th>
@@ -263,15 +279,27 @@ function AccordionBlock({ props }: { props: Extract<Block, { type: "accordion" }
 }
 
 function CertificatesBlock({ props, media }: { props: Extract<Block, { type: "certificates" }>["props"]; media: MediaMap }) {
+  const items = props.items.flatMap((item) => {
+    const m: MediaLike | undefined = (item.mediaId ? media?.[item.mediaId] : undefined) ?? (item.externalUrl ? { url: item.externalUrl } : undefined);
+    return m ? [{ name: item.name, description: item.description, media: m }] : [];
+  });
+  if (!items.length) return null;
+  return <CertificatesLightbox items={items} columns={props.columns} />;
+}
+
+/** Real product cards for the picked ids (inactive/deleted products are skipped by the API). */
+async function ProductCarouselBlock({ props }: { props: Extract<Block, { type: "productCarousel" }>["props"] }) {
+  const r = await getProductsByIds(props.productIds);
+  const products = (r.data ?? []).map(toCardProduct);
+  if (!products.length) return null;
   return (
-    <div className={`grid gap-4`} style={{ gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))` }}>
-      {props.items.map((item, i) => (
-        <div key={i} className="flex flex-col items-center gap-2 text-center">
-          {(item.mediaId || item.externalUrl) && <BlockImage mediaId={item.mediaId} externalUrl={item.externalUrl} media={media} alt={item.name} sizes="64px" fit="contain" className="h-16 w-16" />}
-          <p className="text-xs font-medium text-zinc-700">{item.name}</p>
-          {item.description && <p className="text-xs text-zinc-500">{item.description}</p>}
-        </div>
-      ))}
+    <div>
+      {props.title && <h3 className="mb-4 font-display text-xl font-bold text-secondary">{props.title}</h3>}
+      <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0" aria-label={props.title ?? "Products"}>
+        {products.map((p) => (
+          <li key={p.id} className="w-44 shrink-0 snap-start sm:w-56"><ProductCard product={p} /></li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -337,8 +365,8 @@ function SingleBlock({ block, media }: { block: Block; media: MediaMap }) {
     case "divider":         return <DividerBlock props={block.props} />;
     case "spacer":          return <SpacerBlock props={block.props} />;
     // productCarousel and html rendered as placeholder (need client component for carousel)
-    case "productCarousel": return <div className="rounded-xl bg-zinc-50 p-6 text-center text-sm text-zinc-400">Product carousel ({block.props.productIds.length} items)</div>;
-    case "html":            return <div dangerouslySetInnerHTML={{ __html: block.props.html }} />;
+    case "productCarousel": return <ProductCarouselBlock props={block.props} />;
+    case "html":            return <div dangerouslySetInnerHTML={{ __html: safeHtml(block.props.html) }} />;
     default:                return null;
   }
 }
@@ -360,7 +388,9 @@ export function SectionRenderer({ section }: { section: PublicSection }) {
         {section.subtitle && <p className="mb-6 text-zinc-500">{section.subtitle}</p>}
         <div className="space-y-6">
           {section.blocks.map((block) => (
-            <SingleBlock key={block.id} block={block} media={section.media} />
+            <div key={block.id} data-block={block.type} className="min-w-0 [overflow-wrap:anywhere]">
+              <SingleBlock block={block} media={section.media} />
+            </div>
           ))}
         </div>
       </div>

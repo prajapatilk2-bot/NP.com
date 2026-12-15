@@ -10,16 +10,19 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Eye, EyeOff, GripVertical, LayoutTemplate, Monitor, Plus } from "lucide-react";
-import { useState } from "react";
+import { Copy, Eye, EyeOff, GripVertical, LayoutTemplate, Monitor, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/context/ToastContext";
 import { unwrap } from "@/lib/api/client";
+import { listProducts } from "@/lib/api/products";
+import { clearPending, flushPending, loadPending, type PendingSection } from "@/lib/pending-sections";
 import {
   type ProductSection, type SectionTemplate,
+  copySections,
   createSection,
   deleteSection,
   listSections,
@@ -88,6 +91,61 @@ export function ContentSectionsTab({ productId, productSlug }: { productId: stri
   const [templates, setTemplates] = useState<SectionTemplate[] | null>(null);
   const [templatesLoading, setTemplatesLoading] = useState(false);
   const { addToast } = useToast();
+
+  // Sections typed on the "new product" form that failed to save right after the product was created.
+  const [stranded, setStranded] = useState<PendingSection[]>([]);
+  useEffect(() => { setStranded(loadPending(productId)); }, [productId]);
+
+  // Copy from another product
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [productQ, setProductQ] = useState("");
+  const [productHits, setProductHits] = useState<Array<{ id: string; name: string }>>([]);
+  const [fromProduct, setFromProduct] = useState<{ id: string; name: string } | null>(null);
+  const [fromSections, setFromSections] = useState<ProductSection[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [copyBusy, setCopyBusy] = useState(false);
+
+  useEffect(() => {
+    if (!copyOpen || fromProduct) return;
+    let live = true;
+    const t = setTimeout(() => {
+      void listProducts({ search: productQ || undefined, limit: 10 }).then((r) => {
+        if (live && !r.error) setProductHits(r.data.data.filter((p) => p.id !== productId).map((p) => ({ id: p.id, name: p.name })));
+      });
+    }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [copyOpen, productQ, fromProduct, productId]);
+
+  async function chooseSource(p: { id: string; name: string }) {
+    setFromProduct(p); setFromSections(null); setPicked(new Set());
+    try {
+      const all = await listSections(p.id);
+      const live = all.filter((s) => !s.draftOf).sort((a, b) => a.sortOrder - b.sortOrder);
+      setFromSections(live);
+      setPicked(new Set(live.map((s) => s.id)));
+    } catch { addToast("Failed to load that product's sections", "error"); setFromProduct(null); }
+  }
+
+  async function handleCopy() {
+    if (!fromProduct || picked.size === 0) return;
+    setCopyBusy(true);
+    try {
+      const made = await copySections(productId, { fromProductId: fromProduct.id, sectionIds: [...picked] });
+      await mutate();
+      addToast(`Copied ${made.length} section${made.length === 1 ? "" : "s"} from ${fromProduct.name}`, "success");
+      setCopyOpen(false); setFromProduct(null); setProductQ("");
+    } catch { addToast("Copy failed — nothing was changed", "error"); } finally { setCopyBusy(false); }
+  }
+
+  async function retryStranded() {
+    setSaving(true);
+    try {
+      const { failed } = await flushPending(productId, stranded);
+      setStranded(failed);
+      await mutate();
+      addToast(failed.length ? `${failed.length} section(s) still failed to save` : "All sections saved", failed.length ? "error" : "success");
+    } finally { setSaving(false); }
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -216,6 +274,14 @@ export function ContentSectionsTab({ productId, productSlug }: { productId: stri
 
   return (
     <div className="space-y-4">
+      {stranded.length > 0 && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <span className="flex-1">{stranded.length} section{stranded.length === 1 ? "" : "s"} you added while creating this product did not save: {stranded.map((p) => `“${p.input.title}”`).join(", ")}.</span>
+          <Button type="button" size="sm" onClick={() => void retryStranded()} disabled={saving}>Retry</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => { if (confirm("Discard these sections?")) { clearPending(productId); setStranded([]); } }}>Discard</Button>
+        </div>
+      )}
+
       {/* Top bar with preview toggle */}
       <div className="flex items-center justify-end gap-2">
         <button
@@ -234,6 +300,15 @@ export function ContentSectionsTab({ productId, productSlug }: { productId: stri
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-zinc-600">Sections ({liveItems.length})</h3>
             <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => setCopyOpen(true)}
+                title="Copy sections from another product"
+                aria-label="Copy sections from another product"
+                className="flex items-center gap-1 rounded-lg bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200"
+              >
+                <Copy className="h-3 w-3" />
+              </button>
               <button
                 type="button"
                 onClick={openTemplates}
@@ -319,6 +394,42 @@ export function ContentSectionsTab({ productId, productSlug }: { productId: stri
               {saving ? "Creating…" : "Create section"}
             </Button>
           </div>
+        </div>
+      </Modal>
+
+      {/* Copy from another product */}
+      <Modal open={copyOpen} onOpenChange={(o) => { setCopyOpen(o); if (!o) setFromProduct(null); }} title="Copy sections from another product">
+        <div className="space-y-3">
+          {!fromProduct ? (
+            <>
+              <input className="input w-full" placeholder="Search products…" aria-label="Search products" value={productQ} onChange={(e) => setProductQ(e.target.value)} autoFocus />
+              <div className="max-h-64 space-y-1 overflow-y-auto">
+                {productHits.map((p) => (
+                  <button key={p.id} type="button" onClick={() => void chooseSource(p)} className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-left text-sm hover:border-primary hover:bg-primary/5">{p.name}</button>
+                ))}
+                {productHits.length === 0 && <p className="py-6 text-center text-sm text-zinc-400">No other products found.</p>}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-zinc-600">From <strong>{fromProduct.name}</strong> <button type="button" className="ml-1 text-primary hover:underline" onClick={() => setFromProduct(null)}>change</button></p>
+              {!fromSections && <div className="flex justify-center py-6"><Spinner /></div>}
+              {fromSections?.length === 0 && <p className="py-6 text-center text-sm text-zinc-400">That product has no published sections.</p>}
+              <div className="max-h-64 space-y-1 overflow-y-auto">
+                {fromSections?.map((s) => (
+                  <label key={s.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-200 px-3 py-2 text-sm">
+                    <input type="checkbox" checked={picked.has(s.id)} onChange={(e) => setPicked((prev) => { const n = new Set(prev); if (e.target.checked) n.add(s.id); else n.delete(s.id); return n; })} />
+                    <span className="flex-1 truncate">{s.title}</span>
+                    <span className="text-xs text-zinc-400">{s.blocks.length} block{s.blocks.length === 1 ? "" : "s"}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="flex justify-end gap-3">
+                <Button type="button" variant="secondary" onClick={() => setCopyOpen(false)}>Cancel</Button>
+                <Button type="button" onClick={() => void handleCopy()} disabled={copyBusy || picked.size === 0}>{copyBusy ? "Copying…" : `Copy ${picked.size} section${picked.size === 1 ? "" : "s"}`}</Button>
+              </div>
+            </>
+          )}
         </div>
       </Modal>
 

@@ -72,6 +72,10 @@ export async function publishDraft(productId: string, sectionId: string): Promis
   return unwrap(apiFetch<ProductSection>(`/admin/products/${productId}/sections/${sectionId}/publish`, { method: "POST" }));
 }
 
+export async function copySections(productId: string, input: { fromProductId: string; sectionIds: string[] }): Promise<ProductSection[]> {
+  return unwrap(apiFetch<ProductSection[]>(`/admin/products/${productId}/sections/copy`, { method: "POST", body: input }));
+}
+
 export async function listTemplates(): Promise<SectionTemplate[]> {
   return unwrap(apiFetch<SectionTemplate[]>(`/admin/section-templates`));
 }

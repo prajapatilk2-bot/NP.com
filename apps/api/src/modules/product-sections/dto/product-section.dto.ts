@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { IsArray, IsBoolean, IsISO8601, IsInt, IsObject, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsISO8601, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
 
 const ANCHOR_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -22,6 +22,12 @@ export class UpsertSectionDto {
   @ApiPropertyOptional({ description: "Array of block objects validated against BlockSchema" }) @IsOptional() @IsArray() blocks?: unknown[];
   @ApiPropertyOptional() @IsOptional() @IsISO8601() publishAt?: string;
   @ApiPropertyOptional() @IsOptional() @IsISO8601() unpublishAt?: string;
+}
+
+export class CopySectionsDto {
+  @ApiProperty({ description: "Product to copy from" }) @IsString() @IsNotEmpty() @MaxLength(40) fromProductId!: string;
+  @ApiProperty({ description: "Live section ids on the source product, copied in their source order", type: [String] })
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @IsString({ each: true }) @MaxLength(40, { each: true }) sectionIds!: string[];
 }
 
 export class ReorderSectionsDto {

@@ -1,9 +1,11 @@
 "use client";
 
-import { Copy, FileVideo, ImageOff, Loader2, Trash2, UploadCloud } from "lucide-react";
+import { Copy, FileVideo, ImageOff, Loader2, Pencil, Search, Trash2, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { deleteMedia, listMedia, uploadMedia, type Media, type MediaKind } from "@/lib/api/media";
+import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
+import { MediaMetaEditor } from "./MediaMetaEditor";
 
 function formatBytes(n: number) {
   if (n < 1024) return `${n} B`;
@@ -11,7 +13,7 @@ function formatBytes(n: number) {
   return `${(n / 1024 ** 2).toFixed(1)} MB`;
 }
 
-function MediaCard({ item, onDelete }: { item: Media; onDelete: () => void }) {
+function MediaCard({ item, onDelete, onEdit }: { item: Media; onDelete: () => void; onEdit: () => void }) {
   const [broken, setBroken] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -33,7 +35,9 @@ function MediaCard({ item, onDelete }: { item: Media; onDelete: () => void }) {
     <div className="group relative overflow-hidden rounded-lg border border-zinc-200 bg-white">
       <div className="flex h-28 items-center justify-center bg-zinc-50">
         {item.kind === "VIDEO"
-          ? <FileVideo className="h-10 w-10 text-zinc-300" aria-hidden />
+          ? (item.posterUrl /* eslint-disable-next-line @next/next/no-img-element */
+              ? <img src={item.posterUrl} alt="" className="h-full w-full object-cover" />
+              : <FileVideo className="h-10 w-10 text-zinc-300" aria-hidden />)
           : broken
             ? <ImageOff className="h-8 w-8 text-zinc-300" aria-hidden />
             /* eslint-disable-next-line @next/next/no-img-element */
@@ -41,10 +45,15 @@ function MediaCard({ item, onDelete }: { item: Media; onDelete: () => void }) {
       </div>
       <div className="p-2 text-xs text-zinc-500">
         <p className="truncate font-medium text-zinc-800">{item.mimeType ?? item.kind}</p>
+        {item.alt ? <p className="truncate" title={item.alt}>Alt: {item.alt}</p> : <p className="text-amber-600">No alt text</p>}
         {item.width && item.height && <p>{item.width}×{item.height}</p>}
         {item.sizeBytes && <p>{formatBytes(item.sizeBytes)}</p>}
       </div>
       <div className="absolute inset-x-0 top-0 flex items-center justify-end gap-1 p-1 opacity-0 transition-opacity group-hover:opacity-100">
+        <button type="button" onClick={onEdit} title="Edit alt text, focal point, poster"
+          className="rounded bg-black/60 p-1 text-white hover:bg-black/80">
+          <Pencil className="h-3.5 w-3.5" aria-hidden />
+        </button>
         <button type="button" onClick={copy} title="Copy URL"
           className="rounded bg-black/60 p-1 text-white hover:bg-black/80">
           {copied ? <span className="text-xs px-0.5">✓</span> : <Copy className="h-3.5 w-3.5" aria-hidden />}
@@ -63,6 +72,9 @@ export function MediaLibraryView() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [kind, setKind] = useState<MediaKind | undefined>(undefined);
+  const [q, setQ] = useState("");
+  const [term, setTerm] = useState("");
+  const [editing, setEditing] = useState<Media | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [pct, setPct] = useState(0);
@@ -73,14 +85,15 @@ export function MediaLibraryView() {
 
   async function load(p = page, k = kind) {
     setLoading(true);
-    const r = await listMedia(p, pageSize, k);
+    const r = await listMedia(p, pageSize, k, term);
     setLoading(false);
     if (r.error) { setMsg(r.error.message); return; }
     setItems(r.data.items);
     setTotal(r.data.total);
   }
 
-  useEffect(() => { void load(); }, [page, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { void load(); }, [page, kind, term]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleUpload(file: File | undefined) {
     if (!file || uploading) return;
@@ -102,6 +115,11 @@ export function MediaLibraryView() {
           <p className="text-sm text-zinc-500">{total} file{total !== 1 ? "s" : ""}</p>
         </div>
         <div className="flex items-center gap-2">
+          <label className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-zinc-400" aria-hidden />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search alt, name, URL" aria-label="Search media"
+              className="h-9 w-48 rounded-lg border border-zinc-300 bg-white pl-8 pr-2 text-sm focus:border-primary focus:outline-none" />
+          </label>
           {/* Kind filter */}
           <select value={kind ?? ""} onChange={(e) => { setKind((e.target.value as MediaKind) || undefined); setPage(1); }}
             className="h-9 rounded-lg border border-zinc-300 bg-white px-2 text-sm">
@@ -137,7 +155,7 @@ export function MediaLibraryView() {
               </div>
             : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                 {items.map((item) => (
-                  <MediaCard key={item.id} item={item} onDelete={() => { void load(); }} />
+                  <MediaCard key={item.id} item={item} onDelete={() => { void load(); }} onEdit={() => setEditing(item)} />
                 ))}
               </div>}
       </div>
@@ -152,6 +170,13 @@ export function MediaLibraryView() {
             className="rounded-lg border border-zinc-300 px-3 py-1 text-sm disabled:opacity-40">Next</button>
         </div>
       )}
+
+      <Modal open={!!editing} onOpenChange={(o) => { if (!o) setEditing(null); }} title="Media details" className="max-w-xl">
+        {editing && (
+          <MediaMetaEditor key={editing.id} media={editing}
+            onSaved={(m) => { setItems((prev) => prev.map((x) => (x.id === m.id ? m : x))); setEditing(m); }} />
+        )}
+      </Modal>
     </div>
   );
 }
