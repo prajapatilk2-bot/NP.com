@@ -12,6 +12,7 @@ export interface CreateOrderInput {
   billingAddress?: AddressInput;
   notes?: string;
   paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD";
+  deliverySpeed?: "STANDARD" | "EXPRESS";
   tokenAmount?: number;
   tokenPaymentId?: string;
   tokenOrderId?: string;
