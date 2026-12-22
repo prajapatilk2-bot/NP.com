@@ -6,6 +6,7 @@ import type { AuthUser } from "../../common/types/auth-user";
 import { CouponsService } from "../coupons/coupons.service";
 import { InventoryService } from "../inventory/inventory.service";
 import { type LoadedCartBundle, PromotionPricingService } from "../promotions/pricing/pricing.service";
+import { PricingService } from "../checkout/pricing.service";
 import type { AddCartItemDto } from "./dto/cart.dto";
 import { MAX_LINE_QTY } from "./dto/cart.dto";
 
@@ -37,6 +38,7 @@ export class CartService {
     private readonly coupons: CouponsService,
     private readonly automation: TriggerService,
     private readonly promotions: PromotionPricingService,
+    private readonly pricing: PricingService,
   ) {}
 
   /** Customer token wins; otherwise a well-formed X-Guest-Token. Admin tokens are treated as guests. */
@@ -275,7 +277,7 @@ export class CartService {
 
   private emptySummary() {
     return {
-      id: null, guestToken: null, items: [], bundles: [], itemCount: 0, subtotal: 0, discountAmount: 0, couponDiscount: 0, total: 0, appliedCoupon: null, couponMessage: null, hasUnavailableItems: false,
+      delivery: null, id: null, guestToken: null, items: [], bundles: [], itemCount: 0, subtotal: 0, discountAmount: 0, couponDiscount: 0, total: 0, appliedCoupon: null, couponMessage: null, hasUnavailableItems: false,
       promotions: { flashSaleDiscount: 0, bogoDiscount: 0, bundleSavings: 0, autoDiscount: 0, couponDiscount: 0, totalSavings: 0, applied: [] },
     };
   }
@@ -345,7 +347,16 @@ export class CartService {
 
     const promoSavings = money(promo.flashDiscount + promo.bogoDiscount + promo.bundleSavings + promo.autoDiscount);
     const discountAmount = money(promoSavings + couponDiscount);
+    // Same delivery rule as checkout (PricingService), so "Add ₹X more for free delivery" can never disagree with the order.
+    const delivery = items.length || bundles.length ? await this.pricing.deliveryPreview({
+      subtotal: promo.gross, discount: discountAmount, freeShipping: !!appliedCoupon?.freeShipping,
+      lines: [
+        ...items.filter((i) => !i.unavailable).map((i) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity })),
+        ...promo.bundles.flatMap((b) => b.items.map((pi) => ({ productId: pi.productId, variantId: pi.variantId, quantity: pi.quantity }))),
+      ],
+    }) : null;
     return {
+      delivery,
       id: cart.id, guestToken: cart.guestToken, items, bundles,
       itemCount: items.reduce((s, i) => s + i.quantity, 0) + bundles.reduce((s, b) => s + b.quantity, 0),
       subtotal: promo.gross, discountAmount, couponDiscount, total: money(promo.gross - discountAmount),

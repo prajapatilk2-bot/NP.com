@@ -22,6 +22,20 @@ export class PaymentGatewayRegistry {
   get(id: PaymentGatewayId): IPaymentGateway { return this.all[id]; }
   activeId(): Promise<PaymentGatewayId> { return this.cfg.selector("payment.active_gateway", PAYMENT_GATEWAYS, "razorpay"); }
   async active(): Promise<IPaymentGateway> { return this.all[await this.activeId()]; }
+  async fallbackId(): Promise<PaymentGatewayId | null> {
+    const id = await this.cfg.selector("payment.fallback_gateway", [...PAYMENT_GATEWAYS, "none"] as const, "none");
+    return id === "none" || id === (await this.activeId()) ? null : id;
+  }
+  /**
+   * Gateways to try, in order: the active one, then the fallback (if set and different). Unconfigured gateways are skipped,
+   * but if none is configured the active one is still returned so the caller raises the usual "not configured" 503.
+   */
+  async candidates(): Promise<IPaymentGateway[]> {
+    const ids = [await this.activeId(), await this.fallbackId()].filter((x): x is PaymentGatewayId => !!x);
+    const configured: IPaymentGateway[] = [];
+    for (const id of ids) if (await this.all[id].isConfigured()) configured.push(this.all[id]);
+    return configured.length ? configured : [this.all[ids[0]!]];
+  }
   providerOf(id: PaymentGatewayId): PaymentProvider { return PROVIDER_OF[id]; }
   /** The gateway that actually took a payment (NOT necessarily the one that is active now). */
   forProvider(provider: PaymentProvider): IPaymentGateway | null {

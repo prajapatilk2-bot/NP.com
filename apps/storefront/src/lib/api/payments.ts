@@ -1,3 +1,4 @@
+import type { AddressInput } from "@/types/api";
 import type { GatewayInfo, RazorpayOrder } from "@/types/api";
 import { apiFetch } from "./client";
 
@@ -13,7 +14,7 @@ export const verifyPayment = (input: VerifyPaymentInput) => apiFetch<{ success: 
 
 /** Payment for the partial-COD token on the ACTIVE gateway; the order is created afterwards. `razorpayOrderId`/`keyId` are legacy aliases (Razorpay only). */
 export interface TokenOrder extends RazorpayOrder { tokenAmount: number; remainingAmount: number; razorpayOrderId: string; keyId: string }
-export const createTokenOrder = (input: { orderId: string; amount: number; cartId: string; name?: string; email?: string; phone?: string }) => apiFetch<TokenOrder>("/payments/create-token-order", { cache: "no-store", method: "POST", body: input });
+export const createTokenOrder = (input: { orderId: string; amount: number; cartId: string; name?: string; email?: string; phone?: string; shippingAddressId?: string; shippingAddress?: AddressInput; deliverySpeed?: "STANDARD" | "EXPRESS" }) => apiFetch<TokenOrder>("/payments/create-token-order", { cache: "no-store", method: "POST", body: input });
 /** Is the token paid? (Verified server-side; Razorpay passes its checkout ids, other gateways need nothing.) */
 export const verifyToken = (input: { tokenOrderId: string; tokenPaymentId?: string; tokenSignature?: string }) =>
   apiFetch<{ tokenOrderId: string; paid: boolean; tokenAmount: number; gateway: string }>("/payments/verify-token", { cache: "no-store", method: "POST", body: input });

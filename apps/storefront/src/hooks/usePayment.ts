@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { createPaymentOrder, createTokenOrder, verifyGatewayPayment, verifyPayment, verifyToken } from "@/lib/api/payments";
 import { launchPayment, toSession } from "@/lib/payments/launch";
-import type { Customer } from "@/types/api";
+import type { AddressInput, Customer } from "@/types/api";
 
 export type PayResult =
   | { status: "paid"; orderNumber: string }
@@ -43,10 +43,10 @@ export function usePayment() {
    * Partial COD: pays ONLY the token (advance), before the order exists. The server confirms it (gateway signature / query / webhook)
    * and the order API re-checks it. `beforeRedirect` lets the checkout save its state, because PayU/CCAvenue leave the site.
    */
-  const payToken = useCallback(async (input: { pendingRef: string; amount: number; cartId: string; contact?: { name?: string; email?: string; phone?: string }; beforeRedirect?: () => void }, customer: Customer | null): Promise<TokenResult> => {
+  const payToken = useCallback(async (input: { pendingRef: string; amount: number; cartId: string; contact?: { name?: string; email?: string; phone?: string }; address?: { shippingAddressId?: string; shippingAddress?: AddressInput }; deliverySpeed?: "STANDARD" | "EXPRESS"; beforeRedirect?: () => void }, customer: Customer | null): Promise<TokenResult> => {
     setPaying(true);
     try {
-      const created = await createTokenOrder({ orderId: input.pendingRef, amount: input.amount, cartId: input.cartId, ...input.contact });
+      const created = await createTokenOrder({ orderId: input.pendingRef, amount: input.amount, cartId: input.cartId, ...input.contact, ...input.address, ...(input.deliverySpeed ? { deliverySpeed: input.deliverySpeed } : {}) });
       if (created.error) return created.error.status === 503 ? { status: "unavailable", message: UNAVAILABLE } : { status: "error", message: created.error.message };
       const session = toSession(created.data);
       const out = await launchPayment(session, { description: "Order confirmation payment", customer: { ...input.contact, ...who(customer) }, beforeRedirect: input.beforeRedirect });

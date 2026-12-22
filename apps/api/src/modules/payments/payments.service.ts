@@ -76,7 +76,8 @@ export class PaymentsService {
   async gatewayInfo() { return this.gateways.info(); }
 
   async createOrder(dto: CreatePaymentOrderDto, user?: AuthUser, origin?: string) {
-    const gateway = await this.gateways.active();
+    const candidates = await this.gateways.candidates(); // active, then fallback (configured ones only)
+    let gateway = candidates[0]!;
     await gateway.assertConfigured(); // 503 "Payment not configured — contact support"
     const order = await this.prisma.order.findUnique({ where: { id: dto.orderId }, include: { customer: { select: { id: true, email: true, firstName: true, lastName: true, phone: true } } } });
     // Same 404 for "missing" and "not yours" so ids can't be probed.
@@ -88,15 +89,26 @@ export class PaymentsService {
     if (!payment) throw new ConflictException("No payable payment record for this order");
 
     const amount = toPaise(order.totalAmount);
-    const provider = this.gateways.providerOf(gateway.id);
     const c = this.contact(order);
     const notes = { orderId: order.id, orderNumber: order.orderNumber };
-    let providerOrderId = payment.provider === provider ? payment.providerOrderId : null; // Razorpay re-uses its open order; others get a fresh attempt
+    let providerOrderId: string | null = null;
     let created: Awaited<ReturnType<typeof gateway.createOrder>> | null = null;
-    if (!providerOrderId || gateway.id !== "razorpay") {
-      created = await gateway.createOrder({ amount, currency: order.currency, orderId: gateway.id === "razorpay" ? order.orderNumber : this.attemptRef(order.orderNumber), notes, returnUrl: this.returnUrl(gateway.id, origin), ...c });
-      providerOrderId = created.gatewayOrderId;
-      await this.prisma.payment.update({ where: { id: payment.id }, data: { provider, providerOrderId, status: PaymentTransactionStatus.PENDING, failureReason: null } });
+    for (const [i, g] of candidates.entries()) {
+      gateway = g;
+      const provider = this.gateways.providerOf(g.id);
+      providerOrderId = payment.provider === provider ? payment.providerOrderId : null; // Razorpay re-uses its open order; others get a fresh attempt
+      created = null;
+      try {
+        if (!providerOrderId || g.id !== "razorpay") {
+          created = await g.createOrder({ amount, currency: order.currency, orderId: g.id === "razorpay" ? order.orderNumber : this.attemptRef(order.orderNumber), notes, returnUrl: this.returnUrl(g.id, origin), ...c });
+          providerOrderId = created.gatewayOrderId;
+          await this.prisma.payment.update({ where: { id: payment.id }, data: { provider, providerOrderId, status: PaymentTransactionStatus.PENDING, failureReason: null } });
+        }
+        break;
+      } catch (e) {
+        if (i === candidates.length - 1) throw e;
+        this.logger.warn(`Gateway ${g.id} could not create the payment for ${order.orderNumber} (${(e as Error).message}); trying the fallback gateway`);
+      }
     }
     // A previous failed attempt may have flagged the order; a retry puts it back to PENDING.
     if (order.paymentStatus === PaymentStatus.FAILED) await this.prisma.order.update({ where: { id: order.id }, data: { paymentStatus: PaymentStatus.PENDING } });

@@ -34,6 +34,7 @@ import { CouponsModule } from "./modules/coupons/coupons.module";
 import { PromotionsModule } from "./modules/promotions/promotions.module";
 import { CustomersModule } from "./modules/customers/customers.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
+import { CheckoutModule } from "./modules/checkout/checkout.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { ProductsModule } from "./modules/products/products.module";
@@ -84,6 +85,7 @@ import { BirthdayAutomationModule } from "./modules/birthday-automation/birthday
     CategoriesModule,
     InventoryModule,
     CartModule,
+    CheckoutModule,
     OrdersModule,
     PaymentsModule,
     CouponsModule,

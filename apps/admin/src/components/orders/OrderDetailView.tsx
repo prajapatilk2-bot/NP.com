@@ -113,15 +113,22 @@ export function OrderDetailView({ id }: { id: string }) {
         ))}</tbody>
         <tfoot className="text-sm"><tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Subtotal</td><td className="px-4 py-1 text-right">{formatINR(order.subtotal)}</td></tr>
           {toNumber(order.discountAmount) > 0 && <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Discount</td><td className="px-4 py-1 text-right text-success">−{formatINR(order.discountAmount)}</td></tr>}
-          <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Shipping</td><td className="px-4 py-1 text-right">{formatINR(order.shippingAmount)}</td></tr>
+          <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Delivery{order.deliverySpeed === "EXPRESS" ? " (express)" : ""}</td><td className="px-4 py-1 text-right">{toNumber(order.shippingAmount) ? formatINR(order.shippingAmount) : "Free"}</td></tr>
+          {order.codFeePaise > 0 && <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">COD handling fee</td><td className="px-4 py-1 text-right">{formatINR(order.codFeePaise / 100)}</td></tr>}
+          {order.prepaidDiscountPaise > 0 && <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Prepaid discount</td><td className="px-4 py-1 text-right text-success">−{formatINR(order.prepaidDiscountPaise / 100)}</td></tr>}
           <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Tax</td><td className="px-4 py-1 text-right">{formatINR(order.taxAmount)}</td></tr>
-          <tr><td colSpan={5} className="px-4 py-2 text-right font-bold">Total</td><td className="px-4 py-2 text-right font-bold">{formatINR(order.totalAmount)}</td></tr></tfoot></table></section>
+          <tr><td colSpan={5} className="px-4 py-2 text-right font-bold">Total</td><td className="px-4 py-2 text-right font-bold">{formatINR(order.totalAmount)}</td></tr>
+          {order.advanceAmountPaise > 0 && <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Advance paid online</td><td className="px-4 py-1 text-right">{formatINR(order.advanceAmountPaise / 100)}</td></tr>}
+          {order.codAmountPaise > 0 && <tr data-testid="cod-due"><td colSpan={5} className="px-4 py-1 text-right font-semibold text-secondary">Collect on delivery</td><td className="px-4 py-1 text-right font-semibold">{formatINR(order.codAmountPaise / 100)}</td></tr>}</tfoot></table></section>
 
       <div className="mt-4 grid gap-4 md:grid-cols-2"><AddressCard title="Shipping address" a={order.shippingAddress} /><AddressCard title="Billing address" a={order.billingAddress} /></div>
 
       <section className="card mt-4 p-4 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-secondary">Payment</h2>
           <RequireRole role={ADMIN_ROLES}>{paid && <Button variant="danger" size="sm" onClick={() => setRefund(true)}>Issue Refund</Button>}</RequireRole></div>
+        <p className="mt-1 text-sm" data-testid="payment-method"><span className="text-zinc-500">Method: </span><span className="font-medium">{({ PREPAID: "Online (prepaid)", COD: "Cash on delivery", PARTIAL_COD: "Partial COD" } as const)[order.paymentMethod] ?? order.paymentMethod}</span>
+          {order.paymentMethod === "PARTIAL_COD" && <> · advance {formatINR(order.advanceAmountPaise / 100)} · due {formatINR(order.codAmountPaise / 100)}</>}
+          {order.paymentMethod === "COD" && <> · due {formatINR(order.codAmountPaise / 100)}{order.codFeePaise ? ` (incl. ${formatINR(order.codFeePaise / 100)} fee)` : ""}</>}</p>
         {payment ? <dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
           <div className="flex justify-between"><dt className="text-zinc-500">Provider</dt><dd>{payment.provider}</dd></div>
           <div className="flex justify-between"><dt className="text-zinc-500">Amount</dt><dd>{formatINR(payment.amount)}</dd></div>

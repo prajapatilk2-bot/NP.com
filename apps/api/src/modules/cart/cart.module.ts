@@ -5,6 +5,7 @@ import { InventoryModule } from "../inventory/inventory.module";
 import { PromotionsModule } from "../promotions/promotions.module";
 import { CartController } from "./cart.controller";
 import { CartService } from "./cart.service";
+import { PricingService } from "../checkout/pricing.service";
 
-@Module({ imports: [InventoryModule, CouponsModule, AutomationModule, PromotionsModule], controllers: [CartController], providers: [CartService], exports: [CartService] })
+@Module({ imports: [InventoryModule, CouponsModule, AutomationModule, PromotionsModule], controllers: [CartController], providers: [CartService, PricingService], exports: [CartService] })
 export class CartModule {}

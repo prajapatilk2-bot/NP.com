@@ -34,16 +34,28 @@ export class TokenPaymentService {
   }
 
   async create(p: { pendingRef: string; tokenAmount: number; totalAmount: number; cartId: string; owner: string; contact: TokenContact; apiBase?: string }) {
-    const gateway = await this.gateways.active();
-    await gateway.assertConfigured(); // 503 "Payment not configured — contact support"
+    const candidates = await this.gateways.candidates(); // active, then fallback (configured ones only)
+    await candidates[0]!.assertConfigured(); // 503 "Payment not configured — contact support"
     const amount = Math.round(p.tokenAmount * 100);
     const remaining = Math.round((p.totalAmount - p.tokenAmount) * 100) / 100;
-    const created = await gateway.createOrder({
-      amount, currency: "INR", orderId: this.attemptRef(p.pendingRef),
-      customerName: p.contact.name?.trim() || FALLBACK.name, customerEmail: p.contact.email?.trim() || FALLBACK.email, customerPhone: p.contact.phone?.replace(/\D/g, "").slice(-10) || FALLBACK.phone,
-      notes: { type: "partial_cod_token", totalAmount: String(p.totalAmount), codAmount: String(remaining), pendingRef: p.pendingRef.slice(0, 64), cartId: p.cartId },
-      returnUrl: p.apiBase ? `${p.apiBase}/api/v1/payments/return?gateway=${gateway.id}` : undefined,
-    });
+    let gateway = candidates[0]!;
+    let created: Awaited<ReturnType<typeof gateway.createOrder>> | undefined;
+    for (const [i, g] of candidates.entries()) {
+      gateway = g;
+      try {
+        created = await g.createOrder({
+          amount, currency: "INR", orderId: this.attemptRef(p.pendingRef),
+          customerName: p.contact.name?.trim() || FALLBACK.name, customerEmail: p.contact.email?.trim() || FALLBACK.email, customerPhone: p.contact.phone?.replace(/\D/g, "").slice(-10) || FALLBACK.phone,
+          notes: { type: "partial_cod_token", totalAmount: String(p.totalAmount), codAmount: String(remaining), pendingRef: p.pendingRef.slice(0, 64), cartId: p.cartId },
+          returnUrl: p.apiBase ? `${p.apiBase}/api/v1/payments/return?gateway=${g.id}` : undefined,
+        });
+        break;
+      } catch (e) {
+        if (i === candidates.length - 1) throw e;
+        this.logger.warn(`Gateway ${g.id} could not create the partial-COD advance (${(e as Error).message}); trying the fallback gateway`);
+      }
+    }
+    if (!created) throw new Error("No payment gateway available");
     const gatewayOrderId = created.gatewayOrderId;
     await this.cache.setJson(bindingKey(gatewayOrderId), { cartId: p.cartId, tokenAmount: p.tokenAmount, owner: p.owner, gateway: gateway.id, pendingRef: p.pendingRef }, TTL);
     const publicKey = await gateway.publicKey();

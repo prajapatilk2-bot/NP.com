@@ -2,8 +2,9 @@ import { Injectable } from "@nestjs/common";
 import { PrismaClient, ShippingProviderType } from "@nutropact/database";
 import { validateUrl } from "../../common/security/ssrf.guard";
 import { PROVIDER_FIELDS, SHIPPING_DEFAULTS } from "./shipping.constants";
+import { parsePartial } from "../checkout/method-config";
+import { partialAdvance, toPaise } from "../checkout/pricing.engine";
 
-const money = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Reads/writes shipping.* Settings, including provider credentials (shipping.provider.{id}.*). */
 @Injectable()
@@ -24,18 +25,20 @@ export class ShippingSettingsService {
     return Number.isFinite(n) && (await this.get(key)) !== "" ? n : fallback;
   }
 
-  /** Resolved partial-COD config for a given cart/order total. */
+  /**
+   * Partial-COD summary for a given cart/order total (rupees). Reads the Phase 5 payment-method rows, so it always agrees with
+   * PricingService (kept for older storefront builds; new checkout uses POST /orders/quote).
+   */
   async partialCodConfig(orderTotal?: number) {
-    const [enabled, type, fixed, pct, label, codEnabled] = await Promise.all([
-      this.get("shipping.partial_cod_enabled"), this.get("shipping.partial_cod_type"), this.get("shipping.partial_cod_fixed_amount"),
-      this.get("shipping.partial_cod_percentage"), this.get("shipping.partial_cod_label"), this.get("shipping.cod_enabled"),
-    ]);
-    const t = type === "percentage" ? "percentage" : "fixed";
-    const base = t === "percentage" ? (orderTotal ?? 0) * (Number(pct) || 0) / 100 : Number(fixed) || 0;
-    let amount = money(base);
-    // The token can never be the whole order (that would just be prepaid).
-    if (orderTotal !== undefined && amount >= orderTotal) amount = money(Math.max(0, orderTotal - 1));
-    return { enabled: enabled === "true" && amount >= 1, type: t as "fixed" | "percentage", amount, label: label.replace("{amount}", String(amount)), codEnabled: codEnabled !== "false" };
+    const rows = await this.prisma.paymentMethodConfig.findMany({ where: { code: { in: ["PARTIAL_COD", "COD"] } } });
+    const partial = rows.find((r) => r.code === "PARTIAL_COD");
+    const cod = rows.find((r) => r.code === "COD");
+    const cfg = parsePartial(partial?.config);
+    const totalPaise = orderTotal !== undefined ? toPaise(orderTotal) : undefined;
+    const advance = totalPaise !== undefined ? partialAdvance(cfg, totalPaise) : cfg.advanceType === "FLAT" ? cfg.advanceFlatPaise : null;
+    const amount = advance !== null ? advance / 100 : 0;
+    const label = (partial?.description ?? "Pay ₹{amount} now, rest on delivery").replace("{amount}", String(amount));
+    return { enabled: !!partial?.isEnabled && advance !== null, type: cfg.advanceType === "PERCENT" ? "percentage" as const : "fixed" as const, amount, label, codEnabled: !!cod?.isEnabled };
   }
 
   // ── provider credentials ────────────────────────────────────────────────

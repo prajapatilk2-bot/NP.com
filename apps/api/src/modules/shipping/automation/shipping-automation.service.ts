@@ -12,6 +12,7 @@ import { toJson } from "../../../common/utils/json.util";
 import { PackagingService } from "../packaging/packaging.service";
 import { ProviderFactory } from "../providers/provider.factory";
 import type { CourierRate, TrackingUpdate } from "../providers/shipping-provider.interface";
+import { matchZone } from "../zone-match";
 import { HOUR, MIN, Q_AUTOMATION, Q_COD, Q_NDR, Q_TRACKING, TRACK } from "../shipping.constants";
 import { ShippingSettingsService } from "../shipping-settings.service";
 import { OrderSmsService } from "../../sms/order-sms.service";
@@ -190,15 +191,18 @@ export class ShippingAutomationService implements OnModuleInit {
   }
 
   /** SLA days for a pincode: the matching zone's maxDeliveryDays, else shipping.default_sla_days. */
-  async slaFor(pincode: string): Promise<{ days: number; zone: string | null }> {
-    const zone = await this.prisma.shippingZone.findFirst({ where: { pincodeFrom: { lte: pincode }, pincodeTo: { gte: pincode } }, orderBy: { maxDeliveryDays: "asc" } });
+  async slaFor(pincode: string, state?: string | null): Promise<{ days: number; zone: string | null }> {
+    const zone = matchZone(await this.prisma.shippingZone.findMany({ where: { isActive: true } }), pincode, state);
     if (zone) return { days: zone.maxDeliveryDays, zone: zone.name };
     return { days: await this.settings.num("shipping.default_sla_days", 7), zone: null };
   }
 
+  /**
+   * What the courier collects: ONLY the balance due on delivery, from the integer-paise column PricingService wrote at order time
+   * (full total for COD incl. the COD fee; total minus the advance for partial COD; 0 for prepaid).
+   */
   private codAmountFor(o: OrderFull): number {
-    if (o.paymentMethod === "COD") return Number(o.totalAmount);
-    if (o.paymentMethod === "PARTIAL_COD") return o.partialCodPayment?.remainingAmount ?? 0;
+    if (o.paymentMethod === "COD" || o.paymentMethod === "PARTIAL_COD") return o.codAmountPaise / 100;
     return 0;
   }
 
@@ -208,7 +212,7 @@ export class ShippingAutomationService implements OnModuleInit {
     const pickup = (await this.settings.get("shipping.pickup_pincode")).trim();
     if (!pickup) { await this.alertStaff(`Order #${o.orderNumber}: shipping.pickup_pincode is not set — set it in Settings. The shipment is in the verification queue.`); return; }
     const delivery = this.addr(o).pincode ?? "";
-    const sla = (await this.slaFor(delivery)).days;
+    const sla = (await this.slaFor(delivery, this.addr(o).state ?? null)).days;
     const codAmount = this.codAmountFor(o);
     const weight = o.shipment.totalWeightGrams ?? 500;
 
@@ -538,7 +542,9 @@ export class ShippingAutomationService implements OnModuleInit {
   /** Full refund of a prepaid order's captured payment through the existing refund flow (system actor). */
   async refundShipment(shipmentId: string, admin: AuthUser | null = null) {
     const s = await this.prisma.shipment.findUniqueOrThrow({ where: { id: shipmentId }, include: { order: true } });
-    return this.payments.refund(s.orderId, { amount: Number(s.order.totalAmount), reason: `RTO — parcel returned (AWB ${s.awb ?? "n/a"})` }, admin);
+    // Partial COD: only the advance was ever paid, so only the advance can come back.
+    const amount = s.order.paymentMethod === "PARTIAL_COD" ? s.order.advanceAmountPaise / 100 : Number(s.order.totalAmount);
+    return this.payments.refund(s.orderId, { amount, reason: `RTO — parcel returned (AWB ${s.awb ?? "n/a"})` }, admin);
   }
 
   /** Admin "Override Courier": cancel the courier booking (best effort) and book again with the chosen courier. */

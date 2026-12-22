@@ -6,6 +6,7 @@ import { track } from "@/lib/analytics";
 import { stockState } from "@/lib/product-utils";
 import type { Product } from "@/types/api";
 import { AddToCartButton } from "./AddToCartButton";
+import { PincodeChecker } from "./PincodeChecker";
 import { PriceDisplay } from "./PriceDisplay";
 import { ProductVariantSelector } from "./ProductVariantSelector";
 import { QuantitySelector } from "./QuantitySelector";
@@ -37,6 +38,7 @@ export function ProductPurchase({ product }: { product: Product }) {
         <QuantitySelector value={qty} onChange={setQty} max={Math.min(10, Math.max(1, variant?.availableQuantity ?? 1))} disabled={stock.kind === "out"} />
         <AddToCartButton variantId={variantId} productId={product.id} quantity={qty} disabled={stock.kind === "out"} className="flex-1" fullWidth />
       </div>
+      <PincodeChecker productId={product.id} amountPaise={Math.round(Number(variant?.price ?? product.minPrice ?? 0) * 100) * qty} />
     </div>
   );
 }

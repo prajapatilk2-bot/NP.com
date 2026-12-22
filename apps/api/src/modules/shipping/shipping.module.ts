@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { InventoryModule } from "../inventory/inventory.module";
+import { CheckoutModule } from "../checkout/checkout.module";
 import { OrdersModule } from "../orders/orders.module";
 import { PaymentsModule } from "../payments/payments.module";
 import { WhatsAppModule } from "../whatsapp/whatsapp.module";
@@ -16,7 +17,7 @@ import { ShippingWebhookController } from "./webhook/shipping-webhook.controller
 import { SmsModule } from "../sms/sms.module";
 
 @Module({
-  imports: [ShippingCoreModule, OrdersModule, PaymentsModule, WhatsAppModule, SmsModule, InventoryModule, AutomationModule],
+  imports: [ShippingCoreModule, CheckoutModule, OrdersModule, PaymentsModule, WhatsAppModule, SmsModule, InventoryModule, AutomationModule],
   controllers: [ShippingPublicController, ShippingController, ShippingWebhookController],
   providers: [ProviderFactory, BinPackingService, PackagingService, ShippingAutomationService, ShippingService, ShippingPipelineProcessor, CodConfirmationProcessor, TrackingProcessor, NdrProcessor],
   exports: [ShippingAutomationService],

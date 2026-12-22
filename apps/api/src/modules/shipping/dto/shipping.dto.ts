@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { IsArray, IsBoolean, IsEnum, IsInt, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from "class-validator";
+import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsInt, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from "class-validator";
 import { ShipmentStatus, ShippingProviderType, ShippingZoneType } from "@nutropact/database";
 import { PaginationDto } from "../../../common/dto/pagination.dto";
 
@@ -54,19 +54,45 @@ export class SuggestBoxDto {
   @ApiProperty({ type: [SuggestBoxItemDto] }) @IsArray() @ValidateNested({ each: true }) @Type(() => SuggestBoxItemDto) items!: SuggestBoxItemDto[];
 }
 
+/** Money is integer paise. A zone matches by explicit pincodes, a pincode range, or whole states (at least one is required). */
 export class CreateZoneDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(80) name!: string;
   @ApiProperty({ enum: ShippingZoneType }) @IsEnum(ShippingZoneType) zoneType!: ShippingZoneType;
-  @ApiProperty({ example: "110001" }) @Matches(PIN, { message: "pincodeFrom must be 6 digits" }) pincodeFrom!: string;
-  @ApiProperty({ example: "110999" }) @Matches(PIN, { message: "pincodeTo must be 6 digits" }) pincodeTo!: string;
+  @ApiPropertyOptional({ example: "110001" }) @IsOptional() @Matches(PIN, { message: "pincodeFrom must be 6 digits" }) pincodeFrom?: string;
+  @ApiPropertyOptional({ example: "110999" }) @IsOptional() @Matches(PIN, { message: "pincodeTo must be 6 digits" }) pincodeTo?: string;
   @ApiProperty() @Type(() => Number) @IsInt() @Min(1) maxDeliveryDays!: number;
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(20000) @Matches(PIN, { each: true, message: "each pincode must be 6 digits" }) pincodes?: string[];
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(40) @IsString({ each: true }) @MaxLength(60, { each: true }) states?: string[];
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1000) priority?: number;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10_000_000) standardChargePaise?: number | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10_000_000) expressChargePaise?: number | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000_000) freeAbovePaise?: number | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) etaText?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) expressEtaText?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() codAvailable?: boolean;
 }
 export class UpdateZoneDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(80) name?: string;
   @ApiPropertyOptional({ enum: ShippingZoneType }) @IsOptional() @IsEnum(ShippingZoneType) zoneType?: ShippingZoneType;
-  @ApiPropertyOptional() @IsOptional() @Matches(PIN) pincodeFrom?: string;
-  @ApiPropertyOptional() @IsOptional() @Matches(PIN) pincodeTo?: string;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Matches(PIN) pincodeFrom?: string | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Matches(PIN) pincodeTo?: string | null;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) maxDeliveryDays?: number;
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(20000) @Matches(PIN, { each: true, message: "each pincode must be 6 digits" }) pincodes?: string[];
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(40) @IsString({ each: true }) @MaxLength(60, { each: true }) states?: string[];
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1000) priority?: number;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10_000_000) standardChargePaise?: number | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10_000_000) expressChargePaise?: number | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000_000) freeAbovePaise?: number | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) etaText?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) expressEtaText?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() codAvailable?: boolean;
+}
+export class ImportZonesDto {
+  @ApiProperty({ description: "CSV text: name,zone_type,pincodes,states,standard_charge,express_charge,free_above,eta,express_eta,cod,max_delivery_days,priority (rupees; pincodes/states separated by ; or spaces; ranges like 110001-110099 allowed)" })
+  @IsString() @MaxLength(2_000_000) csv!: string;
+  @ApiPropertyOptional({ description: "true = validate and report only, write nothing" }) @IsOptional() @IsBoolean() dryRun?: boolean;
 }
 export class ZoneLookupDto {
   @ApiProperty() @Matches(PIN, { message: "pincode must be 6 digits" }) pincode!: string;

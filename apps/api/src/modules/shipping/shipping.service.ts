@@ -4,7 +4,10 @@ import { paginated, skipTake } from "../../common/dto/pagination.dto";
 import type { AuthUser } from "../../common/types/auth-user";
 import { toJson } from "../../common/utils/json.util";
 import { ShippingAutomationService } from "./automation/shipping-automation.service";
-import { CreatePackagingDto, CreateProviderDto, CreateZoneDto, NdrQueryDto, OverrideCourierDto, ShipmentQueryDto, ShippingSettingsDto, SuggestBoxDto, UpdatePackagingDto, UpdateProviderDto, UpdateZoneDto } from "./dto/shipping.dto";
+import { parseZoneCsv } from "./zone-csv";
+import { loadPartialConfig, parsePartial } from "../checkout/method-config";
+import { PaymentMethodsService } from "../checkout/payment-methods.service";
+import { CreatePackagingDto, CreateProviderDto, CreateZoneDto, ImportZonesDto, NdrQueryDto, OverrideCourierDto, ShipmentQueryDto, ShippingSettingsDto, SuggestBoxDto, UpdatePackagingDto, UpdateProviderDto, UpdateZoneDto } from "./dto/shipping.dto";
 import { PackagingService } from "./packaging/packaging.service";
 import { ProviderFactory } from "./providers/provider.factory";
 import { PROVIDER_FIELDS } from "./shipping.constants";
@@ -25,6 +28,7 @@ export class ShippingService {
     private readonly factory: ProviderFactory,
     private readonly packaging: PackagingService,
     private readonly automation: ShippingAutomationService,
+    private readonly paymentMethods: PaymentMethodsService,
   ) {}
 
   private audit(adminId: string | undefined, action: string, entity: string, entityId: string, after?: unknown) {
@@ -50,18 +54,34 @@ export class ShippingService {
 
   // ── settings ────────────────────────────────────────────────────────────
 
+  /**
+   * Partial COD and COD on/off live on the payment-method rows (Payments & Delivery); this endpoint reads and writes them there so
+   * the Shipping page and checkout can never disagree. SLA / pickup / staff number stay plain shipping.* settings.
+   */
   async getSettings() {
     const v = async (k: string) => this.settings.get(`shipping.${k}`);
+    const rows = await this.prisma.paymentMethodConfig.findMany({ where: { code: { in: ["PARTIAL_COD", "COD"] } } });
+    const partial = rows.find((r) => r.code === "PARTIAL_COD");
+    const cfg = parsePartial(partial?.config);
     return {
       default_sla_days: Number(await v("default_sla_days")) || 7, pickup_pincode: await v("pickup_pincode"), staff_whatsapp: await v("staff_whatsapp"),
-      partial_cod_enabled: (await v("partial_cod_enabled")) === "true", partial_cod_type: (await v("partial_cod_type")) === "percentage" ? "percentage" : "fixed",
-      partial_cod_fixed_amount: Number(await v("partial_cod_fixed_amount")) || 0, partial_cod_percentage: Number(await v("partial_cod_percentage")) || 0,
-      partial_cod_label: await v("partial_cod_label"), cod_enabled: (await v("cod_enabled")) !== "false",
+      partial_cod_enabled: !!partial?.isEnabled, partial_cod_type: cfg.advanceType === "PERCENT" ? "percentage" : "fixed",
+      partial_cod_fixed_amount: cfg.advanceFlatPaise / 100, partial_cod_percentage: cfg.advancePercentBp / 100,
+      partial_cod_label: partial?.description ?? "", cod_enabled: !!rows.find((r) => r.code === "COD")?.isEnabled,
     };
   }
 
   async updateSettings(dto: ShippingSettingsDto, admin: AuthUser) {
-    for (const [k, val] of Object.entries(dto)) if (val !== undefined) await this.settings.set(`shipping.${k}`, String(val));
+    const { partial_cod_enabled, partial_cod_type, partial_cod_fixed_amount, partial_cod_percentage, partial_cod_label, cod_enabled, ...plain } = dto;
+    for (const [k, val] of Object.entries(plain)) if (val !== undefined) await this.settings.set(`shipping.${k}`, String(val));
+    const config: Record<string, unknown> = {};
+    if (partial_cod_type !== undefined) config["advanceType"] = partial_cod_type === "percentage" ? "PERCENT" : "FLAT";
+    if (partial_cod_fixed_amount !== undefined) config["advanceFlatPaise"] = Math.round(partial_cod_fixed_amount * 100);
+    if (partial_cod_percentage !== undefined) config["advancePercentBp"] = Math.round(partial_cod_percentage * 100);
+    if (partial_cod_enabled !== undefined || partial_cod_label !== undefined || Object.keys(config).length) {
+      await this.paymentMethods.update("PARTIAL_COD", { ...(partial_cod_enabled !== undefined ? { isEnabled: partial_cod_enabled } : {}), ...(partial_cod_label !== undefined ? { description: partial_cod_label } : {}), ...(Object.keys(config).length ? { config } : {}) }, admin.id);
+    }
+    if (cod_enabled !== undefined) await this.paymentMethods.update("COD", { isEnabled: cod_enabled }, admin.id);
     await this.audit(admin.id, "SHIPPING_SETTINGS", "Settings", "shipping", dto);
     return this.getSettings();
   }
@@ -186,24 +206,51 @@ export class ShippingService {
 
   // ── zones ───────────────────────────────────────────────────────────────
 
-  listZones() { return this.prisma.shippingZone.findMany({ orderBy: [{ pincodeFrom: "asc" }] }); }
+  listZones() { return this.prisma.shippingZone.findMany({ orderBy: [{ priority: "desc" }, { name: "asc" }] }); }
 
-  private checkRange(from: string, to: string) { if (from > to) throw new BadRequestException("pincodeFrom must be ≤ pincodeTo"); }
+  private checkZone(z: { pincodeFrom?: string | null; pincodeTo?: string | null; pincodes?: string[]; states?: string[] }) {
+    const hasRange = !!z.pincodeFrom || !!z.pincodeTo;
+    if (hasRange && (!z.pincodeFrom || !z.pincodeTo)) throw new BadRequestException("Give both pincodeFrom and pincodeTo, or neither");
+    if (z.pincodeFrom && z.pincodeTo && z.pincodeFrom > z.pincodeTo) throw new BadRequestException("pincodeFrom must be ≤ pincodeTo");
+    if (!hasRange && !z.pincodes?.length && !z.states?.length) throw new BadRequestException("A zone needs a pincode range, explicit pincodes or states");
+  }
 
   async createZone(dto: CreateZoneDto, admin: AuthUser) {
-    this.checkRange(dto.pincodeFrom, dto.pincodeTo);
-    const z = await this.prisma.shippingZone.create({ data: dto });
-    await this.audit(admin.id, "ZONE_CREATE", "ShippingZone", z.id, dto);
+    this.checkZone(dto);
+    const z = await this.prisma.shippingZone.create({ data: { ...dto, pincodes: [...new Set(dto.pincodes ?? [])] } });
+    await this.audit(admin.id, "ZONE_CREATE", "ShippingZone", z.id, { ...dto, pincodes: dto.pincodes?.length ?? 0 });
     return z;
   }
 
   async updateZone(id: string, dto: UpdateZoneDto, admin: AuthUser) {
     const z = await this.prisma.shippingZone.findUnique({ where: { id } });
     if (!z) throw new NotFoundException("Zone not found");
-    this.checkRange(dto.pincodeFrom ?? z.pincodeFrom, dto.pincodeTo ?? z.pincodeTo);
-    const u = await this.prisma.shippingZone.update({ where: { id }, data: dto });
-    await this.audit(admin.id, "ZONE_UPDATE", "ShippingZone", id, dto);
+    this.checkZone({
+      pincodeFrom: dto.pincodeFrom !== undefined ? dto.pincodeFrom : z.pincodeFrom, pincodeTo: dto.pincodeTo !== undefined ? dto.pincodeTo : z.pincodeTo,
+      pincodes: dto.pincodes ?? z.pincodes, states: dto.states ?? z.states,
+    });
+    const u = await this.prisma.shippingZone.update({ where: { id }, data: { ...dto, ...(dto.pincodes ? { pincodes: [...new Set(dto.pincodes)] } : {}) } });
+    await this.audit(admin.id, "ZONE_UPDATE", "ShippingZone", id, { ...dto, pincodes: dto.pincodes?.length });
     return u;
+  }
+
+  /** CSV import: upsert by zone name. Dry run validates and reports what would change without writing. */
+  async importZones(dto: ImportZonesDto, admin: AuthUser) {
+    const { rows, errors } = parseZoneCsv(dto.csv);
+    const existing = new Map((await this.prisma.shippingZone.findMany({ select: { id: true, name: true } })).map((z) => [z.name.toLowerCase(), z.id]));
+    const preview = rows.map((r) => ({ name: r.name, action: existing.has(r.name.toLowerCase()) ? "update" : "create", pincodes: r.pincodes.length, states: r.states, standardChargePaise: r.standardChargePaise, codAvailable: r.codAvailable }));
+    if (dto.dryRun || errors.length) return { dryRun: !!dto.dryRun, applied: false, created: 0, updated: 0, errors, preview };
+    let created = 0; let updated = 0;
+    await this.prisma.$transaction(async (tx) => {
+      for (const r of rows) {
+        const id = existing.get(r.name.toLowerCase());
+        const data = { ...r, pincodeFrom: null, pincodeTo: null, isActive: true };
+        if (id) { await tx.shippingZone.update({ where: { id }, data }); updated++; }
+        else { await tx.shippingZone.create({ data }); created++; }
+      }
+    });
+    await this.audit(admin.id, "ZONE_IMPORT", "ShippingZone", "csv", { created, updated });
+    return { dryRun: false, applied: true, created, updated, errors, preview };
   }
 
   async deleteZone(id: string, admin: AuthUser) {
@@ -333,7 +380,12 @@ export class ShippingService {
     const s = await this.prisma.shipment.findUnique({ where: { id: shipmentId }, include: { order: { select: { paymentMethod: true, paymentStatus: true } } } });
     if (!s) throw new NotFoundException("Shipment not found");
     if (s.status !== "RTO_DELIVERED" && s.status !== "RTO_INITIATED") throw new ConflictException("Shipment is not in RTO");
-    if (s.order.paymentMethod !== "PREPAID" || s.order.paymentStatus !== "PAID") throw new ConflictException("Only paid prepaid orders can be refunded here");
+    const prepaidPaid = s.order.paymentMethod === "PREPAID" && s.order.paymentStatus === "PAID";
+    const partialPaid = s.order.paymentMethod === "PARTIAL_COD" && s.order.paymentStatus === "PARTIALLY_PAID";
+    if (!prepaidPaid && !partialPaid) throw new ConflictException("Only paid prepaid orders, or partial-COD orders with a paid advance, can be refunded here");
+    if (partialPaid && (await loadPartialConfig(this.prisma)).refundAdvanceOnRto !== "REFUND") {
+      throw new ConflictException("The partial-COD advance is kept on RTO (Payments & Delivery → Partial COD → refund policy)");
+    }
     return this.automation.refundShipment(shipmentId, admin);
   }
 
