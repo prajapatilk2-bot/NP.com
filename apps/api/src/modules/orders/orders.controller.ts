@@ -13,13 +13,20 @@ import { PaginationDto } from "../../common/dto/pagination.dto";
 import { RateLimit } from "../../common/guards/rate-limit.guard";
 import type { AuthUser } from "../../common/types/auth-user";
 import { CartService } from "../cart/cart.service";
-import { AddOrderNoteDto, AdminOrderQueryDto, CreateOrderDto, CreateTokenOrderDto, OrderNumberParamDto, TrackOrderQueryDto, UpdateFulfillmentDto, UpdateOrderStatusDto } from "./dto/order.dto";
+import { AddOrderNoteDto, AdminOrderQueryDto, CheckoutQuoteDto, CreateOrderDto, CreateTokenOrderDto, OrderNumberParamDto, TrackOrderQueryDto, UpdateFulfillmentDto, UpdateOrderStatusDto } from "./dto/order.dto";
 import { OrdersService } from "./orders.service";
 
 @ApiTags("Orders")
 @Controller("orders")
 export class OrdersController {
   constructor(private readonly orders: OrdersService) {}
+
+  @Public() @ApiBearerAuth() @ApiHeader({ name: "X-Guest-Token", required: false }) @RateLimit({ bucket: "checkout-quote", limit: 120, windowMs: 15 * 60 * 1000 })
+  @Post("quote") @HttpCode(200)
+  @ApiDoc("Checkout quote: delivery, COD fee, prepaid saving, tax, total, pay-now and due-on-delivery for every payment method", { errors: [400, 404] })
+  quote(@Body() dto: CheckoutQuoteDto, @CurrentUser() user: AuthUser | undefined, @Headers("x-guest-token") gt?: string) {
+    return this.orders.quote(user, CartService.refFrom(user, gt), dto);
+  }
 
   @Public() @ApiBearerAuth()
   @ApiHeader({ name: "X-Guest-Token", required: false })

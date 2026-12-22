@@ -3,7 +3,6 @@ import type { Queue } from "bull";
 import { PaymentGatewayRegistry } from "../payments/gateways/gateway.registry";
 import { TokenPaymentService } from "../payments/token-payment.service";
 import { Q_AUTOMATION } from "../shipping/shipping.constants";
-import { ShippingSettingsService } from "../shipping/shipping-settings.service";
 import { RecommendationsService } from "../recommendations/recommendations.service";
 import { TriggerService } from "../automation/trigger.service";
 import { AttributionService } from "../advertising/attribution/attribution.service";
@@ -21,9 +20,12 @@ import { toJson } from "../../common/utils/json.util";
 import { CartRef, CartService } from "../cart/cart.service";
 import { type LoadedCartBundle, PromotionPricingService } from "../promotions/pricing/pricing.service";
 import { allocate } from "../promotions/pricing/engine";
+import { loadPartialConfig, methodOfOrder } from "../checkout/method-config";
+import { type DeliverySpeed, type MethodCode, toPaise, toRupees } from "../checkout/pricing.engine";
+import { PricingService } from "../checkout/pricing.service";
 import { CouponsService } from "../coupons/coupons.service";
 import { InventoryService } from "../inventory/inventory.service";
-import type { AdminOrderQueryDto, CreateOrderDto, CreateTokenOrderDto, TrackOrderQueryDto, UpdateFulfillmentDto, UpdateOrderStatusDto } from "./dto/order.dto";
+import type { AdminOrderQueryDto, CheckoutQuoteDto, CreateOrderDto, CreateTokenOrderDto, TrackOrderQueryDto, UpdateFulfillmentDto, UpdateOrderStatusDto } from "./dto/order.dto";
 
 const money = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -70,8 +72,8 @@ export class OrdersService {
     private readonly integrations: IntegrationsService,
     private readonly tokenPayments: TokenPaymentService,
     private readonly gateways: PaymentGatewayRegistry,
-    private readonly shippingSettings: ShippingSettingsService,
     private readonly promotions: PromotionPricingService,
+    private readonly pricing: PricingService,
     @InjectQueue(Q_AUTOMATION) private readonly shippingQueue: Queue,
   ) {}
 
@@ -97,11 +99,20 @@ export class OrdersService {
     const shippingAddress = await this.resolveAddress(customerId, dto.shippingAddressId, dto.shippingAddress);
     const billingAddress = dto.billingAddressId || dto.billingAddress ? await this.resolveAddress(customerId, dto.billingAddressId, dto.billingAddress) : shippingAddress;
 
-    const { rows, promo, subtotal, discountAmount, couponDiscount, shippingAmount, taxAmount, totalAmount, couponId } = await this.priceCart(customerId, cart.id, items, cartBundles);
-
     const method = dto.paymentMethod ?? "PREPAID";
-    if (method === "COD" && (await this.shippingSettings.get("shipping.cod_enabled")) === "false") throw new ConflictException("Cash on delivery is not available");
-    const token = method === "PARTIAL_COD" ? await this.verifyToken(dto, cart.id, customerId, totalAmount) : null;
+    const code = methodOfOrder(method);
+    const phone = (shippingAddress as { phone?: string }).phone ?? dto.guestPhone ?? null;
+    // Server-side re-pricing: the client's totals are never trusted. Same function as the checkout quote.
+    const { merch, result } = await this.checkoutPrice(customerId, cart.id, items, cartBundles, { address: shippingAddress, method: code, speed: dto.deliverySpeed, phone });
+    const { rows, promo, subtotal, discountAmount, couponDiscount, couponId } = merch;
+    const quoted = result.methods.find((m) => m.code === code);
+    if (!quoted || !quoted.eligible) throw new ConflictException({ message: quoted?.reason ?? "This payment method is not available", code: "PAYMENT_METHOD_UNAVAILABLE", method });
+    const b = result.breakdown!;
+    if (b.totalPaise <= 0) throw new BadRequestException("Order total must be greater than zero"); // TODO: zero-value (100% discount) orders
+    const shippingAmount = toRupees(b.deliveryPaise);
+    const taxAmount = toRupees(b.taxPaise);
+    const totalAmount = toRupees(b.totalPaise);
+    const token = method === "PARTIAL_COD" ? await this.verifyToken(dto, cart.id, customerId, b.advancePaise) : null;
     const tokenAmount = token?.tokenAmount ?? 0;
 
     const order = await this.prisma.$transaction(
@@ -112,9 +123,13 @@ export class OrdersService {
             orderNumber, customerId: customerId ?? null,
             guestEmail: customerId ? null : dto.guestEmail, guestPhone: customerId ? null : dto.guestPhone,
             subtotal, discountAmount, shippingAmount, taxAmount, totalAmount, currency: "INR", paymentMethod: method,
+            codFeePaise: b.codFeePaise, prepaidDiscountPaise: b.prepaidDiscountPaise,
+            advanceAmountPaise: method === "PARTIAL_COD" ? b.advancePaise ?? 0 : 0, codAmountPaise: b.dueOnDeliveryPaise,
+            deliverySpeed: result.delivery.speed,
+            pricing: toJson({ ...b, delivery: result.delivery, zoneId: result.delivery.zoneId, pricedAt: new Date().toISOString() }),
             utmSource: dto.utm?.source?.trim() || null, utmMedium: dto.utm?.medium?.trim() || null, utmCampaign: dto.utm?.campaign?.trim() || null,
             utmContent: dto.utm?.content?.trim() || null, utmTerm: dto.utm?.term?.trim() || null,
-            ...(method === "PARTIAL_COD" ? { status: OrderStatus.CONFIRMED, paymentStatus: PaymentStatus.PARTIAL_COD_TOKEN_PAID } : {}), // token verified → confirmed immediately (balance is collected on delivery)
+            ...(method === "PARTIAL_COD" ? { status: OrderStatus.CONFIRMED, paymentStatus: PaymentStatus.PARTIALLY_PAID } : {}), // token verified → confirmed immediately (balance is collected on delivery)
             // Remembered (only when the visitor consented, i.e. the header was sent) so ad attribution can find clicks for guest orders too.
             ...(anonymousId || ad || promo.applied.length ? { metadata: toJson({ ...(anonymousId ? { anonymousId } : {}), ...(ad ? { adContext: ad } : {}), ...(promo.applied.length ? { promotions: { flashSale: promo.flashDiscount, bogo: promo.bogoDiscount, bundle: promo.bundleSavings, auto: promo.autoDiscount, coupon: couponDiscount, applied: promo.applied } } : {}) }) } : {}), // adContext only exists for buyers who consented to ad tracking (the storefront sends X-Ad-Cookies only then)
             notes: dto.notes, shippingAddress: toJson(shippingAddress), billingAddress: toJson(billingAddress),
@@ -133,7 +148,7 @@ export class OrdersService {
               ? { provider: this.gateways.providerOf(token!.gateway), amount: tokenAmount, currency: "INR", status: PaymentTransactionStatus.CAPTURED, providerOrderId: token!.gatewayOrderId, providerPaymentId: token!.gatewayPaymentId, capturedAt: new Date() }
               : method === "COD" ? { provider: PaymentProvider.MANUAL, amount: totalAmount, currency: "INR", status: PaymentTransactionStatus.PENDING }
               : { provider: PaymentProvider.RAZORPAY, amount: totalAmount, currency: "INR", status: PaymentTransactionStatus.PENDING } },
-            ...(method === "PARTIAL_COD" ? { partialCodPayment: { create: { tokenAmount, remainingAmount: money(totalAmount - tokenAmount), razorpayOrderId: token!.gatewayOrderId, razorpayPaymentId: token!.gatewayPaymentId, status: "PAID", paidAt: new Date() } } } : {}),
+            ...(method === "PARTIAL_COD" ? { partialCodPayment: { create: { tokenAmount, remainingAmount: toRupees(b.dueOnDeliveryPaise), razorpayOrderId: token!.gatewayOrderId, razorpayPaymentId: token!.gatewayPaymentId, status: "PAID", paidAt: new Date() } } } : {}),
           },
           include: { payments: true },
         });
@@ -226,12 +241,35 @@ export class OrdersService {
 
     const subtotal = promo.gross;
     const discountAmount = money(promo.flashDiscount + promo.bogoDiscount + promo.bundleSavings + promo.autoDiscount + couponDiscount);
-    const shippingAmount = await this.shipping(money(subtotal - discountAmount), freeShipping);
-    const taxAmount = 0; // TODO(Phase 2): GST. Catalogue prices are treated as tax-inclusive for now.
-    const totalAmount = money(subtotal - discountAmount + shippingAmount + taxAmount);
-    if (totalAmount <= 0) throw new BadRequestException("Order total must be greater than zero"); // TODO: zero-value (100% discount) orders
+    return { rows, promo, subtotal, discountAmount, couponDiscount, freeShipping, couponId };
+  }
 
-    return { rows, promo, subtotal, discountAmount, couponDiscount, freeShipping, couponId, shippingAmount, taxAmount, totalAmount };
+  /**
+   * Merchandise (promotions + coupon, above) then delivery / COD fee / prepaid discount / tax / payable-now via PricingService —
+   * the single source of truth used by the quote, order creation and the partial-COD advance.
+   */
+  private async checkoutPrice(customerId: string | undefined, cartId: string, items: CartItemsForPricing, cartBundles: LoadedCartBundle[], ctx: { address?: Partial<AddressDto> | null; method?: MethodCode; speed?: DeliverySpeed; phone?: string | null }) {
+    const merch = await this.priceCart(customerId, cartId, items, cartBundles);
+    const result = await this.pricing.calculate({
+      merch: { subtotal: merch.subtotal, discount: merch.discountAmount, freeShipping: merch.freeShipping, lines: merch.rows.map((r) => ({ productId: r.productId, variantId: r.variantId, quantity: r.quantity })) },
+      address: ctx.address ? { pincode: ctx.address.pincode ?? null, state: ctx.address.state ?? null } : null,
+      customerId, phone: ctx.phone ?? null, method: ctx.method, speed: ctx.speed,
+    });
+    return { merch, result };
+  }
+
+  /** Checkout quote: every payment method fully priced for this cart + address, so the UI never computes money itself. */
+  async quote(user: AuthUser | undefined, ref: CartRef, dto: CheckoutQuoteDto) {
+    const customerId = user?.type === "customer" ? user.id : undefined;
+    const cart = await this.cart.findOwned(ref, dto.cartId);
+    const items = await this.loadCartItems(cart.id);
+    const cartBundles = await this.promotions.loadCartBundles(cart.id);
+    if (!items.length && !cartBundles.length) throw new BadRequestException("Your cart is empty");
+    const address = dto.shippingAddressId ? await this.resolveAddress(customerId, dto.shippingAddressId, undefined)
+      : dto.shippingAddress ? dto.shippingAddress : dto.pincode ? { pincode: dto.pincode, state: dto.state } : null;
+    const phone = (address as { phone?: string } | null)?.phone ?? dto.phone ?? null;
+    const { merch, result } = await this.checkoutPrice(customerId, cart.id, items, cartBundles, { address, method: dto.paymentMethod ? methodOfOrder(dto.paymentMethod) : undefined, speed: dto.deliverySpeed, phone });
+    return { ...result, subtotalPaise: toPaise(merch.subtotal), discountPaise: toPaise(merch.discountAmount), freeShippingCoupon: merch.freeShipping };
   }
 
   private async loadCartItems(cartId: string) {
@@ -250,10 +288,15 @@ export class OrdersService {
     const items = await this.loadCartItems(cart.id);
     const cartBundles = await this.promotions.loadCartBundles(cart.id);
     if (!items.length && !cartBundles.length) throw new BadRequestException("Your cart is empty");
-    const { totalAmount } = await this.priceCart(customerId, cart.id, items, cartBundles);
-    const cfg = await this.shippingSettings.partialCodConfig(totalAmount);
-    if (!cfg.enabled) throw new ConflictException("Partial COD is not available");
-    if (Math.abs(cfg.amount - dto.amount) > 0.009) throw new ConflictException({ message: "The token amount has changed — please refresh checkout", code: "TOKEN_MISMATCH", expected: cfg.amount });
+    // Price with the delivery address when given, so the advance matches the order that will be placed (zone charges, COD rules).
+    const address = dto.shippingAddressId || dto.shippingAddress ? await this.resolveAddress(customerId, dto.shippingAddressId, dto.shippingAddress) : null;
+    const { result } = await this.checkoutPrice(customerId, cart.id, items, cartBundles, { address, method: "PARTIAL_COD", speed: dto.deliverySpeed, phone: (address as { phone?: string } | null)?.phone ?? dto.phone ?? null });
+    const quoted = result.methods.find((m) => m.code === "PARTIAL_COD");
+    if (!quoted?.eligible || result.breakdown?.advancePaise == null) throw new ConflictException({ message: quoted?.reason ?? "Partial COD is not available", code: "PAYMENT_METHOD_UNAVAILABLE" });
+    const advancePaise = result.breakdown.advancePaise;
+    if (advancePaise !== toPaise(dto.amount)) throw new ConflictException({ message: "The advance amount has changed — please refresh checkout", code: "TOKEN_MISMATCH", expected: toRupees(advancePaise) });
+    const cfg = { amount: toRupees(advancePaise) };
+    const totalAmount = toRupees(result.breakdown.totalPaise);
     const customer = customerId ? await this.prisma.customer.findUnique({ where: { id: customerId }, select: { firstName: true, lastName: true, email: true, phone: true } }) : null;
     const base = (process.env.API_PUBLIC_URL || origin || "").replace(/\/+$/, "");
     return this.tokenPayments.create({
@@ -264,12 +307,12 @@ export class OrdersService {
   }
 
   /** Verifies the token payment (gateway-verified record + server-side binding) before any order exists. Throws on any mismatch. */
-  private async verifyToken(dto: CreateOrderDto, cartId: string, customerId: string | undefined, totalAmount: number) {
+  private async verifyToken(dto: CreateOrderDto, cartId: string, customerId: string | undefined, advancePaise: number | null) {
     if (!dto.tokenAmount || !dto.tokenOrderId) throw new BadRequestException("PARTIAL_COD requires tokenAmount and tokenOrderId (and, for Razorpay, tokenPaymentId + tokenSignature)");
     const { binding, paid } = await this.tokenPayments.confirm(dto.tokenOrderId, { paymentId: dto.tokenPaymentId, signature: dto.tokenSignature });
     if (binding.cartId !== cartId || binding.owner !== (customerId ?? `guest:${cartId}`)) throw new BadRequestException({ message: "Token payment does not belong to this cart", code: "TOKEN_NOT_BOUND" });
-    const cfg = await this.shippingSettings.partialCodConfig(totalAmount);
-    if (!cfg.enabled || Math.abs(binding.tokenAmount - dto.tokenAmount) > 0.009 || Math.abs(binding.tokenAmount - cfg.amount) > 0.009) {
+    const paidPaise = toPaise(binding.tokenAmount);
+    if (advancePaise === null || paidPaise !== toPaise(dto.tokenAmount) || paidPaise !== advancePaise) {
       // Money was taken for an amount that no longer matches the cart — staff must refund/resolve.
       this.logger.warn(`Token payment ${paid.gatewayPaymentId} does not match the current cart total — refund required`);
       throw new ConflictException({ message: "Your cart changed after the token payment. Contact support for a refund or retry checkout.", code: "TOKEN_MISMATCH" });
@@ -357,7 +400,8 @@ export class OrdersService {
       const wasPaid = order.paymentStatus === PaymentStatus.PAID;
       // Stock was committed (deducted) for paid orders, and for COD / partial-COD orders once they were confirmed.
       const committed = wasPaid || (before?.status === OrderStatus.CONFIRMED && order.paymentMethod !== "PREPAID");
-      const tokenPaid = order.paymentMethod === "PARTIAL_COD";
+      // Partial-COD advance on cancel: refund (flag for admin) or keep, per Payments & Delivery → Partial COD → refund policy.
+      const tokenPaid = order.paymentMethod === "PARTIAL_COD" && (await loadPartialConfig(tx)).refundAdvanceOnCancel === "REFUND";
       for (const it of order.items) {
         if (committed) await this.inventory.restock(it.variantId, it.quantity, tx);
         else await this.inventory.releaseStock(it.variantId, it.quantity, tx);
@@ -472,18 +516,6 @@ export class OrdersService {
   }
 
   /** Shipping rules come from Settings (no hardcoded business data). Missing keys → free shipping. */
-  private async shipping(amountAfterDiscount: number, freeShippingCoupon: boolean): Promise<number> {
-    if (freeShippingCoupon) return 0;
-    const rows = await this.prisma.settings.findMany({ where: { key: { in: ["shipping.flat_rate", "shipping.free_above"] } } });
-    const get = (k: string) => {
-      const v = Number(rows.find((r) => r.key === k)?.value);
-      return Number.isFinite(v) ? v : undefined;
-    };
-    const flat = get("shipping.flat_rate") ?? 0;
-    const freeAbove = get("shipping.free_above");
-    return freeAbove !== undefined && amountAfterDiscount >= freeAbove ? 0 : money(flat);
-  }
-
   private async resolveAddress(customerId: string | undefined, id?: string, inline?: AddressDto) {
     if (inline) return { ...inline, country: inline.country ?? "IN" };
     if (!customerId) throw new ForbiddenException("Saved addresses require a logged-in customer; send the address inline");

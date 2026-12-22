@@ -4,7 +4,9 @@ import { paginated, skipTake } from "../../common/dto/pagination.dto";
 import type { AuthUser } from "../../common/types/auth-user";
 import { toJson } from "../../common/utils/json.util";
 import { ShippingAutomationService } from "./automation/shipping-automation.service";
-import { CreatePackagingDto, CreateProviderDto, CreateZoneDto, NdrQueryDto, OverrideCourierDto, ShipmentQueryDto, ShippingSettingsDto, SuggestBoxDto, UpdatePackagingDto, UpdateProviderDto, UpdateZoneDto } from "./dto/shipping.dto";
+import { parseZoneCsv } from "./zone-csv";
+import { loadPartialConfig } from "../checkout/method-config";
+import { CreatePackagingDto, CreateProviderDto, CreateZoneDto, ImportZonesDto, NdrQueryDto, OverrideCourierDto, ShipmentQueryDto, ShippingSettingsDto, SuggestBoxDto, UpdatePackagingDto, UpdateProviderDto, UpdateZoneDto } from "./dto/shipping.dto";
 import { PackagingService } from "./packaging/packaging.service";
 import { ProviderFactory } from "./providers/provider.factory";
 import { PROVIDER_FIELDS } from "./shipping.constants";
@@ -186,24 +188,51 @@ export class ShippingService {
 
   // ── zones ───────────────────────────────────────────────────────────────
 
-  listZones() { return this.prisma.shippingZone.findMany({ orderBy: [{ pincodeFrom: "asc" }] }); }
+  listZones() { return this.prisma.shippingZone.findMany({ orderBy: [{ priority: "desc" }, { name: "asc" }] }); }
 
-  private checkRange(from: string, to: string) { if (from > to) throw new BadRequestException("pincodeFrom must be ≤ pincodeTo"); }
+  private checkZone(z: { pincodeFrom?: string | null; pincodeTo?: string | null; pincodes?: string[]; states?: string[] }) {
+    const hasRange = !!z.pincodeFrom || !!z.pincodeTo;
+    if (hasRange && (!z.pincodeFrom || !z.pincodeTo)) throw new BadRequestException("Give both pincodeFrom and pincodeTo, or neither");
+    if (z.pincodeFrom && z.pincodeTo && z.pincodeFrom > z.pincodeTo) throw new BadRequestException("pincodeFrom must be ≤ pincodeTo");
+    if (!hasRange && !z.pincodes?.length && !z.states?.length) throw new BadRequestException("A zone needs a pincode range, explicit pincodes or states");
+  }
 
   async createZone(dto: CreateZoneDto, admin: AuthUser) {
-    this.checkRange(dto.pincodeFrom, dto.pincodeTo);
-    const z = await this.prisma.shippingZone.create({ data: dto });
-    await this.audit(admin.id, "ZONE_CREATE", "ShippingZone", z.id, dto);
+    this.checkZone(dto);
+    const z = await this.prisma.shippingZone.create({ data: { ...dto, pincodes: [...new Set(dto.pincodes ?? [])] } });
+    await this.audit(admin.id, "ZONE_CREATE", "ShippingZone", z.id, { ...dto, pincodes: dto.pincodes?.length ?? 0 });
     return z;
   }
 
   async updateZone(id: string, dto: UpdateZoneDto, admin: AuthUser) {
     const z = await this.prisma.shippingZone.findUnique({ where: { id } });
     if (!z) throw new NotFoundException("Zone not found");
-    this.checkRange(dto.pincodeFrom ?? z.pincodeFrom, dto.pincodeTo ?? z.pincodeTo);
-    const u = await this.prisma.shippingZone.update({ where: { id }, data: dto });
-    await this.audit(admin.id, "ZONE_UPDATE", "ShippingZone", id, dto);
+    this.checkZone({
+      pincodeFrom: dto.pincodeFrom !== undefined ? dto.pincodeFrom : z.pincodeFrom, pincodeTo: dto.pincodeTo !== undefined ? dto.pincodeTo : z.pincodeTo,
+      pincodes: dto.pincodes ?? z.pincodes, states: dto.states ?? z.states,
+    });
+    const u = await this.prisma.shippingZone.update({ where: { id }, data: { ...dto, ...(dto.pincodes ? { pincodes: [...new Set(dto.pincodes)] } : {}) } });
+    await this.audit(admin.id, "ZONE_UPDATE", "ShippingZone", id, { ...dto, pincodes: dto.pincodes?.length });
     return u;
+  }
+
+  /** CSV import: upsert by zone name. Dry run validates and reports what would change without writing. */
+  async importZones(dto: ImportZonesDto, admin: AuthUser) {
+    const { rows, errors } = parseZoneCsv(dto.csv);
+    const existing = new Map((await this.prisma.shippingZone.findMany({ select: { id: true, name: true } })).map((z) => [z.name.toLowerCase(), z.id]));
+    const preview = rows.map((r) => ({ name: r.name, action: existing.has(r.name.toLowerCase()) ? "update" : "create", pincodes: r.pincodes.length, states: r.states, standardChargePaise: r.standardChargePaise, codAvailable: r.codAvailable }));
+    if (dto.dryRun || errors.length) return { dryRun: !!dto.dryRun, applied: false, created: 0, updated: 0, errors, preview };
+    let created = 0; let updated = 0;
+    await this.prisma.$transaction(async (tx) => {
+      for (const r of rows) {
+        const id = existing.get(r.name.toLowerCase());
+        const data = { ...r, pincodeFrom: null, pincodeTo: null, isActive: true };
+        if (id) { await tx.shippingZone.update({ where: { id }, data }); updated++; }
+        else { await tx.shippingZone.create({ data }); created++; }
+      }
+    });
+    await this.audit(admin.id, "ZONE_IMPORT", "ShippingZone", "csv", { created, updated });
+    return { dryRun: false, applied: true, created, updated, errors, preview };
   }
 
   async deleteZone(id: string, admin: AuthUser) {
@@ -333,7 +362,12 @@ export class ShippingService {
     const s = await this.prisma.shipment.findUnique({ where: { id: shipmentId }, include: { order: { select: { paymentMethod: true, paymentStatus: true } } } });
     if (!s) throw new NotFoundException("Shipment not found");
     if (s.status !== "RTO_DELIVERED" && s.status !== "RTO_INITIATED") throw new ConflictException("Shipment is not in RTO");
-    if (s.order.paymentMethod !== "PREPAID" || s.order.paymentStatus !== "PAID") throw new ConflictException("Only paid prepaid orders can be refunded here");
+    const prepaidPaid = s.order.paymentMethod === "PREPAID" && s.order.paymentStatus === "PAID";
+    const partialPaid = s.order.paymentMethod === "PARTIAL_COD" && s.order.paymentStatus === "PARTIALLY_PAID";
+    if (!prepaidPaid && !partialPaid) throw new ConflictException("Only paid prepaid orders, or partial-COD orders with a paid advance, can be refunded here");
+    if (partialPaid && (await loadPartialConfig(this.prisma)).refundAdvanceOnRto !== "REFUND") {
+      throw new ConflictException("The partial-COD advance is kept on RTO (Payments & Delivery → Partial COD → refund policy)");
+    }
     return this.automation.refundShipment(shipmentId, admin);
   }
 

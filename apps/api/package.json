@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "echo \"TODO: eslint\"",
     "build": "rm -rf dist && tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
-    "start:prod": "node dist/apps/api/src/main.js"
+    "start:prod": "node dist/apps/api/src/main.js",
+    "test:unit": "vitest run src"
   },
   "dependencies": {
     "@nestjs/bull": "^11.0.5",
@@ -53,7 +54,6 @@
     "rxjs": "^7.8.2",
     "sharp": "^0.35.6",
     "unified": "^11.0.5",
-    "@nutropact/blocks": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -69,6 +69,7 @@
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
     "tsc-alias": "^1.9.12",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
   }
 }

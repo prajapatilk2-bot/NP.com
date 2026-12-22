@@ -23,7 +23,7 @@ enum OrderStatus {
 enum PaymentStatus {
   PENDING
   PAID
-  PARTIAL_COD_TOKEN_PAID // partial COD: the advance (token) is paid, the balance is collected on delivery
+  PARTIALLY_PAID // partial COD: the advance is paid online, the balance is collected on delivery
   FAILED
   REFUNDED
   PARTIALLY_REFUNDED
@@ -435,6 +435,18 @@ model Order {
   metadata          Json              @default("{}")
   /// PREPAID (Razorpay), COD (full cash on delivery) or PARTIAL_COD (token paid upfront, rest on delivery).
   paymentMethod     String            @default("PREPAID")
+  /// Integer paise (PricingService). COD handling fee included in totalAmount.
+  codFeePaise          Int            @default(0)
+  /// Integer paise. Prepaid saving subtracted in totalAmount (kept apart from promotion/coupon discountAmount).
+  prepaidDiscountPaise Int            @default(0)
+  /// Integer paise paid online before dispatch (partial COD advance; 0 for full COD).
+  advanceAmountPaise   Int            @default(0)
+  /// Integer paise the courier collects on delivery. This, and only this, is sent to Shiprocket as the COD amount.
+  codAmountPaise       Int            @default(0)
+  /// STANDARD | EXPRESS
+  deliverySpeed        String         @default("STANDARD")
+  /// Full PricingService breakdown at order time (what the customer saw), for the admin view and invoices.
+  pricing              Json?
   orderType         String            @default("STANDARD")
   utmSource         String?
   utmMedium         String?
@@ -1395,13 +1407,30 @@ model ShippingZone {
   id              String           @id @default(cuid())
   name            String
   zoneType        ShippingZoneType
-  pincodeFrom     String
-  pincodeTo       String
+  /// Optional range; a zone can instead (or also) match explicit pincodes or whole states.
+  pincodeFrom     String?
+  pincodeTo       String?
   maxDeliveryDays Int
+  /// Explicit 6-digit pincodes (CSV import fills this).
+  pincodes        String[]         @default([])
+  /// State names, matched case-insensitively against the address state.
+  states          String[]         @default([])
+  isActive        Boolean          @default(true)
+  /// Higher wins when several zones match.
+  priority        Int              @default(0)
+  /// Integer paise. null = use the global delivery rule.
+  standardChargePaise Int?
+  expressChargePaise  Int?
+  /// Integer paise. Order value (after discounts) from which standard delivery is free in this zone.
+  freeAbovePaise  Int?
+  etaText         String?
+  expressEtaText  String?
+  codAvailable    Boolean          @default(true)
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
   @@index([pincodeFrom, pincodeTo])
+  @@index([isActive, priority])
 }
 
 model Shipment {
@@ -2064,6 +2093,7 @@ model Media {
   bannerImages         Banner[]         @relation("BannerImageMedia")
   bannerMobileImages   Banner[]         @relation("BannerMobileImageMedia")
   bannerTabletImages   Banner[]         @relation("BannerTabletImageMedia")
+  paymentMethodIcons   PaymentMethodConfig[] @relation("PaymentMethodIcon")
   categoryImages       ProductCategory[] @relation("ProductCategoryMedia")
   productImages        ProductImage[]   @relation("ProductImageMedia")
 
@@ -2115,4 +2145,44 @@ model SectionTemplate {
   usageCount  Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+// ── Payment methods (Phase 5) ────────────────────────────────────────────────
+
+enum PaymentMethodCode {
+  ONLINE
+  COD
+  PARTIAL_COD
+  UPI_QR
+  WALLET
+}
+
+/// One row per payment method shown at checkout. Exactly one enabled method is primary (enforced by the API).
+/// Money is integer paise; percentages are basis points (100 bp = 1%).
+model PaymentMethodConfig {
+  id                  String            @id @default(cuid())
+  code                PaymentMethodCode @unique
+  label               String
+  description         String?
+  iconMediaId         String?
+  iconMedia           Media?            @relation("PaymentMethodIcon", fields: [iconMediaId], references: [id], onDelete: SetNull)
+  isEnabled           Boolean           @default(false)
+  isPrimary           Boolean           @default(false)
+  sortOrder           Int               @default(0)
+  // Eligibility
+  minOrderPaise       Int?
+  maxOrderPaise       Int?
+  allowedPincodes     String[]          @default([])
+  blockedPincodes     String[]          @default([])
+  allowedStates       String[]          @default([])
+  blockedStates       String[]          @default([])
+  blockedSegmentIds   String[]          @default([])
+  excludedCategoryIds String[]          @default([])
+  excludedProductIds  String[]          @default([])
+  /// Method-specific settings validated by the API: COD fee/daily cap, partial-COD advance/rounding/refund policy, prepaid discount.
+  config              Json              @default("{}")
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@index([isEnabled, sortOrder])
 }

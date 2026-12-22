@@ -7,7 +7,7 @@ import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { IdParamDto } from "../../common/dto/id-param.dto";
 import type { AuthUser } from "../../common/types/auth-user";
-import { ConfigureProviderDto, CreatePackagingDto, CreateProviderDto, CreateZoneDto, NdrQueryDto, OrderIdParamDto, OverrideCourierDto, PartialCodConfigQueryDto, ShipmentIdParamDto, ShipmentQueryDto, ShippingSettingsDto, StockAdjustDto, SuggestBoxDto, UpdatePackagingDto, UpdateProviderDto, UpdateZoneDto, ZoneLookupDto } from "./dto/shipping.dto";
+import { ConfigureProviderDto, CreatePackagingDto, CreateProviderDto, CreateZoneDto, ImportZonesDto, NdrQueryDto, OrderIdParamDto, OverrideCourierDto, PartialCodConfigQueryDto, ShipmentIdParamDto, ShipmentQueryDto, ShippingSettingsDto, StockAdjustDto, SuggestBoxDto, UpdatePackagingDto, UpdateProviderDto, UpdateZoneDto, ZoneLookupDto } from "./dto/shipping.dto";
 import { ShippingService } from "./shipping.service";
 import { ShippingSettingsService } from "./shipping-settings.service";
 import { ShipmentStatus } from "@nutropact/database";
@@ -83,6 +83,8 @@ export class ShippingController {
   zones() { return this.shipping.listZones(); }
   @Get("zones/sla") @ApiDoc("SLA days for a pincode (zone or default)", { errors: [400, 401, 403] })
   sla(@Query() q: ZoneLookupDto) { return this.shipping.slaLookup(q.pincode); }
+  @Roles(...ADMIN_WRITE) @Post("zones/import") @HttpCode(200) @ApiDoc("Import zones from CSV (upsert by name); dryRun reports without writing", { errors: [400, 401, 403] })
+  importZones(@Body() dto: ImportZonesDto, @CurrentUser() admin: AuthUser) { return this.shipping.importZones(dto, admin); }
   @Roles(...ADMIN_WRITE) @Post("zones") @ApiDoc("Add zone", { status: 201, errors: [400, 401, 403] })
   createZone(@Body() dto: CreateZoneDto, @CurrentUser() a: AuthUser) { return this.shipping.createZone(dto, a); }
   @Roles(...ADMIN_WRITE) @Patch("zones/:id") @ApiDoc("Update zone", { errors: [400, 401, 403, 404] })

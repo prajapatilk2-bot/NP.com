@@ -14,7 +14,7 @@ export const SMS_EVENTS = ["order_confirmed", "order_shipped", "order_ofd", "ord
 export type SmsEvent = (typeof SMS_EVENTS)[number];
 
 export const PROVIDER_KEYS = [
-  "payment.active_gateway",
+  "payment.active_gateway", "payment.fallback_gateway",
   "payment.cashfree_app_id", "payment.cashfree_secret_key", "payment.cashfree_webhook_secret", "payment.cashfree_env",
   "payment.payu_merchant_key", "payment.payu_merchant_salt", "payment.payu_env",
   "payment.ccavenue_merchant_id", "payment.ccavenue_access_code", "payment.ccavenue_working_key", "payment.ccavenue_env",
@@ -33,6 +33,8 @@ export const aisensyCampaignKey = (templateName: string) => `whatsapp.aisensy_${
 /** Allowed values for the selector / environment keys (validated on write). */
 export const ENUM_KEYS: Record<string, readonly string[]> = {
   "payment.active_gateway": PAYMENT_GATEWAYS,
+  /** Used when the active gateway has no keys or fails to create the payment order. "none" = no fallback. */
+  "payment.fallback_gateway": [...PAYMENT_GATEWAYS, "none"],
   "payment.cashfree_env": ["sandbox", "production"],
   "payment.payu_env": ["test", "production"],
   "payment.ccavenue_env": ["test", "production"],

@@ -28,6 +28,7 @@ export class CreateOrderDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) notes?: string;
   @ApiPropertyOptional({ enum: ["PREPAID", "COD", "PARTIAL_COD"], default: "PREPAID", description: "PARTIAL_COD requires the token* fields (token paid via POST /payments/create-token-order)" })
   @IsOptional() @IsIn(["PREPAID", "COD", "PARTIAL_COD"]) paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD";
+  @ApiPropertyOptional({ enum: ["STANDARD", "EXPRESS"], default: "STANDARD" }) @IsOptional() @IsIn(["STANDARD", "EXPRESS"]) deliverySpeed?: "STANDARD" | "EXPRESS";
   @ApiPropertyOptional({ description: "PARTIAL_COD: token amount paid (INR) — must equal the server-computed token" }) @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) tokenAmount?: number;
   @ApiPropertyOptional({ description: "PARTIAL_COD: gateway payment id of the token payment (Razorpay only; other gateways are verified server-side)" }) @IsOptional() @IsString() @MaxLength(100) tokenPaymentId?: string;
   @ApiPropertyOptional({ description: "PARTIAL_COD: gateway order id from create-token-order" }) @IsOptional() @IsString() @MaxLength(100) tokenOrderId?: string;
@@ -75,4 +76,19 @@ export class CreateTokenOrderDto {
   @ApiPropertyOptional({ description: "Guest checkout: name/email/phone passed to the gateway (logged-in customers use their account)" }) @IsOptional() @IsString() @MaxLength(100) name?: string;
   @ApiPropertyOptional() @IsOptional() @IsEmail() @MaxLength(200) email?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) phone?: string;
+  @ApiPropertyOptional({ description: "Delivery address (saved id or inline) so the advance is priced exactly like the order (zone charges, COD rules)" }) @IsOptional() @IsString() @MaxLength(40) shippingAddressId?: string;
+  @ApiPropertyOptional({ type: AddressDto }) @IsOptional() @ValidateNested() @Type(() => AddressDto) shippingAddress?: AddressDto;
+  @ApiPropertyOptional({ enum: ["STANDARD", "EXPRESS"] }) @IsOptional() @IsIn(["STANDARD", "EXPRESS"]) deliverySpeed?: "STANDARD" | "EXPRESS";
+}
+
+/** Checkout quote: totals for every payment method. Address is optional (pincode alone is enough for delivery + COD rules). */
+export class CheckoutQuoteDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() cartId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) shippingAddressId?: string;
+  @ApiPropertyOptional({ type: AddressDto }) @IsOptional() @ValidateNested() @Type(() => AddressDto) shippingAddress?: AddressDto;
+  @ApiPropertyOptional({ example: "560001" }) @IsOptional() @Matches(/^\d{6}$/, { message: "pincode must be 6 digits" }) pincode?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) state?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(PHONE_REGEX) phone?: string;
+  @ApiPropertyOptional({ enum: ["PREPAID", "COD", "PARTIAL_COD"] }) @IsOptional() @IsIn(["PREPAID", "COD", "PARTIAL_COD"]) paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD";
+  @ApiPropertyOptional({ enum: ["STANDARD", "EXPRESS"] }) @IsOptional() @IsIn(["STANDARD", "EXPRESS"]) deliverySpeed?: "STANDARD" | "EXPRESS";
 }
