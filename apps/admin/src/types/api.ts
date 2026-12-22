@@ -6,10 +6,10 @@ export interface AdminUser { id: string; email: string; firstName: string; lastN
 
 export type Money = string | number;
 export type OrderStatus = "PENDING" | "CONFIRMED" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "REFUNDED" | "PARTIALLY_REFUNDED";
-export type PaymentStatus = "PENDING" | "PAID" | "PARTIAL_COD_TOKEN_PAID" | "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED";
+export type PaymentStatus = "PENDING" | "PAID" | "PARTIALLY_PAID" | "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED";
 export type FulfillmentStatus = "UNFULFILLED" | "PARTIALLY_FULFILLED" | "FULFILLED" | "RETURNED";
 export const ORDER_STATUSES: OrderStatus[] = ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED", "PARTIALLY_REFUNDED"];
-export const PAYMENT_STATUSES: PaymentStatus[] = ["PENDING", "PAID", "PARTIAL_COD_TOKEN_PAID", "FAILED", "REFUNDED", "PARTIALLY_REFUNDED"];
+export const PAYMENT_STATUSES: PaymentStatus[] = ["PENDING", "PAID", "PARTIALLY_PAID", "FAILED", "REFUNDED", "PARTIALLY_REFUNDED"];
 export const FULFILLMENT_STATUSES: FulfillmentStatus[] = ["UNFULFILLED", "PARTIALLY_FULFILLED", "FULFILLED", "RETURNED"];
 /** Mirrors the API's allowed transitions (the API is authoritative and re-validates). */
 export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -51,6 +51,8 @@ export interface OrderListRow {
 }
 export interface OrderDetail extends Omit<OrderListRow, "_count"> {
   subtotal: Money; discountAmount: Money; shippingAmount: Money; taxAmount: Money; trackingNumber: string | null; notes: string | null;
+  /** Phase 5 (integer paise): how the order is paid and what is collected on delivery. */
+  paymentMethod: "PREPAID" | "COD" | "PARTIAL_COD"; codFeePaise: number; prepaidDiscountPaise: number; advanceAmountPaise: number; codAmountPaise: number; deliverySpeed: "STANDARD" | "EXPRESS";
   shippingAddress: Address; billingAddress: Address; guestPhone: string | null;
   utmSource?: string | null; utmMedium?: string | null; utmCampaign?: string | null; utmContent?: string | null; utmTerm?: string | null;
   items: OrderItem[];

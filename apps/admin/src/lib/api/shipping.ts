@@ -5,7 +5,14 @@ export interface Provider { id: string; name: string; type: ProviderType; isEnab
 export interface CredentialField { key: string; label: string; secret: boolean; isSet: boolean; hint: string | null }
 export interface ProviderDetail extends Provider { credentials: CredentialField[] }
 export interface Packaging { id: string; name: string; lengthCm: number; widthCm: number; heightCm: number; weightGrams: number; maxWeightGrams: number; stock: number; reorderLevel: number; isActive: boolean; costPrice: number }
-export interface Zone { id: string; name: string; zoneType: "METRO" | "TIER2" | "TIER3" | "REST"; pincodeFrom: string; pincodeTo: string; maxDeliveryDays: number }
+export interface Zone {
+  id: string; name: string; zoneType: "METRO" | "TIER2" | "TIER3" | "REST"; pincodeFrom: string | null; pincodeTo: string | null; maxDeliveryDays: number;
+  pincodes: string[]; states: string[]; isActive: boolean; priority: number;
+  /** Delivery charges in paise; null = use the global rule (Payments & Delivery). */
+  standardChargePaise: number | null; expressChargePaise: number | null; freeAbovePaise: number | null;
+  etaText: string | null; expressEtaText: string | null; codAvailable: boolean;
+}
+export interface ZoneImportResult { dryRun: boolean; applied: boolean; created: number; updated: number; errors: { line: number; message: string }[]; preview: { name: string; action: "create" | "update"; pincodes: number; states: string[]; standardChargePaise: number | null; codAvailable: boolean }[] }
 export interface ShippingStats { pendingVerification: number; inTransit: number; deliveredToday: number; ndrOpen: number; rtoThisWeek: number; unconfirmedCod: number; lowStockPackaging: number }
 export interface ShippingSettings { default_sla_days: number; pickup_pincode: string; staff_whatsapp: string; partial_cod_enabled: boolean; partial_cod_type: "fixed" | "percentage"; partial_cod_fixed_amount: number; partial_cod_percentage: number; partial_cod_label: string; cod_enabled: boolean }
 
@@ -43,6 +50,7 @@ export const deletePackaging = (id: string) => apiFetch<unknown>(`${B}/packaging
 export const listZones = () => apiFetch<Zone[]>(`${B}/zones`);
 export const createZone = (b: Omit<Zone, "id">) => apiFetch<Zone>(`${B}/zones`, { method: "POST", body: b });
 export const updateZone = (id: string, b: Partial<Omit<Zone, "id">>) => apiFetch<Zone>(`${B}/zones/${id}`, { method: "PATCH", body: b });
+export const importZones = (csv: string, dryRun: boolean) => apiFetch<ZoneImportResult>(`${B}/zones/import`, { method: "POST", body: { csv, dryRun } });
 export const deleteZone = (id: string) => apiFetch<unknown>(`${B}/zones/${id}`, { method: "DELETE" });
 
 export const listShipments = (q: { page?: number; limit?: number; status?: string } = {}) => apiFetch<Paginated<Shipment>>(`${B}/shipments${qs({ ...q })}`);

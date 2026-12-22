@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BarChart3, Gauge, Gift, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, MessageCircle, MessageSquareQuote, Package, Radio, ScrollText, Settings, ShieldCheck, ShoppingCart, Search, Sparkles, Tag, TrendingUp, Target, Users, Warehouse, Truck, PackageCheck, AlertTriangle, RotateCcw, Phone, MapPin, Workflow, X, Star, PenLine, Moon, Bell, UserCog } from "lucide-react";
+import { Activity, BarChart3, CreditCard, Gauge, Gift, GitMerge, Megaphone, Library, Plug, Boxes, FileText, FolderTree, Image as ImageIcon, LayoutDashboard, LogOut, Menu, MessageCircle, MessageSquareQuote, Package, Radio, ScrollText, Settings, ShieldCheck, ShoppingCart, Search, Sparkles, Tag, TrendingUp, Target, Users, Warehouse, Truck, PackageCheck, AlertTriangle, RotateCcw, Phone, MapPin, Workflow, X, Star, PenLine, Moon, Bell, UserCog } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
@@ -41,7 +41,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Growth", items: [{ href: "/analytics", label: "Analytics", icon: BarChart3 }, { href: "/analytics/live", label: "Live", icon: Radio, roles: WRITERS }, { href: "/analytics/roas", label: "ROAS & ROI", icon: Gauge }, { href: "/analytics/predictive", label: "Predictive", icon: TrendingUp, roles: WRITERS }] },
   { group: "Automations", items: [{ href: "/birthday-automation", label: "Birthday Automation", icon: Gift, roles: WRITERS }, { href: "/product-auth", label: "Auth Codes", icon: ShieldCheck, roles: WRITERS }] },
   { group: "Security", items: [{ href: "/security", label: "Security", icon: Bell, roles: ADMINS }] },
-  { group: "Settings", items: [{ href: "/team", label: "Team", icon: UserCog, roles: ADMINS }, { href: "/integrations", label: "Integrations", icon: Plug, roles: ADMINS }, { href: "/settings", label: "Settings", icon: Settings, roles: ADMINS }, { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, roles: ADMINS }] },
+  { group: "Settings", items: [{ href: "/team", label: "Team", icon: UserCog, roles: ADMINS }, { href: "/integrations", label: "Integrations", icon: Plug, roles: ADMINS }, { href: "/settings/payments-delivery", label: "Payments & Delivery", icon: CreditCard, roles: ADMINS }, { href: "/settings", label: "Settings", icon: Settings, roles: ADMINS }, { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, roles: ADMINS }] },
 ];
 export const TITLES: [string, string][] = NAV.flatMap((g) => g.items.map((i) => [i.href, i.label] as [string, string]));
 
@@ -53,7 +53,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   const pendingTestimonials = useSWR(admin ? "sidebar-pending-testimonials" : null, async () => (await getTestimonialStats()).data?.pending ?? 0, { refreshInterval: 120_000, revalidateOnFocus: false });
   const critical = useSWR(admin ? "sidebar-critical-events" : null, async () => (await getCriticalCount()).data?.count ?? 0, { refreshInterval: 120_000, revalidateOnFocus: false });
   useEffect(onClose, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
-  const active = (href: string) => (href === "/automation" ? pathname === href || pathname.startsWith("/automation/workflows") : false) || pathname === href || (href !== "/dashboard" && href !== "/shipping" && pathname.startsWith(`${href}/`) && !(href === "/analytics" && (pathname.startsWith("/analytics/predictive") || pathname.startsWith("/analytics/roas") || pathname.startsWith("/analytics/live")))) || (href === "/cms/pages" && false);
+  const active = (href: string) => (href === "/automation" ? pathname === href || pathname.startsWith("/automation/workflows") : false) || pathname === href || (href !== "/dashboard" && href !== "/shipping" && href !== "/settings" && pathname.startsWith(`${href}/`) && !(href === "/analytics" && (pathname.startsWith("/analytics/predictive") || pathname.startsWith("/analytics/roas") || pathname.startsWith("/analytics/live")))) || (href === "/cms/pages" && false);
   const initials = admin ? `${admin.firstName[0] ?? ""}${admin.lastName[0] ?? ""}`.toUpperCase() : "";
 
   return (
