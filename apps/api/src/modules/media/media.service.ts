@@ -1,7 +1,8 @@
 import { Injectable, BadRequestException, NotFoundException } from "@nestjs/common";
 import { InjectQueue } from "@nestjs/bull";
 import { Queue } from "bull";
-import { PrismaClient, MediaKind, MediaSource } from "@nutropact/database";
+import { Prisma, PrismaClient, MediaKind, MediaSource } from "@nutropact/database";
+import type { UpdateMediaMetaDto } from "./dto/media-meta.dto";
 import { CloudinaryService } from "../uploads/cloudinary.service";
 import { safeFetch } from "../../common/security/ssrf.guard";
 import { sniff } from "../uploads/file-sniff";
@@ -82,8 +83,17 @@ export class MediaService {
     return media;
   }
 
-  async list(page = 1, pageSize = 48, kind?: MediaKind) {
-    const where = kind ? { kind } : {};
+  async list(page = 1, pageSize = 48, kind?: MediaKind, q?: string) {
+    const term = q?.trim();
+    const where = {
+      ...(kind ? { kind } : {}),
+      ...(term ? { OR: [
+        { alt: { contains: term, mode: "insensitive" as const } },
+        { url: { contains: term, mode: "insensitive" as const } },
+        { mimeType: { contains: term, mode: "insensitive" as const } },
+        { storageKey: { contains: term, mode: "insensitive" as const } },
+      ] } : {}),
+    };
     const [items, total] = await Promise.all([
       this.prisma.media.findMany({
         where,
@@ -102,7 +112,15 @@ export class MediaService {
     return media;
   }
 
-  async updateMeta(id: string, data: { alt?: string; focalX?: number; focalY?: number }) {
+  async updateMeta(id: string, dto: UpdateMediaMetaDto) {
+    await this.findById(id);
+    // Explicit whitelist: only these columns are ever editable through this endpoint.
+    const data: Prisma.MediaUpdateInput = {};
+    if (dto.alt !== undefined) data.alt = dto.alt || null;
+    if (dto.focalX !== undefined) data.focalX = dto.focalX;
+    if (dto.focalY !== undefined) data.focalY = dto.focalY;
+    if (dto.posterUrl !== undefined) data.posterUrl = dto.posterUrl || null;
+    if (dto.playback !== undefined) data.playback = dto.playback === null ? Prisma.DbNull : { autoplay: dto.playback.autoplay, loop: dto.playback.loop, muted: dto.playback.muted };
     return this.prisma.media.update({ where: { id }, data });
   }
 
@@ -111,9 +129,10 @@ export class MediaService {
     if (!media) throw new NotFoundException("Media not found");
 
     // In-use check — refuse deletion if any entity still references this record
-    const [bannerImage, bannerMobile, category, productImg] = await Promise.all([
+    const [bannerImage, bannerMobile, bannerTablet, category, productImg] = await Promise.all([
       this.prisma.banner.count({ where: { imageMediaId: id } }),
       this.prisma.banner.count({ where: { mobileImageMediaId: id } }),
+      this.prisma.banner.count({ where: { tabletImageMediaId: id } }),
       this.prisma.productCategory.count({ where: { imageMediaId: id } }),
       this.prisma.productImage.count({ where: { mediaId: id } }),
     ]);
@@ -124,7 +143,7 @@ export class MediaService {
       this.prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM "SectionTemplate" WHERE blocks::text LIKE ${pattern}`,
     ]);
     const blockRefs = Number(sectionRows[0]?.n ?? 0) + Number(templateRows[0]?.n ?? 0);
-    if (bannerImage + bannerMobile + category + productImg + blockRefs > 0) {
+    if (bannerImage + bannerMobile + bannerTablet + category + productImg + blockRefs > 0) {
       throw new BadRequestException("Media is still in use and cannot be deleted. Remove the reference first.");
     }
 

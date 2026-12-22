@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 
 export interface MediaVariant { w: number; url: string; format: string }
@@ -61,19 +61,30 @@ export function ResponsiveMedia({
   kind = "IMAGE", posterUrl, autoplay = true, loop = true, muted = true, controls = false,
 }: ResponsiveMediaProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  // Decided after mount so server and first client render match. Visitors who ask for less motion or less data never get autoplay.
+  const [mayAutoplay, setMayAutoplay] = useState(false);
 
-  // IntersectionObserver autoplay for video
   useEffect(() => {
-    if (kind !== "VIDEO" || !autoplay) return;
+    if (kind !== "VIDEO") return;
+    const reduceMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+    setMayAutoplay(!reduceMotion && !saveData);
+  }, [kind]);
+
+  // Play only while on screen, pause as soon as it scrolls away.
+  useEffect(() => {
+    if (kind !== "VIDEO") return;
     const el = videoRef.current;
     if (!el) return;
+    el.muted = muted;
+    if (!autoplay || !mayAutoplay) { el.pause(); return; }
     const obs = new IntersectionObserver(
       ([entry]) => { if (entry?.isIntersecting) void el.play().catch(() => undefined); else el.pause(); },
       { threshold: 0.25 },
     );
     obs.observe(el);
-    return () => obs.disconnect();
-  }, [kind, autoplay]);
+    return () => { obs.disconnect(); el.pause(); };
+  }, [kind, autoplay, mayAutoplay, muted]);
 
   const focalStyle: React.CSSProperties = {
     objectFit: fit,
@@ -91,10 +102,11 @@ export function ResponsiveMedia({
         <video
           ref={videoRef}
           poster={posterUrl ?? undefined}
-          autoPlay={autoplay}
           loop={loop}
           muted={muted}
-          controls={controls}
+          // Autoplay is wanted but not allowed (reduced motion / Save-Data): show the poster and let the visitor press play.
+          controls={controls || (autoplay && !mayAutoplay)}
+          preload={autoplay && mayAutoplay ? "metadata" : "none"}
           playsInline
           className={cn("h-full w-full", imgClassName)}
           style={focalStyle}>

@@ -614,6 +614,9 @@ model Banner {
   mobileImageUrl     String?
   imageMediaId       String?
   mobileImageMediaId String?
+  /// Optional tablet (md..lg) image; fallback order is mobile -> tablet -> desktop.
+  tabletImageUrl     String?
+  tabletImageMediaId String?
   linkUrl            String?
   altText            String?
   isActive           Boolean   @default(true)
@@ -626,6 +629,7 @@ model Banner {
   targetSegment   CustomerSegment? @relation(fields: [targetSegmentId], references: [id], onDelete: SetNull)
   imageMedia      Media?           @relation("BannerImageMedia", fields: [imageMediaId], references: [id], onDelete: SetNull)
   mobileImageMedia Media?          @relation("BannerMobileImageMedia", fields: [mobileImageMediaId], references: [id], onDelete: SetNull)
+  tabletImageMedia Media?          @relation("BannerTabletImageMedia", fields: [tabletImageMediaId], references: [id], onDelete: SetNull)
 
   @@index([isActive])
   @@index([sortOrder])
@@ -2052,11 +2056,14 @@ model Media {
   alt         String?
   focalX      Float?      @default(0.5)
   focalY      Float?      @default(0.5)
+  /// Video playback defaults { autoplay, loop, muted } used wherever this media is placed without its own settings.
+  playback    Json?
   uploadedBy  String?
   createdAt   DateTime    @default(now())
 
   bannerImages         Banner[]         @relation("BannerImageMedia")
   bannerMobileImages   Banner[]         @relation("BannerMobileImageMedia")
+  bannerTabletImages   Banner[]         @relation("BannerTabletImageMedia")
   categoryImages       ProductCategory[] @relation("ProductCategoryMedia")
   productImages        ProductImage[]   @relation("ProductImageMedia")
 

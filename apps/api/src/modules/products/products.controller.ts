@@ -6,7 +6,7 @@ import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { IdParamDto } from "../../common/dto/id-param.dto";
 import { ReorderItemDto } from "../../common/dto/reorder.dto";
-import { AddImageDto, CreateProductDto, CreateVariantDto, ProductImageParamDto, ProductQueryDto, ProductVariantParamDto, SearchQueryDto, SlugParamDto, UpdateDimensionsDto, UpdateProductDto, UpdateVariantDto } from "./dto/product.dto";
+import { AddImageDto, ByIdsQueryDto, CreateProductDto, CreateVariantDto, ProductImageParamDto, ProductQueryDto, ProductVariantParamDto, SearchQueryDto, SlugParamDto, UpdateDimensionsDto, UpdateProductDto, UpdateVariantDto } from "./dto/product.dto";
 import { ProductsService } from "./products.service";
 
 @ApiTags("Products")
@@ -26,6 +26,12 @@ export class ProductsController {
   @ApiDoc("Search products by name, description, tags and SKU", { errors: [400] })
   search(@Query() q: SearchQueryDto) {
     return this.products.search(q);
+  }
+
+  @Get("by-ids")
+  @ApiDoc("Active products by id (max 20), in the order requested; used by the product carousel block", { errors: [400] })
+  byIds(@Query() q: ByIdsQueryDto) {
+    return this.products.byIds(q.ids.split(","));
   }
 
   @Get(":slug")

@@ -101,7 +101,8 @@ function BannerStripEditor({ props, onChange }: { props: Extract<Block, { type: 
   return (
     <div className="space-y-3">
       <BlockMedia label="Desktop image" value={{ mediaId: props.mediaId, externalUrl: props.externalUrl }} onChange={(v) => onChange({ ...props, mediaId: v.mediaId, externalUrl: v.externalUrl })} />
-      <BlockMedia label="Mobile image" value={{ mediaId: props.mobileMediaId, externalUrl: props.mobileExternalUrl }} onChange={(v) => onChange({ ...props, mobileMediaId: v.mediaId, mobileExternalUrl: v.externalUrl })} />
+      <BlockMedia label="Tablet image (optional, 768–1023px)" hint="Falls back to the desktop image" value={{ mediaId: props.tabletMediaId, externalUrl: props.tabletExternalUrl }} onChange={(v) => onChange({ ...props, tabletMediaId: v.mediaId, tabletExternalUrl: v.externalUrl })} />
+      <BlockMedia label="Mobile image (optional, <768px)" hint="Falls back to the tablet image, then the desktop image" value={{ mediaId: props.mobileMediaId, externalUrl: props.mobileExternalUrl }} onChange={(v) => onChange({ ...props, mobileMediaId: v.mediaId, mobileExternalUrl: v.externalUrl })} />
       <FormField label="Alt text"><Input value={props.altText ?? ""} onChange={(e) => onChange({ ...props, altText: e.target.value })} /></FormField>
       <FormField label="Link URL"><Input value={props.linkUrl ?? ""} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
       <FormField label="Overlay text"><Input value={props.overlayText ?? ""} onChange={(e) => onChange({ ...props, overlayText: e.target.value })} /></FormField>

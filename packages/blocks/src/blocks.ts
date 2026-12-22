@@ -50,8 +50,10 @@ const VideoProps = z.object({
 const BannerStripProps = z.object({
   mediaId: z.string().optional(),
   mobileMediaId: z.string().optional(),
+  tabletMediaId: z.string().optional(),
   externalUrl: z.string().optional(),
   mobileExternalUrl: z.string().optional(),
+  tabletExternalUrl: z.string().optional(),
   altText: z.string().optional(),
   linkUrl: z.string().optional(),
   overlayText: z.string().optional(),

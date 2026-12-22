@@ -69,6 +69,13 @@ export class ProductsService {
     return paginated(rows.map((p) => shape(p as ProductWithVariants, opts)), total, q);
   }
 
+  async byIds(ids: string[]) {
+    const unique = [...new Set(ids)];
+    const rows = await this.prisma.product.findMany({ where: { id: { in: unique }, isActive: true }, include: DETAIL_INCLUDE });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return unique.flatMap((id) => { const p = byId.get(id); return p ? [shape(p)] : []; });
+  }
+
   async search(q: SearchQueryDto) {
     const term = q.q.trim();
     // TODO: ILIKE today; move to Postgres tsvector / pg_trgm for ranking once catalogue grows.

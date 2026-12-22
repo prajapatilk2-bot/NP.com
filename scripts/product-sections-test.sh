@@ -206,6 +206,72 @@ check "37 migration is idempotent (second run changes 0 rows)" $(grep -q '"rowsC
 q "delete from \"ProductSection\" where id='$LSEC'" >/dev/null
 q "delete from \"Media\" where id in ('$MID','$LMID','$NEWID')" >/dev/null
 
+# ── Phase A: copy sections between products, products by ids, render-side HTML sanitising ─────────────────────
+PID2=$(q "select id from \"Product\" where id <> '$PID' and \"isActive\" order by \"createdAt\" limit 1")
+check "40 a second active product exists for copy tests" $([ -n "$PID2" ] && echo 0 || echo 1) "seed has only one product"
+if [ -n "$PID2" ]; then
+  mk() { body "$(req -X POST "$API/admin/products/$1/sections" -H "$H" -H "$A" -d "$2")" | json id; }
+  CB='[{"id":"c1","type":"heading","props":{"text":"Copied heading","level":"h2","align":"left"}}]'
+  CS1=$(mk "$PID" "{\"title\":\"Copy A $N\",\"anchorSlug\":\"copy-a-$N\",\"blocks\":$CB}")
+  CS2=$(mk "$PID" "{\"title\":\"Copy B $N\",\"bgColor\":\"#f5f5f5\",\"blocks\":$CB}")
+  req -X PUT "$API/admin/products/$PID/sections/$CS1/draft" -H "$H" -H "$A" -d "{\"title\":\"Copy A draft $N\",\"blocks\":$CB}" >/dev/null
+  CDRAFT=$(q "select id from \"ProductSection\" where \"draftOf\"='$CS1'")
+  BEFORE2=$(q "select count(*) from \"ProductSection\" where \"productId\"='$PID2'")
+
+  R=$(req -X POST "$API/admin/products/$PID2/sections/copy" -H "$H" -H "$A" -d "{\"fromProductId\":\"$PID\",\"sectionIds\":[\"$CS2\",\"$CS1\"]}")
+  check "41 copy returns 201 with both sections" $([ "$(code "$R")" = 201 ] && [ "$(body "$R" | python3 -c "import sys,json;print(len(json.load(sys.stdin)))")" = 2 ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
+  check "42 copies keep source order, titles, colour and blocks" $(body "$R" | python3 -c "import sys,json
+d=json.load(sys.stdin)
+print(0 if [x['title'] for x in d]==['Copy A $N','Copy B $N'] and d[1]['bgColor']=='#f5f5f5' and d[0]['blocks'][0]['props']['text']=='Copied heading' and d[0]['sortOrder']<d[1]['sortOrder'] and all(x['productId']=='$PID2' and x['draftOf'] is None for x in d) else 1)" 2>/dev/null || echo 1) "$(body "$R" | head -c 300)"
+  check "43 copies land after the target's existing sections" $(ok "$(q "select count(*) from \"ProductSection\" where \"productId\"='$PID2'")" "$((BEFORE2 + 2))") "count"
+  check "44 the source product is untouched" $(ok "$(q "select count(*) from \"ProductSection\" where \"productId\"='$PID' and id in ('$CS1','$CS2')")" 2) "source changed"
+  check "45 the source draft was NOT copied" $(ok "$(q "select count(*) from \"ProductSection\" where \"productId\"='$PID2' and title like 'Copy A draft%'")" 0) "draft copied"
+
+  R=$(req -X POST "$API/admin/products/$PID2/sections/copy" -H "$H" -H "$A" -d "{\"fromProductId\":\"$PID\",\"sectionIds\":[\"$CS1\"]}")
+  check "46 copying again de-duplicates the anchor (copy-a-$N-2)" $([ "$(code "$R")" = 201 ] && [ "$(body "$R" | json 0.anchorSlug)" = "copy-a-$N-2" ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
+
+  CNT=$(q "select count(*) from \"ProductSection\" where \"productId\"='$PID2'")
+  R=$(req -X POST "$API/admin/products/$PID/sections/copy" -H "$H" -H "$A" -d "{\"fromProductId\":\"$PID\",\"sectionIds\":[\"$CS1\"]}")
+  check "47 copying a product onto itself is rejected (400)" $(ok "$(code "$R")" 400) "$(code "$R")"
+  R=$(req -X POST "$API/admin/products/$PID2/sections/copy" -H "$H" -H "$A" -d "{\"fromProductId\":\"$PID\",\"sectionIds\":[\"$CS1\",\"nope_$N\"]}")
+  check "48 one unknown section id fails the whole copy (404, nothing created)" $([ "$(code "$R")" = 404 ] && [ "$(q "select count(*) from \"ProductSection\" where \"productId\"='$PID2'")" = "$CNT" ] && echo 0 || echo 1) "$(code "$R")"
+  R=$(req -X POST "$API/admin/products/$PID2/sections/copy" -H "$H" -H "$A" -d "{\"fromProductId\":\"$PID\",\"sectionIds\":[\"$CDRAFT\"]}")
+  check "49 a draft row cannot be used as a copy source (404)" $(ok "$(code "$R")" 404) "$(code "$R")"
+  R=$(req -X POST "$API/admin/products/$PID2/sections/copy" -H "$H" -H "$A" -d "{\"fromProductId\":\"$PID\",\"sectionIds\":[]}")
+  check "50 an empty selection is rejected (400)" $(ok "$(code "$R")" 400) "$(code "$R")"
+  R=$(req -X POST "$API/admin/products/$PID2/sections/copy" -d "{\"fromProductId\":\"$PID\",\"sectionIds\":[\"$CS1\"]}" -H "$H")
+  check "51 copy requires admin auth (401)" $(ok "$(code "$R")" 401) "$(code "$R")"
+  q "delete from \"ProductSection\" where \"productId\"='$PID2' and title like 'Copy %$N%'" >/dev/null
+  q "delete from \"ProductSection\" where \"productId\"='$PID' and title like 'Copy %$N%'" >/dev/null
+
+  # products by ids (product carousel block)
+  R=$(req "$API/products/by-ids?ids=$PID2,$PID,bogus_$N")
+  check "52 by-ids returns only existing active products, in the order asked" $([ "$(code "$R")" = 200 ] && [ "$(body "$R" | python3 -c "import sys,json;print(','.join(p['id'] for p in json.load(sys.stdin)))")" = "$PID2,$PID" ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
+  q "update \"Product\" set \"isActive\"=false where id='$PID2'" >/dev/null
+  R=$(req "$API/products/by-ids?ids=$PID2")
+  check "53 by-ids skips inactive products" $([ "$(code "$R")" = 200 ] && [ "$(body "$R" | python3 -c "import sys,json;print(len(json.load(sys.stdin)))")" = 0 ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 100)"
+  q "update \"Product\" set \"isActive\"=true where id='$PID2'" >/dev/null
+  R=$(req "$API/products/by-ids?ids=a%20b")
+  check "54 by-ids rejects malformed ids (400)" $(ok "$(code "$R")" 400) "$(code "$R")"
+  TOOMANY=$(python3 -c "print(','.join('p%d'%i for i in range(21)))")
+  R=$(req "$API/products/by-ids?ids=$TOOMANY")
+  check "55 by-ids rejects more than 20 ids (400)" $(ok "$(code "$R")" 400) "$(code "$R")"
+fi
+
+# Render-side sanitising: raw HTML that bypassed save-time cleaning (older rows, direct DB writes) must still be neutralised on the storefront.
+RAWID="rawhtml_$N"
+RAWBLOCKS='[{"id":"h1","type":"html","props":{"html":"<p class=\"ok\">SAFE-TEXT</p><script>window.__pwned=1</script><img src=x onerror=\"alert(1)\"><a href=\"javascript:alert(2)\">jslink</a><iframe src=\"https://evil.example.com\"></iframe>","superAdminOnly":true}},{"id":"h2","type":"richText","props":{"html":"<p>RICH-OK</p><script>window.__pwned2=1</script><a href=\"https://example.com\" onclick=\"alert(3)\">fine</a>"}}]'
+q "insert into \"ProductSection\"(id,\"productId\",title,blocks,\"updatedAt\",\"isVisible\") values ('$RAWID','$PID','Raw html $N','$RAWBLOCKS'::jsonb,now(),false)" >/dev/null
+RPT=$(body "$(req "$API/admin/products/$PID/sections/$RAWID/preview-token" -H "$A")" | json token)
+if curl -s -m 5 -o /dev/null "$SF/"; then
+  RHTML=$(curl -s -m 60 "$SF/preview/section/$RPT")
+  check "56 raw HTML block: safe text survives on the storefront" $(grep -q "SAFE-TEXT" <<<"$RHTML" && grep -q "RICH-OK" <<<"$RHTML" && echo 0 || echo 1) "safe text missing"
+  check "57 raw HTML block: <script>, onerror, onclick, javascript: and <iframe> are stripped at render" $(! grep -qiE "window\.__pwned|onerror=|onclick=|href=\"javascript:|<iframe" <<<"$RHTML" && echo 0 || echo 1) "$(grep -oiE "window\.__pwned[0-9]*|onerror=|onclick=|javascript:[a-z]+|<iframe" <<<"$RHTML" | sort -u | tr '\n' ' ')"
+else
+  echo "SKIP  56/57 storefront not running on $SF"
+fi
+q "delete from \"ProductSection\" where id='$RAWID'" >/dev/null
+
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 req -X DELETE "$API/admin/products/$PID/sections/$SID" -H "$A" > /dev/null
 

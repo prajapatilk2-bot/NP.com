@@ -1,0 +1,323 @@
+[
+ {
+  "id": "b01",
+  "type": "heading",
+  "props": {
+   "text": "All 19 block types on a phone",
+   "level": "h2",
+   "align": "left"
+  }
+ },
+ {
+  "id": "b02",
+  "type": "richText",
+  "props": {
+   "html": "<h3>Rich text</h3><p>Paragraph with <strong>bold</strong>, a <a href=\"/products\">link</a> and a very long unbroken token: supercalifragilisticsupercalifragilisticsupercalifragilisticsupercalifragilisticsupercalifragilisticsupercalifragilistic</p><ul><li>One</li><li>Two</li></ul>"
+  }
+ },
+ {
+  "id": "b03",
+  "type": "image",
+  "props": {
+   "mediaId": "@IMG_D@",
+   "altText": "Single image",
+   "width": "full",
+   "caption": "Caption"
+  }
+ },
+ {
+  "id": "b04",
+  "type": "video",
+  "props": {
+   "mediaId": "@VID@",
+   "posterMediaId": "@IMG_D@",
+   "autoplay": true,
+   "loop": true,
+   "muted": true
+  }
+ },
+ {
+  "id": "b05",
+  "type": "bannerStrip",
+  "props": {
+   "mediaId": "@IMG_D@",
+   "tabletMediaId": "@IMG_T@",
+   "mobileMediaId": "@IMG_M@",
+   "altText": "Banner",
+   "overlayText": "Banner overlay text",
+   "height": "md"
+  }
+ },
+ {
+  "id": "b06",
+  "type": "imageGrid",
+  "props": {
+   "columns": 3,
+   "gap": "md",
+   "items": [
+    {
+     "mediaId": "@IMG_D@",
+     "altText": "g1"
+    },
+    {
+     "mediaId": "@IMG_T@",
+     "altText": "g2"
+    },
+    {
+     "mediaId": "@IMG_M@",
+     "altText": "g3"
+    },
+    {
+     "externalUrl": "http://localhost:3000/logo.png?g4",
+     "altText": "g4"
+    }
+   ]
+  }
+ },
+ {
+  "id": "b07",
+  "type": "iconFeatures",
+  "props": {
+   "columns": 4,
+   "align": "center",
+   "items": [
+    {
+     "iconEmoji": "💪",
+     "title": "Lab tested",
+     "description": "Every batch"
+    },
+    {
+     "iconMediaId": "@IMG_D@",
+     "title": "Fast shipping",
+     "description": "Across India"
+    },
+    {
+     "iconEmoji": "🌱",
+     "title": "Clean label"
+    },
+    {
+     "iconMediaId": "@IMG_M@",
+     "title": "Easy returns"
+    }
+   ]
+  }
+ },
+ {
+  "id": "b08",
+  "type": "twoColumn",
+  "props": {
+   "ratio": "60/40",
+   "imageLeft": true,
+   "leftMediaId": "@IMG_D@",
+   "rightHtml": "<h3>Two column</h3><p>Text beside the image on desktop, stacked on phones.</p>",
+   "reverseOnMobile": false
+  }
+ },
+ {
+  "id": "b09",
+  "type": "nutritionTable",
+  "props": {
+   "servingSize": "30 g",
+   "servingsPerPack": "33",
+   "rows": [
+    {
+     "nutrient": "Energy",
+     "per100g": "390",
+     "perServing": "117",
+     "unit": "kcal"
+    },
+    {
+     "nutrient": "Protein",
+     "per100g": "80",
+     "perServing": "24",
+     "unit": "g"
+    },
+    {
+     "nutrient": "of which BCAA",
+     "per100g": "18",
+     "perServing": "5.4",
+     "unit": "g",
+     "indent": true
+    }
+   ],
+   "disclaimer": "Values are approximate."
+  }
+ },
+ {
+  "id": "b10",
+  "type": "comparisonTable",
+  "props": {
+   "title": "How we compare",
+   "columns": [
+    {
+     "label": "NutroPact",
+     "isHighlighted": true,
+     "badgeText": "Best"
+    },
+    {
+     "label": "Brand A"
+    },
+    {
+     "label": "Brand B"
+    },
+    {
+     "label": "Brand C"
+    }
+   ],
+   "rows": [
+    {
+     "feature": "Lab tested",
+     "values": [
+      "✓",
+      "✗",
+      "✓",
+      "✗"
+     ]
+    },
+    {
+     "feature": "Protein per serving",
+     "values": [
+      "24 g",
+      "20 g",
+      "22 g",
+      "18 g"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "b11",
+  "type": "stepsList",
+  "props": {
+   "style": "numbered",
+   "steps": [
+    {
+     "title": "Scoop",
+     "description": "One scoop (30 g)"
+    },
+    {
+     "title": "Shake",
+     "description": "With 250 ml water"
+    },
+    {
+     "title": "Enjoy",
+     "mediaId": "@IMG_M@"
+    }
+   ]
+  }
+ },
+ {
+  "id": "b12",
+  "type": "accordion",
+  "props": {
+   "items": [
+    {
+     "question": "Is it vegetarian?",
+     "answer": "Yes.",
+     "isOpenByDefault": false
+    },
+    {
+     "question": "When to take it?",
+     "answer": "Post workout.",
+     "isOpenByDefault": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "b13",
+  "type": "faqList",
+  "props": {
+   "items": [
+    {
+     "question": "Shipping time?",
+     "answer": "3-5 days."
+    },
+    {
+     "question": "Returns?",
+     "answer": "7 days."
+    }
+   ]
+  }
+ },
+ {
+  "id": "b14",
+  "type": "certificates",
+  "props": {
+   "columns": 4,
+   "items": [
+    {
+     "mediaId": "@IMG_D@",
+     "name": "ISO 9001",
+     "description": "Quality"
+    },
+    {
+     "mediaId": "@IMG_T@",
+     "name": "FSSAI"
+    },
+    {
+     "mediaId": "@IMG_M@",
+     "name": "GMP"
+    },
+    {
+     "externalUrl": "http://localhost:3000/logo.png?c4",
+     "name": "Informed Sport"
+    },
+    {
+     "mediaId": "@IMG_D@",
+     "name": "HACCP"
+    }
+   ]
+  }
+ },
+ {
+  "id": "b15",
+  "type": "ctaButton",
+  "props": {
+   "text": "Shop now",
+   "linkUrl": "/products",
+   "variant": "primary",
+   "size": "lg",
+   "align": "center",
+   "openInNewTab": false
+  }
+ },
+ {
+  "id": "b16",
+  "type": "productCarousel",
+  "props": {
+   "title": "You may also like",
+   "productIds": [
+    "@PRODUCT@"
+   ],
+   "autoplay": false,
+   "showPrice": true,
+   "showRating": true
+  }
+ },
+ {
+  "id": "b17",
+  "type": "divider",
+  "props": {
+   "style": "solid",
+   "thickness": 2,
+   "margin": "md"
+  }
+ },
+ {
+  "id": "b18",
+  "type": "spacer",
+  "props": {
+   "height": "lg"
+  }
+ },
+ {
+  "id": "b19",
+  "type": "html",
+  "props": {
+   "html": "<div class=\"custom\"><p>Custom HTML block</p></div>",
+   "superAdminOnly": true
+  }
+ }
+]

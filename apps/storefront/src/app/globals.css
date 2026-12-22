@@ -13,3 +13,28 @@
   .scrollbar-none { scrollbar-width: none; }
   .scrollbar-none::-webkit-scrollbar { display: none; }
 }
+
+/* Rich-text content (CMS blocks, product descriptions). @tailwindcss/typography is not installed, so `prose` is defined here. */
+@layer components {
+  .prose { @apply text-base leading-relaxed text-zinc-700; }
+  .prose > :first-child { @apply mt-0; }
+  .prose > :last-child { @apply mb-0; }
+  .prose :where(h1, h2, h3, h4, h5, h6) { @apply mb-3 mt-6 font-display font-bold leading-tight text-secondary; }
+  .prose h1 { @apply text-3xl; }
+  .prose h2 { @apply text-2xl; }
+  .prose h3 { @apply text-xl; }
+  .prose :where(h4, h5, h6) { @apply text-lg; }
+  .prose p { @apply my-3; }
+  .prose a { @apply font-medium text-primary underline underline-offset-2 hover:text-primary-dark; }
+  .prose strong { @apply font-semibold text-zinc-900; }
+  .prose ul { @apply my-3 list-disc pl-6; }
+  .prose ol { @apply my-3 list-decimal pl-6; }
+  .prose li { @apply my-1; }
+  .prose blockquote { @apply my-4 border-l-4 border-zinc-200 pl-4 italic text-zinc-600; }
+  .prose hr { @apply my-6 border-zinc-200; }
+  .prose img { @apply my-4 h-auto max-w-full rounded-lg; }
+  .prose :where(code, pre) { @apply rounded bg-zinc-100 px-1 font-mono text-sm; }
+  .prose pre { @apply my-4 overflow-x-auto p-3; }
+  .prose table { @apply my-4 block w-full overflow-x-auto text-sm; }
+  .prose :where(th, td) { @apply border border-zinc-200 px-3 py-2 text-left; }
+}

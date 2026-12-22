@@ -69,6 +69,24 @@ describe("video block", () => {
   });
 });
 
+describe("bannerStrip tablet image", () => {
+  it("accepts tablet media id and url alongside desktop and mobile", () => {
+    const b = parse({ type: "bannerStrip", props: { mediaId: "d", tabletMediaId: "t", mobileMediaId: "m", tabletExternalUrl: "https://x/t.jpg" } });
+    expect(b.type === "bannerStrip" && b.props.tabletMediaId).toBe("t");
+    expect(b.type === "bannerStrip" && b.props.tabletExternalUrl).toBe("https://x/t.jpg");
+  });
+
+  it("treats tabletMediaId as a media reference (collected and rewritten with its tabletExternalUrl sibling)", async () => {
+    const { collectMediaRefs, mapMediaRefs } = await import("./media-refs");
+    const blocks = [{ id: "a", type: "bannerStrip", props: { tabletMediaId: "t", tabletExternalUrl: "https://x/t.jpg" } }];
+    expect([...collectMediaRefs(blocks)]).toEqual(["t"]);
+    let seenUrl: string | undefined;
+    const out = mapMediaRefs(blocks, (id, url) => { seenUrl = url; return `new_${id}`; });
+    expect(seenUrl).toBe("https://x/t.jpg");
+    expect((out[0]!.props as { tabletMediaId: string }).tabletMediaId).toBe("new_t");
+  });
+});
+
 describe("bannerStrip block", () => {
   it("parses with defaults", () => {
     const b = parse({ type: "bannerStrip", props: {} });

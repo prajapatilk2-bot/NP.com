@@ -1,9 +1,11 @@
 "use client";
 
-import { FileVideo, ImageOff, Link2, Loader2, UploadCloud, X } from "lucide-react";
+import { ChevronDown, ChevronUp, FileVideo, ImageOff, Library, Link2, Loader2, UploadCloud, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { getMedia, uploadMedia, linkMedia, type Media } from "@/lib/api/media";
 import { cn } from "@/lib/cn";
+import { MediaLibraryPicker } from "./MediaLibraryPicker";
+import { MediaMetaEditor } from "./MediaMetaEditor";
 
 export interface MediaValue {
   mediaId?: string;
@@ -35,7 +37,9 @@ function previewUrl(v: MediaValue): string {
 export function MediaField({ value, onChange, kind = "image", label, error, hint, className }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [tab, setTab] = useState<"upload" | "link">("upload");
+  const [tab, setTab] = useState<"upload" | "library" | "link">("upload");
+  const [libOpen, setLibOpen] = useState(false);
+  const [details, setDetails] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pct, setPct] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
@@ -107,12 +111,12 @@ export function MediaField({ value, onChange, kind = "image", label, error, hint
 
       {/* Tabs */}
       <div role="tablist" className="flex gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 text-xs">
-        {(["upload", "link"] as const).map((t) => (
+        {(["upload", "library", "link"] as const).map((t) => (
           <button key={t} role="tab" type="button" aria-selected={tab === t}
-            onClick={() => setTab(t)}
+            onClick={() => { setTab(t); if (t === "library") setLibOpen(true); }}
             className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 font-medium transition-colors",
               tab === t ? "bg-white shadow-sm text-zinc-900" : "text-zinc-500 hover:text-zinc-700")}>
-            {t === "upload" ? <><UploadCloud className="h-3.5 w-3.5" aria-hidden /> Upload</> : <><Link2 className="h-3.5 w-3.5" aria-hidden /> Link</>}
+            {t === "upload" ? <><UploadCloud className="h-3.5 w-3.5" aria-hidden /> Upload</> : t === "library" ? <><Library className="h-3.5 w-3.5" aria-hidden /> Library</> : <><Link2 className="h-3.5 w-3.5" aria-hidden /> Link</>}
           </button>
         ))}
       </div>
@@ -140,6 +144,30 @@ export function MediaField({ value, onChange, kind = "image", label, error, hint
               <span className="text-zinc-700"><span className="font-medium text-primary">Click to upload</span> or drag and drop</span>
               <span className="text-xs text-zinc-500">{defaultHint}</span>
             </>
+          )}
+        </div>
+      )}
+
+      {tab === "library" && (
+        <button type="button" onClick={() => setLibOpen(true)}
+          className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+          <Library className="h-4 w-4" aria-hidden /> Choose from library…
+        </button>
+      )}
+      <MediaLibraryPicker open={libOpen} onOpenChange={setLibOpen} kind={kind}
+        onPick={(m) => { setBroken(false); onChange({ mediaId: m.id, media: m }); }} />
+
+      {shown.media && (
+        <div>
+          <button type="button" onClick={() => setDetails((d) => !d)} aria-expanded={details}
+            className="flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+            {details ? <ChevronUp className="h-3.5 w-3.5" aria-hidden /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden />}
+            {shown.media.kind === "VIDEO" ? "Alt text, poster & playback" : "Alt text & focal point"}
+          </button>
+          {details && (
+            <div className="mt-2">
+              <MediaMetaEditor media={shown.media} onSaved={(m) => { setResolved(m); onChange({ mediaId: m.id, media: m }); }} />
+            </div>
           )}
         </div>
       )}

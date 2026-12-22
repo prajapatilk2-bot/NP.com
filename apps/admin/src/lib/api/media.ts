@@ -4,6 +4,8 @@ import { getToken } from "@/lib/token";
 export type MediaKind = "IMAGE" | "VIDEO";
 export type MediaSource = "UPLOAD" | "EXTERNAL";
 
+export interface MediaPlayback { autoplay: boolean; loop: boolean; muted: boolean }
+
 export interface MediaVariant { w: number; url: string; format: string }
 
 export interface Media {
@@ -23,6 +25,7 @@ export interface Media {
   alt?: string | null;
   focalX?: number | null;
   focalY?: number | null;
+  playback?: MediaPlayback | null;
   uploadedBy?: string | null;
   createdAt: string;
 }
@@ -78,16 +81,19 @@ export async function getMedia(id: string): Promise<ApiResult<Media>> {
   return fail(res.status, "Media not found");
 }
 
-export async function listMedia(page = 1, pageSize = 48, kind?: MediaKind): Promise<ApiResult<MediaListResponse>> {
+export async function listMedia(page = 1, pageSize = 48, kind?: MediaKind, q?: string): Promise<ApiResult<MediaListResponse>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   if (kind) params.set("kind", kind);
+  if (q?.trim()) params.set("q", q.trim());
   const res = await fetch(`${BASE}/admin/media?${params}`, { headers: { "Accept": "application/json", ...auth() } });
   const body = await res.json().catch(() => ({}));
   if (res.ok) return ok(body as MediaListResponse);
   return fail(res.status, "Failed to load media");
 }
 
-export async function updateMediaMeta(id: string, data: { alt?: string; focalX?: number; focalY?: number }): Promise<ApiResult<Media>> {
+export interface MediaMetaInput { alt?: string; focalX?: number; focalY?: number; posterUrl?: string; playback?: MediaPlayback | null }
+
+export async function updateMediaMeta(id: string, data: MediaMetaInput): Promise<ApiResult<Media>> {
   const res = await fetch(`${BASE}/admin/media/${id}/meta`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json", ...auth() },
