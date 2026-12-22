@@ -70,7 +70,7 @@ export function MethodEditor({ method, onClose, onSave, saving }: { method: Paym
       <div className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
         <section className="grid gap-3 sm:grid-cols-2">
           <Input label="Label at checkout" value={d.label} onChange={(e) => set({ label: e.target.value })} error={errs.label} maxLength={60} />
-          <Input label="Short description" value={d.description} onChange={(e) => set({ description: e.target.value })} maxLength={200} placeholder="e.g. UPI, cards, netbanking" />
+          <Input label="Short description" value={d.description} onChange={(e) => set({ description: e.target.value })} maxLength={200} placeholder="e.g. UPI, cards, netbanking" hint={method.code === "PARTIAL_COD" ? "{amount} is replaced with the advance, e.g. “Pay {amount} now, rest on delivery”" : undefined} />
           <div className="sm:col-span-2"><MediaField label="Icon (optional)" value={d.icon} onChange={(v) => set({ icon: v })} hint="Square image, shown next to the label" /></div>
         </section>
 

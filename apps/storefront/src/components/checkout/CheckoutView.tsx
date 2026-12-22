@@ -227,7 +227,7 @@ export function CheckoutView() {
                     {quoted.map((m) => {
                       const on = chosenMethod === m.code;
                       const sub = m.code === "PARTIAL_COD" ? `Pay ${inr(m.payNowPaise)} now · ${inr(m.dueOnDeliveryPaise)} on delivery`
-                        : m.code === "COD" ? `${inr(m.totalPaise)} on delivery${m.feePaise ? ` · includes ${inr(m.feePaise)} ${(m.feeLabel ?? "COD handling fee").toLowerCase()}` : ""}`
+                        : m.code === "COD" ? `${inr(m.totalPaise)} on delivery${m.feePaise ? ` · includes ${inr(m.feePaise)} ${m.feeLabel ?? "COD handling fee"}` : ""}`
                         : `${inr(m.totalPaise)} now${m.savingPaise ? ` · you save ${inr(m.savingPaise)}` : ""}`;
                       return (
                         <label key={m.code} data-testid={`pm-${m.code}`} className={cn("relative flex items-start gap-3 rounded-2xl border-2 p-4", m.eligible ? "cursor-pointer" : "cursor-not-allowed opacity-60", on && m.eligible ? "border-primary bg-primary/5" : "border-zinc-200")}>
@@ -236,7 +236,7 @@ export function CheckoutView() {
                           {m.iconUrl && /* eslint-disable-next-line @next/next/no-img-element */ <img src={m.iconUrl} alt="" className="h-8 w-8 shrink-0 rounded object-contain" />}
                           <span className="min-w-0 flex-1">
                             <span className="block font-semibold">{m.label}</span>
-                            {m.description && <span className="block text-sm text-zinc-600">{m.description}</span>}
+                            {m.description && <span className="block text-sm text-zinc-600">{m.description.replace(/₹?\{amount\}/g, inr(m.payNowPaise))}</span>}
                             <span className={cn("mt-0.5 block text-sm", m.eligible ? "text-zinc-700" : "text-error")}>{m.eligible ? sub : m.reason ?? "Not available for this order"}</span>
                             {m.eligible && m.code === "ONLINE" && m.savingPaise > 0 && <span className="mt-1 inline-block rounded-full bg-success/10 px-2 py-0.5 text-xs font-semibold text-success">Save {inr(m.savingPaise)} by paying online</span>}
                           </span>
