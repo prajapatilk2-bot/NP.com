@@ -5,7 +5,8 @@ import type { AuthUser } from "../../common/types/auth-user";
 import { toJson } from "../../common/utils/json.util";
 import { ShippingAutomationService } from "./automation/shipping-automation.service";
 import { parseZoneCsv } from "./zone-csv";
-import { loadPartialConfig } from "../checkout/method-config";
+import { loadPartialConfig, parsePartial } from "../checkout/method-config";
+import { PaymentMethodsService } from "../checkout/payment-methods.service";
 import { CreatePackagingDto, CreateProviderDto, CreateZoneDto, ImportZonesDto, NdrQueryDto, OverrideCourierDto, ShipmentQueryDto, ShippingSettingsDto, SuggestBoxDto, UpdatePackagingDto, UpdateProviderDto, UpdateZoneDto } from "./dto/shipping.dto";
 import { PackagingService } from "./packaging/packaging.service";
 import { ProviderFactory } from "./providers/provider.factory";
@@ -27,6 +28,7 @@ export class ShippingService {
     private readonly factory: ProviderFactory,
     private readonly packaging: PackagingService,
     private readonly automation: ShippingAutomationService,
+    private readonly paymentMethods: PaymentMethodsService,
   ) {}
 
   private audit(adminId: string | undefined, action: string, entity: string, entityId: string, after?: unknown) {
@@ -52,18 +54,34 @@ export class ShippingService {
 
   // ── settings ────────────────────────────────────────────────────────────
 
+  /**
+   * Partial COD and COD on/off live on the payment-method rows (Payments & Delivery); this endpoint reads and writes them there so
+   * the Shipping page and checkout can never disagree. SLA / pickup / staff number stay plain shipping.* settings.
+   */
   async getSettings() {
     const v = async (k: string) => this.settings.get(`shipping.${k}`);
+    const rows = await this.prisma.paymentMethodConfig.findMany({ where: { code: { in: ["PARTIAL_COD", "COD"] } } });
+    const partial = rows.find((r) => r.code === "PARTIAL_COD");
+    const cfg = parsePartial(partial?.config);
     return {
       default_sla_days: Number(await v("default_sla_days")) || 7, pickup_pincode: await v("pickup_pincode"), staff_whatsapp: await v("staff_whatsapp"),
-      partial_cod_enabled: (await v("partial_cod_enabled")) === "true", partial_cod_type: (await v("partial_cod_type")) === "percentage" ? "percentage" : "fixed",
-      partial_cod_fixed_amount: Number(await v("partial_cod_fixed_amount")) || 0, partial_cod_percentage: Number(await v("partial_cod_percentage")) || 0,
-      partial_cod_label: await v("partial_cod_label"), cod_enabled: (await v("cod_enabled")) !== "false",
+      partial_cod_enabled: !!partial?.isEnabled, partial_cod_type: cfg.advanceType === "PERCENT" ? "percentage" : "fixed",
+      partial_cod_fixed_amount: cfg.advanceFlatPaise / 100, partial_cod_percentage: cfg.advancePercentBp / 100,
+      partial_cod_label: partial?.description ?? "", cod_enabled: !!rows.find((r) => r.code === "COD")?.isEnabled,
     };
   }
 
   async updateSettings(dto: ShippingSettingsDto, admin: AuthUser) {
-    for (const [k, val] of Object.entries(dto)) if (val !== undefined) await this.settings.set(`shipping.${k}`, String(val));
+    const { partial_cod_enabled, partial_cod_type, partial_cod_fixed_amount, partial_cod_percentage, partial_cod_label, cod_enabled, ...plain } = dto;
+    for (const [k, val] of Object.entries(plain)) if (val !== undefined) await this.settings.set(`shipping.${k}`, String(val));
+    const config: Record<string, unknown> = {};
+    if (partial_cod_type !== undefined) config["advanceType"] = partial_cod_type === "percentage" ? "PERCENT" : "FLAT";
+    if (partial_cod_fixed_amount !== undefined) config["advanceFlatPaise"] = Math.round(partial_cod_fixed_amount * 100);
+    if (partial_cod_percentage !== undefined) config["advancePercentBp"] = Math.round(partial_cod_percentage * 100);
+    if (partial_cod_enabled !== undefined || partial_cod_label !== undefined || Object.keys(config).length) {
+      await this.paymentMethods.update("PARTIAL_COD", { ...(partial_cod_enabled !== undefined ? { isEnabled: partial_cod_enabled } : {}), ...(partial_cod_label !== undefined ? { description: partial_cod_label } : {}), ...(Object.keys(config).length ? { config } : {}) }, admin.id);
+    }
+    if (cod_enabled !== undefined) await this.paymentMethods.update("COD", { isEnabled: cod_enabled }, admin.id);
     await this.audit(admin.id, "SHIPPING_SETTINGS", "Settings", "shipping", dto);
     return this.getSettings();
   }
