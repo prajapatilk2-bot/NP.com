@@ -109,7 +109,9 @@ echo "Mock API running (PID $MOCK_PID)"
 # 2. Start Next.js storefront
 # ------------------------------------------------------------------
 cd "$ROOT/apps/storefront"
-NEXT_PUBLIC_API_URL="http://localhost:$MOCK_API_PORT/api/v1" PORT=$STOREFRONT_PORT pnpm next start > $TMPD/storefront.log 2>&1 &
+# API_INTERNAL_URL is read at runtime for server-side fetches. NEXT_PUBLIC_API_URL alone is NOT enough: CI exports it at build
+# time (http://localhost:3001/api/v1), Next inlines it into the bundle, and a runtime override is then ignored.
+API_INTERNAL_URL="http://localhost:$MOCK_API_PORT/api/v1" NEXT_PUBLIC_API_URL="http://localhost:$MOCK_API_PORT/api/v1" PORT=$STOREFRONT_PORT pnpm next start > $TMPD/storefront.log 2>&1 &
 SF_PID=$!
 # Wait for storefront to be ready
 for i in $(seq 1 30); do
