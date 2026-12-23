@@ -51,6 +51,7 @@ function defaultBlock(type: BlockType): Block {
     case "newsletterForm":  return { id, type, props: {} };
     case "contactForm":     return { id, type, props: {} };
     case "embed":           return { id, type, props: { url: "", aspect: "16:9" } };
+    default:                return { id, type, props: {} as Record<string, unknown> } as Block;
   }
 }
 
@@ -359,35 +360,35 @@ export function BlockEditor({ block, onChange }: { block: Block; onChange: (b: B
   const wrap = (props: unknown) => onChange({ ...block, props } as Block);
 
   switch (block.type) {
-    case "heading":         return <HeadingEditor props={block.props} onChange={wrap} />;
-    case "richText":        return <RichTextEditorBlock props={block.props} onChange={wrap} />;
-    case "image":           return <ImageEditor props={block.props} onChange={wrap} />;
-    case "video":           return <VideoEditor props={block.props} onChange={wrap} />;
-    case "bannerStrip":     return <BannerStripEditor props={block.props} onChange={wrap} />;
-    case "imageGrid":       return <ImageGridEditor props={block.props} onChange={wrap} />;
-    case "iconFeatures":    return <IconFeaturesEditor props={block.props} onChange={wrap} />;
-    case "twoColumn":       return <TwoColumnEditor props={block.props} onChange={wrap} />;
-    case "nutritionTable":  return <NutritionTableEditor props={block.props} onChange={wrap} />;
-    case "comparisonTable": return <ComparisonTableEditor props={block.props} onChange={wrap} />;
-    case "stepsList":       return <StepsListEditor props={block.props} onChange={wrap} />;
-    case "accordion":       return <AccordionEditor props={block.props} onChange={wrap} />;
-    case "faqList":         return <AccordionEditor props={block.props} onChange={wrap} />;
-    case "certificates":    return <CertificatesEditor props={block.props} onChange={wrap} />;
-    case "ctaButton":       return <CtaButtonEditor props={block.props} onChange={wrap} />;
-    case "productCarousel": return <ProductCarouselEditor props={block.props} onChange={wrap} />;
-    case "divider":         return <DividerEditor props={block.props} onChange={wrap} />;
-    case "spacer":          return <SpacerEditor props={block.props} onChange={wrap} />;
-    case "html":            return <HtmlEditor props={block.props} onChange={wrap} />;
+    case "heading":	return <HeadingEditor props={block.props as Extract<Block, { type: "heading" }>["props"]} onChange={wrap} />;
+    case "richText":        return <RichTextEditorBlock props={block.props as Extract<Block, { type: "richText" }>["props"]} onChange={wrap} />;
+    case "image":	return <ImageEditor props={block.props as Extract<Block, { type: "image" }>["props"]} onChange={wrap} />;
+    case "video":	return <VideoEditor props={block.props as Extract<Block, { type: "video" }>["props"]} onChange={wrap} />;
+    case "bannerStrip":	return <BannerStripEditor props={block.props as Extract<Block, { type: "bannerStrip" }>["props"]} onChange={wrap} />;
+    case "imageGrid":	return <ImageGridEditor props={block.props as Extract<Block, { type: "imageGrid" }>["props"]} onChange={wrap} />;
+    case "iconFeatures":	return <IconFeaturesEditor props={block.props as Extract<Block, { type: "iconFeatures" }>["props"]} onChange={wrap} />;
+    case "twoColumn":	return <TwoColumnEditor props={block.props as Extract<Block, { type: "twoColumn" }>["props"]} onChange={wrap} />;
+    case "nutritionTable":	return <NutritionTableEditor props={block.props as Extract<Block, { type: "nutritionTable" }>["props"]} onChange={wrap} />;
+    case "comparisonTable":	return <ComparisonTableEditor props={block.props as Extract<Block, { type: "comparisonTable" }>["props"]} onChange={wrap} />;
+    case "stepsList":	return <StepsListEditor props={block.props as Extract<Block, { type: "stepsList" }>["props"]} onChange={wrap} />;
+    case "accordion":	return <AccordionEditor props={block.props as Extract<Block, { type: "accordion" }>["props"]} onChange={wrap} />;
+    case "faqList":	return <AccordionEditor props={block.props as Extract<Block, { type: "faqList" }>["props"]} onChange={wrap} />;
+    case "certificates":	return <CertificatesEditor props={block.props as Extract<Block, { type: "certificates" }>["props"]} onChange={wrap} />;
+    case "ctaButton":	return <CtaButtonEditor props={block.props as Extract<Block, { type: "ctaButton" }>["props"]} onChange={wrap} />;
+    case "productCarousel":	return <ProductCarouselEditor props={block.props as Extract<Block, { type: "productCarousel" }>["props"]} onChange={wrap} />;
+    case "divider":	return <DividerEditor props={block.props as Extract<Block, { type: "divider" }>["props"]} onChange={wrap} />;
+    case "spacer":	return <SpacerEditor props={block.props as Extract<Block, { type: "spacer" }>["props"]} onChange={wrap} />;
+    case "html":	return <HtmlEditor props={block.props as Extract<Block, { type: "html" }>["props"]} onChange={wrap} />;
     // Page-level blocks
-    case "heroBanner":      return <HeroBannerEditor props={block.props} onChange={wrap} />;
-    case "productGrid":     return <ProductGridEditor props={block.props} onChange={wrap} />;
-    case "categoryGrid":    return <CategoryGridEditor props={block.props} onChange={wrap} />;
-    case "collectionCarousel": return <CollectionCarouselEditor props={block.props} onChange={wrap} />;
-    case "testimonials":    return <TestimonialsEditor props={block.props} onChange={wrap} />;
-    case "countdownTimer":  return <CountdownTimerEditor props={block.props} onChange={wrap} />;
-    case "newsletterForm":  return <NewsletterFormEditor props={block.props} onChange={wrap} />;
-    case "contactForm":     return <ContactFormEditor props={block.props} onChange={wrap} />;
-    case "embed":           return <EmbedEditor props={block.props} onChange={wrap} />;
+    case "heroBanner":	return <HeroBannerEditor props={block.props as Extract<Block, { type: "heroBanner" }>["props"]} onChange={wrap} />;
+    case "productGrid":	return <ProductGridEditor props={block.props as Extract<Block, { type: "productGrid" }>["props"]} onChange={wrap} />;
+    case "categoryGrid":	return <CategoryGridEditor props={block.props as Extract<Block, { type: "categoryGrid" }>["props"]} onChange={wrap} />;
+    case "collectionCarousel":	return <CollectionCarouselEditor props={block.props as Extract<Block, { type: "collectionCarousel" }>["props"]} onChange={wrap} />;
+    case "testimonials":	return <TestimonialsEditor props={block.props as Extract<Block, { type: "testimonials" }>["props"]} onChange={wrap} />;
+    case "countdownTimer":	return <CountdownTimerEditor props={block.props as Extract<Block, { type: "countdownTimer" }>["props"]} onChange={wrap} />;
+    case "newsletterForm":	return <NewsletterFormEditor props={block.props as Extract<Block, { type: "newsletterForm" }>["props"]} onChange={wrap} />;
+    case "contactForm":	return <ContactFormEditor props={block.props as Extract<Block, { type: "contactForm" }>["props"]} onChange={wrap} />;
+    case "embed":	return <EmbedEditor props={block.props as Extract<Block, { type: "embed" }>["props"]} onChange={wrap} />;
     default:                return <p className="text-sm text-zinc-400">No editor for this block type.</p>;
   }
 }

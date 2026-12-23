@@ -496,36 +496,36 @@ function EmbedBlock({ props }: { props: Extract<Block, { type: "embed" }>["props
 
 function SingleBlock({ block, media }: { block: Block; media: MediaMap }) {
   switch (block.type) {
-    case "heading":         return <HeadingBlock props={block.props} />;
-    case "richText":        return <RichTextBlock props={block.props} />;
-    case "image":           return <ImageBlock props={block.props} media={media} />;
-    case "video":           return <VideoBlock props={block.props} media={media} />;
-    case "bannerStrip":     return <BannerStripBlock props={block.props} media={media} />;
-    case "imageGrid":       return <ImageGridBlock props={block.props} media={media} />;
-    case "iconFeatures":    return <IconFeaturesBlock props={block.props} media={media} />;
-    case "twoColumn":       return <TwoColumnBlock props={block.props} media={media} />;
-    case "nutritionTable":  return <NutritionTableBlock props={block.props} />;
-    case "comparisonTable": return <ComparisonTableBlock props={block.props} />;
-    case "stepsList":       return <StepsListBlock props={block.props} media={media} />;
+    case "heading":         return <HeadingBlock props={block.props as Extract<Block, { type: "heading" }>["props"]} />;
+    case "richText":        return <RichTextBlock props={block.props as Extract<Block, { type: "richText" }>["props"]} />;
+    case "image":           return <ImageBlock props={block.props as Extract<Block, { type: "image" }>["props"]} media={media} />;
+    case "video":           return <VideoBlock props={block.props as Extract<Block, { type: "video" }>["props"]} media={media} />;
+    case "bannerStrip":     return <BannerStripBlock props={block.props as Extract<Block, { type: "bannerStrip" }>["props"]} media={media} />;
+    case "imageGrid":       return <ImageGridBlock props={block.props as Extract<Block, { type: "imageGrid" }>["props"]} media={media} />;
+    case "iconFeatures":    return <IconFeaturesBlock props={block.props as Extract<Block, { type: "iconFeatures" }>["props"]} media={media} />;
+    case "twoColumn":       return <TwoColumnBlock props={block.props as Extract<Block, { type: "twoColumn" }>["props"]} media={media} />;
+    case "nutritionTable":  return <NutritionTableBlock props={block.props as Extract<Block, { type: "nutritionTable" }>["props"]} />;
+    case "comparisonTable": return <ComparisonTableBlock props={block.props as Extract<Block, { type: "comparisonTable" }>["props"]} />;
+    case "stepsList":       return <StepsListBlock props={block.props as Extract<Block, { type: "stepsList" }>["props"]} media={media} />;
     case "accordion":
-    case "faqList":         return <AccordionBlock props={block.props} />;
-    case "certificates":    return <CertificatesBlock props={block.props} media={media} />;
-    case "ctaButton":       return <CtaButtonBlock props={block.props} />;
-    case "divider":         return <DividerBlock props={block.props} />;
-    case "spacer":          return <SpacerBlock props={block.props} />;
+    case "faqList":         return <AccordionBlock props={block.props as Extract<Block, { type: "accordion" }>["props"]} />;
+    case "certificates":    return <CertificatesBlock props={block.props as Extract<Block, { type: "certificates" }>["props"]} media={media} />;
+    case "ctaButton":       return <CtaButtonBlock props={block.props as Extract<Block, { type: "ctaButton" }>["props"]} />;
+    case "divider":         return <DividerBlock props={block.props as Extract<Block, { type: "divider" }>["props"]} />;
+    case "spacer":          return <SpacerBlock props={block.props as Extract<Block, { type: "spacer" }>["props"]} />;
     // productCarousel and html rendered as placeholder (need client component for carousel)
-    case "productCarousel": return <ProductCarouselBlock props={block.props} />;
-    case "html":            return <div dangerouslySetInnerHTML={{ __html: safeHtml(block.props.html) }} />;
+    case "productCarousel": return <ProductCarouselBlock props={block.props as Extract<Block, { type: "productCarousel" }>["props"]} />;
+    case "html":            return <div dangerouslySetInnerHTML={{ __html: safeHtml((block.props as { html: string }).html) }} />;
     // Page-level blocks
-    case "heroBanner":      return <HeroBannerBlock props={block.props} media={media} />;
-    case "productGrid":     return <ProductGridBlock props={block.props} />;
-    case "categoryGrid":    return <CategoryGridBlock props={block.props} media={media} />;
-    case "collectionCarousel": return <CollectionCarouselBlock props={block.props} />;
-    case "testimonials":    return <TestimonialsBlock props={block.props} media={media} />;
-    case "countdownTimer":  return <CountdownTimerBlock props={block.props} />;
-    case "newsletterForm":  return <NewsletterFormBlock props={block.props} />;
-    case "contactForm":     return <ContactFormBlock props={block.props} />;
-    case "embed":           return <EmbedBlock props={block.props} />;
+    case "heroBanner":      return <HeroBannerBlock props={block.props as Extract<Block, { type: "heroBanner" }>["props"]} media={media} />;
+    case "productGrid":     return <ProductGridBlock props={block.props as Extract<Block, { type: "productGrid" }>["props"]} />;
+    case "categoryGrid":    return <CategoryGridBlock props={block.props as Extract<Block, { type: "categoryGrid" }>["props"]} media={media} />;
+    case "collectionCarousel": return <CollectionCarouselBlock props={block.props as Extract<Block, { type: "collectionCarousel" }>["props"]} />;
+    case "testimonials":    return <TestimonialsBlock props={block.props as Extract<Block, { type: "testimonials" }>["props"]} media={media} />;
+    case "countdownTimer":  return <CountdownTimerBlock props={block.props as Extract<Block, { type: "countdownTimer" }>["props"]} />;
+    case "newsletterForm":  return <NewsletterFormBlock props={block.props as Extract<Block, { type: "newsletterForm" }>["props"]} />;
+    case "contactForm":     return <ContactFormBlock props={block.props as Extract<Block, { type: "contactForm" }>["props"]} />;
+    case "embed":           return <EmbedBlock props={block.props as Extract<Block, { type: "embed" }>["props"]} />;
     default:                return null;
   }
 }
