@@ -296,7 +296,8 @@ const EmbedProps = z.object({
 
 // ─── Discriminated union of all blocks ───────────────────────────────────────
 
-export const BlockSchema = z.discriminatedUnion("type", [
+// Known block types discriminated union
+export const KnownBlockSchema = z.discriminatedUnion("type", [
   BaseBlock.extend({ type: z.literal("heading"), props: HeadingProps }),
   BaseBlock.extend({ type: z.literal("richText"), props: RichTextProps }),
   BaseBlock.extend({ type: z.literal("image"), props: ImageProps }),
@@ -327,6 +328,29 @@ export const BlockSchema = z.discriminatedUnion("type", [
   BaseBlock.extend({ type: z.literal("contactForm"), props: ContactFormProps }),
   BaseBlock.extend({ type: z.literal("embed"), props: EmbedProps }),
 ]);
+
+// Known block type strings (defined first to avoid circular dependency)
+export const KNOWN_BLOCK_TYPES = [
+  "heading", "richText", "image", "video", "bannerStrip", "imageGrid",
+  "iconFeatures", "twoColumn", "nutritionTable", "comparisonTable",
+  "stepsList", "accordion", "faqList", "certificates", "ctaButton",
+  "productCarousel", "divider", "spacer", "html",
+  "heroBanner", "productGrid", "categoryGrid", "collectionCarousel",
+  "testimonials", "countdownTimer", "newsletterForm", "contactForm", "embed",
+] as const satisfies readonly string[];
+
+// Unknown/forward-compatible block types: accepted but skipped at render time.
+// Must have id, type (any string not in known types), optional visibleOn, and arbitrary props.
+const UnknownBlockSchema = BaseBlock.extend({
+  type: z.string().refine((t) => !(KNOWN_BLOCK_TYPES as readonly string[]).includes(t), {
+    message: "This block type should be handled by a specific schema",
+  }),
+  props: z.record(z.string(), z.unknown()).optional(),
+  visibleOn: VisibleOn.optional(),
+});
+
+// Known types discriminated union + unknown catch-all
+export const BlockSchema = z.union([KnownBlockSchema, UnknownBlockSchema]);
 
 export type Block = z.infer<typeof BlockSchema>;
 export type BlockType = Block["type"];

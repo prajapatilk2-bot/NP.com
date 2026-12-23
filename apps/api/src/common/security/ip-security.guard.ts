@@ -25,11 +25,20 @@ export class IpSecurityGuard implements CanActivate {
 
     const p = pathOf(req);
     const email = typeof (req.body as { email?: unknown } | undefined)?.email === "string" ? String((req.body as { email: string }).email).trim().toLowerCase() : null;
-    // For the public contact form (proxied by the storefront), trust X-Visitor-IP set by the storefront
-    // to the real client IP. Every other tier uses req.ip (direct API calls / browsers).
+    // For the public contact form (proxied by the storefront), trust X-Visitor-IP only if the request
+    // carries the shared secret header X-Visitor-IP-Secret set by the storefront. This prevents callers
+    // from spoofing X-Visitor-IP to evade per-IP rate limiting. Every other tier uses req.ip.
     const visitorIpHeader = req.headers["x-visitor-ip"];
+    const visitorIpSecretHeader = req.headers["x-visitor-ip-secret"];
+    const sharedSecret = process.env.X_VISITOR_IP_SECRET ?? "";
+    const visitorIpTrusted =
+      p === "/public/contact" &&
+      typeof visitorIpHeader === "string" &&
+      typeof visitorIpSecretHeader === "string" &&
+      sharedSecret.length > 0 &&
+      visitorIpSecretHeader === sharedSecret;
     let visitorIp = ip;
-    if (p === "/public/contact" && typeof visitorIpHeader === "string") {
+    if (visitorIpTrusted) {
       visitorIp = visitorIpHeader.split(",")[0]?.trim() ?? ip;
     }
     const hit = async (tier: Tier, id: string) => this.limiter.consume(tier, id, { ip: visitorIp });

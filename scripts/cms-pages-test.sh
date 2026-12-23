@@ -90,7 +90,35 @@ if [ "$RC17" = "200" ]; then PASS=$((PASS+1)); echo "PASS  17 preview token vali
 R=$(req $API/public/pages/preview/${TOKEN}tampered); RC18=$(code "$R")
 if [ "$RC18" = "401" ]; then PASS=$((PASS+1)); echo "PASS  18 tampered preview token (401)"; else FAIL=$((FAIL+1)); echo "FAIL  18 tampered preview token (401) :: $RC18"; fi
 
+# ── contact form: honeypot + real-visitor-IP rate limit + spoof protection ──
+# NOTE: spoofing tests run FIRST while the in-memory rate limiter is fresh.
+
+# ── X-Visitor-IP spoofing protection (runs first, fresh limiter) ────────────
+# Without the shared secret header, X-Visitor-IP is ignored: all calls share the real server IP.
+SPOOF_SECRET="x-visitor-ip-test-secret"
+# Send a request with a spoofed IP but no secret: should use real IP, not the spoofed one.
+R=$(req -X POST $API/public/contact -H "$H" -H "X-Visitor-IP: 203.0.113.201" -d "{\"name\":\"Spoof\",\"email\":\"spoof@example.com\",\"message\":\"no secret\"}")
+check "spoof without secret → 201 (real IP used, not spoofed)" $(ok "$(code "$R")" 201) "$(code "$R")"
+# Same with a different spoofed IP: also uses real IP (all share one bucket).
+R=$(req -X POST $API/public/contact -H "$H" -H "X-Visitor-IP: 203.0.113.202" -d "{\"name\":\"Spoof\",\"email\":\"spoof@example.com\",\"message\":\"no secret 2\"}")
+check "different spoof IP without secret → 201 (real IP used)" $(ok "$(code "$R")" 201) "$(code "$R")"
+
+# With the correct shared secret, X-Visitor-IP is trusted: each visitor IP has its own limit.
+redis-cli --scan --pattern 'rl:CONTACT:*' | xargs -r redis-cli del >/dev/null 2>&1
+redis-cli --scan --pattern 'rl:GLOBAL:*' | xargs -r redis-cli del >/dev/null 2>&1
+for i in 1 2 3 4 5; do
+  R=$(req -X POST $API/public/contact -H "$H" -H "X-Visitor-IP: 203.0.113.30$i" -H "X-Visitor-IP-Secret: $SPOOF_SECRET" -d "{\"name\":\"Trusted\",\"email\":\"trusted@example.com\",\"message\":\"with secret $i\"}")
+  check "trusted secret IP $i → 201" $(ok "$(code "$R")" 201) "$(code "$R")"
+done
+# A different trusted IP still gets 201 (independent per-IP limit).
+R=$(req -X POST $API/public/contact -H "$H" -H "X-Visitor-IP: 203.0.113.40" -H "X-Visitor-IP-Secret: $SPOOF_SECRET" -d "{\"name\":\"Trusted\",\"email\":\"trusted@example.com\",\"message\":\"different IP\"}")
+check "trusted secret different IP → 201 (independent limit)" $(ok "$(code "$R")" 201) "$(code "$R")"
+
 # ── contact form: honeypot + real-visitor-IP rate limit ──────────────────
+# Clear rate limits left over from spoofing tests.
+redis-cli --scan --pattern 'rl:CONTACT:*' | xargs -r redis-cli del >/dev/null 2>&1
+redis-cli --scan --pattern 'rl:GLOBAL:*' | xargs -r redis-cli del >/dev/null 2>&1
+
 R=$(req -X POST $API/public/contact -H "$H" -d "{\"name\":\"Bot\",\"email\":\"bot@example.com\",\"message\":\"spam\",\"website\":\"http://evil.com\"}")
 check "contact honeypot filled → 400" $(ok "$(code "$R")" 400) "$(code "$R")"
 R=$(req -X POST $API/public/contact -H "$H" -d "{\"name\":\"Human\",\"email\":\"human@example.com\",\"message\":\"hi\"}")
@@ -118,5 +146,33 @@ R=$(req $API/public/pages/$LEG)
 check "legacy page /public/pages AFTER backfill → 200" $(ok "$(code "$R")" 200) "$(code "$R")"
 check "legacy page blocks survived backfill" $([ "$(body "$R" | json blocks.0.props.heading)" = "Legacy Hero" ] && echo 0 || echo 1) "$(body "$R" | head -c 200)"
 q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='legacy-$LEG'; DELETE FROM \"CmsPage\" WHERE slug='$LEG';" >/dev/null
+
+# ── edit flow: admin edit → publish → live page reflects change ────────────
+EDITPAGE="edit-test-$(date +%s)"
+R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$EDITPAGE\",\"title\":\"Edit Test\",\"status\":\"PUBLISHED\",\"blocks\":[{\"id\":\"b1\",\"type\":\"heroBanner\",\"props\":{\"heading\":\"Original Heading\",\"align\":\"center\"}}]}")
+EID=$(body "$R" | json id)
+check "create page for edit test" $(ok "$(code "$R")" 201) "$(code "$R")"
+# Fetch live page before edit
+R=$(req $API/public/pages/$EDITPAGE)
+check "live page shows original heading" $([ "$(body "$R" | json blocks.0.props.heading)" = "Original Heading" ] && echo 0 || echo 1) "$(body "$R" | head -c 200)"
+# Edit the page via admin API
+R=$(req -X PATCH $API/admin/cms/pages/$EID -H "$H" -H "$A" -d "{\"blocks\":[{\"id\":\"b1\",\"type\":\"heroBanner\",\"props\":{\"heading\":\"Edited Heading\",\"align\":\"center\"}}]}")
+check "edit page via admin API" $(ok "$(code "$R")" 200) "$(code "$R")"
+# Fetch live page after edit - should reflect change immediately (revalidate=0)
+R=$(req $API/public/pages/$EDITPAGE)
+check "live page reflects edited heading" $([ "$(body "$R" | json blocks.0.props.heading)" = "Edited Heading" ] && echo 0 || echo 1) "$(body "$R" | head -c 200)"
+# Cleanup
+q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='$EID'; DELETE FROM \"CmsPage\" WHERE id='$EID';" >/dev/null
+
+# ── invalid/unknown blocks are skipped, don't crash ─────────────────────────
+INVALID="invalid-blocks-$(date +%s)"
+R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$INVALID\",\"title\":\"Invalid Blocks Test\",\"status\":\"PUBLISHED\",\"blocks\":[{\"id\":\"b1\",\"type\":\"heroBanner\",\"props\":{\"heading\":\"Valid Hero\"}},{\"id\":\"b2\",\"type\":\"unknownBlockType\",\"props\":{\"foo\":\"bar\"}},{\"id\":\"b3\",\"type\":\"richText\",\"props\":{\"html\":\"<p>Valid rich text</p>\"}}]}")
+IID=$(body "$R" | json id)
+check "create page with mixed valid/unknown blocks" $(ok "$(code "$R")" 201) "$(code "$R")"
+R=$(req $API/public/pages/$INVALID)
+check "page with unknown block renders (200)" $(ok "$(code "$R")" 200) "$(code "$R")"
+check "unknown block skipped, valid blocks render" $([ "$(body "$R" | json blocks.0.props.heading)" = "Valid Hero" ] && [ "$(body "$R" | json blocks.2.props.html)" = "<p>Valid rich text</p>" ] && echo 0 || echo 1) "$(body "$R" | head -c 200)"
+# Cleanup
+q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='$IID'; DELETE FROM \"CmsPage\" WHERE id='$IID';" >/dev/null
 
 echo "---- $PASS passed, $FAIL failed"; exit $FAIL

@@ -259,8 +259,11 @@ describe("validateBlocks", () => {
     expect(blocks[0]?.type).toBe("heading");
   });
 
-  it("throws for invalid block", () => {
-    expect(() => validateBlocks([{ id: "x", type: "unknown" }])).toThrow();
+  it("accepts unknown block types (forward compatibility)", () => {
+    const blocks = validateBlocks([{ id: "x", type: "unknown", props: { foo: "bar" } }]);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].type).toBe("unknown");
+    expect(blocks[0].props).toEqual({ foo: "bar" });
   });
 });
 
@@ -271,9 +274,13 @@ describe("validateBlocksSafe", () => {
     if (result.success) expect(result.data[0]?.type).toBe("richText");
   });
 
-  it("returns success:false for invalid blocks", () => {
-    const result = validateBlocksSafe([{ id: "x", type: "badtype" }]);
-    expect(result.success).toBe(false);
+  it("returns success:true for unknown block types (forward compatibility)", () => {
+    const result = validateBlocksSafe([{ id: "x", type: "badtype", props: { foo: "bar" } }]);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data[0]?.type).toBe("badtype");
+      expect(result.data[0]?.props).toEqual({ foo: "bar" });
+    }
   });
 });
 
@@ -342,13 +349,14 @@ describe("BlocksArraySchema", () => {
     expect(blocks).toHaveLength(6);
   });
 
-  it("rejects array with one invalid block", () => {
-    expect(() =>
-      BlocksArraySchema.parse([
-        { id: "1", type: "heading", props: { text: "Good" } },
-        { id: "2", type: "nope", props: {} },
-      ]),
-    ).toThrow();
+  it("accepts unknown block types (forward compatibility)", () => {
+    const blocks = BlocksArraySchema.parse([
+      { id: "1", type: "heading", props: { text: "Good" } },
+      { id: "2", type: "nope", props: { foo: "bar" } },
+    ]);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[1].type).toBe("nope");
+    expect(blocks[1].props).toEqual({ foo: "bar" });
   });
 });
 
