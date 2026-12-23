@@ -9,7 +9,7 @@ import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { RateLimit } from "../../common/guards/rate-limit.guard";
 import type { AuthUser } from "../../common/types/auth-user";
-import { CreatePaymentOrderDto, OrderIdParamDto, RefundDto, TestGatewayDto, VerifyGatewayPaymentDto, VerifyPaymentDto, VerifyTokenDto } from "./dto/payment.dto";
+import { CreatePaymentOrderDto, OrderIdParamDto, RefundDto, WalletReturnDto, TestGatewayDto, VerifyGatewayPaymentDto, VerifyPaymentDto, VerifyTokenDto } from "./dto/payment.dto";
 import { PaymentsService } from "./payments.service";
 import { TokenPaymentService } from "./token-payment.service";
 
@@ -101,5 +101,11 @@ export class AdminPaymentsController {
   @ApiDoc("Initiate a (partial or full) refund via the gateway that took the payment (CCAvenue: logged for manual processing)", { status: 201, errors: [400, 401, 403, 404, 502, 503] })
   refund(@Param() { orderId }: OrderIdParamDto, @Body() dto: RefundDto, @CurrentUser() admin: AuthUser) {
     return this.payments.refund(orderId, dto, admin);
+  }
+
+  @Post(":orderId/wallet-return")
+  @ApiDoc("Give back wallet-paid (NutroPact Cash) money on an order to the customer's wallet: part, or all that is left", { status: 201, errors: [400, 401, 403, 404] })
+  walletReturn(@Param() { orderId }: OrderIdParamDto, @Body() dto: WalletReturnDto, @CurrentUser() admin: AuthUser) {
+    return this.payments.returnWalletPaid(orderId, dto.amountPaise, dto.reason, admin);
   }
 }

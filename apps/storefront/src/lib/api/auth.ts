@@ -32,6 +32,7 @@ export interface RegisterInput {
   marketingConsent: boolean;
   whatsappConsent?: boolean;
   customFields?: Record<string, unknown>;
+  referralCode?: string;
 }
 
 export async function login(email: string, password: string) {

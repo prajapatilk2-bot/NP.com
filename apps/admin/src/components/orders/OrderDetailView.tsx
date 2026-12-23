@@ -14,6 +14,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useToast } from "@/context/ToastContext";
 import { ADMIN_ROLES, WRITE_ROLES } from "@/hooks/useAdminRole";
 import { unwrap } from "@/lib/api/client";
+import { returnWalletPaid } from "@/lib/api/wallet";
 import { addOrderNote, getOrder, refundOrder, updateFulfillment, updateOrderStatus } from "@/lib/api/orders";
 import { formatDateTime, formatINR, fullName, statusLabel, toNumber } from "@/lib/format";
 import { FULFILLMENT_STATUSES, ORDER_TRANSITIONS, type Address, type FulfillmentStatus, type OrderDetail, type OrderStatus } from "@/types/api";
@@ -23,10 +24,27 @@ const AddressCard = ({ title, a }: { title: string; a: Address }) => (
     <p>{a.firstName} {a.lastName}</p><p>{a.addressLine1}{a.addressLine2 ? `, ${a.addressLine2}` : ""}</p><p>{a.city}, {a.state} {a.pincode}</p><p>{a.phone}</p></div>
 );
 
+function WalletReturnModal({ order, onClose, onDone }: { order: OrderDetail; onClose: () => void; onDone: () => void }) {
+  const { addToast } = useToast();
+  const [reason, setReason] = useState(""); const [busy, setBusy] = useState(false);
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Return wallet money" description={`${order.orderNumber} — gives back what was paid with NutroPact Cash (${formatINR(order.walletPaise / 100)}) that hasn't been returned yet. Cash comes back as cash, promo as promo.`}>
+      <div className="space-y-3">
+        <Textarea label="Reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+        <div className="flex justify-end gap-3"><Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy || reason.trim().length < 3} onClick={async () => { setBusy(true); const r = await returnWalletPaid(order.id, reason.trim()); setBusy(false); if (r.error) { addToast(r.error.message, "error"); return; } addToast("Returned to NutroPact Cash", "success"); onDone(); }}>Return to wallet</Button></div>
+      </div>
+    </Modal>
+  );
+}
+
 function RefundModal({ order, onClose, onDone }: { order: OrderDetail; onClose: () => void; onDone: () => void }) {
   const { addToast } = useToast();
   const refunded = order.refunds.filter((r) => r.status !== "FAILED").reduce((s, r) => s + toNumber(r.amount), 0);
-  const max = Math.max(0, toNumber(order.totalAmount) - refunded);
+  // NutroPact Cash paid on this order comes back through "Return wallet money", not the gateway: only the online part is refundable here.
+  const online = toNumber(order.totalAmount) - order.walletPaise / 100;
+  const max = Math.max(0, Math.round((online - refunded) * 100) / 100);
+  const [destination, setDestination] = useState<"ORIGINAL" | "WALLET">("ORIGINAL");
   const [amount, setAmount] = useState(String(max));
   const [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState(false);
@@ -37,12 +55,13 @@ function RefundModal({ order, onClose, onDone }: { order: OrderDetail; onClose: 
       <Modal open={!confirm} onOpenChange={(o) => !o && onClose()} title="Issue refund" description={`${order.orderNumber} — refundable: ${formatINR(max)}`}>
         <div className="space-y-3">
           <Input label="Amount (₹)" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} error={amount && !(n >= 1 && n <= max) ? `Enter between ₹1 and ${formatINR(max)}` : undefined} />
+          {order.customer && <Select label="Refund to" value={destination} onChange={(e) => setDestination(e.target.value as "ORIGINAL" | "WALLET")}><option value="ORIGINAL">Original payment source</option><option value="WALLET">NutroPact Cash (instant)</option></Select>}
           <Textarea label="Reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
           <div className="flex justify-end gap-3 pt-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button variant="danger" disabled={!valid} onClick={() => setConfirm(true)}>Review refund</Button></div>
         </div>
       </Modal>
-      <ConfirmDialog open={confirm} onOpenChange={(o) => { if (!o) setConfirm(false); }} destructive title="Refund this payment?" confirmLabel={`Refund ${formatINR(n)}`} description="The money is returned to the customer through Razorpay. This can't be undone."
-        onConfirm={async () => { const r = await refundOrder(order.id, n, reason.trim()); if (r.error) { addToast(r.error.message, "error"); return; } addToast("Refund initiated", "success"); onDone(); }} />
+      <ConfirmDialog open={confirm} onOpenChange={(o) => { if (!o) setConfirm(false); }} destructive title="Refund this payment?" confirmLabel={`Refund ${formatINR(n)}`} description={destination === "WALLET" ? "The amount is added to the customer's NutroPact Cash straight away. This can't be undone." : "The money is returned to the customer through the payment gateway. This can't be undone."}
+        onConfirm={async () => { const r = await refundOrder(order.id, n, reason.trim(), destination); if (r.error) { addToast(r.error.message, "error"); return; } addToast("Refund initiated", "success"); onDone(); }} />
     </>
   );
 }
@@ -59,6 +78,7 @@ export function OrderDetailView({ id }: { id: string }) {
   const [note, setNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
   const [refund, setRefund] = useState(false);
+  const [walletReturn, setWalletReturn] = useState(false);
 
   if (isLoading) return <Skeleton className="h-96" />;
   if (error || !order) return <p role="alert" className="text-error">{(error as Error | undefined)?.message ?? "Order not found"}</p>;
@@ -118,6 +138,7 @@ export function OrderDetailView({ id }: { id: string }) {
           {order.prepaidDiscountPaise > 0 && <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Prepaid discount</td><td className="px-4 py-1 text-right text-success">−{formatINR(order.prepaidDiscountPaise / 100)}</td></tr>}
           <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Tax</td><td className="px-4 py-1 text-right">{formatINR(order.taxAmount)}</td></tr>
           <tr><td colSpan={5} className="px-4 py-2 text-right font-bold">Total</td><td className="px-4 py-2 text-right font-bold">{formatINR(order.totalAmount)}</td></tr>
+          {order.walletPaise > 0 && <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Paid with NutroPact Cash</td><td className="px-4 py-1 text-right">−{formatINR(order.walletPaise / 100)}</td></tr>}
           {order.advanceAmountPaise > 0 && <tr><td colSpan={5} className="px-4 py-1 text-right text-zinc-500">Advance paid online</td><td className="px-4 py-1 text-right">{formatINR(order.advanceAmountPaise / 100)}</td></tr>}
           {order.codAmountPaise > 0 && <tr data-testid="cod-due"><td colSpan={5} className="px-4 py-1 text-right font-semibold text-secondary">Collect on delivery</td><td className="px-4 py-1 text-right font-semibold">{formatINR(order.codAmountPaise / 100)}</td></tr>}</tfoot></table></section>
 
@@ -125,9 +146,10 @@ export function OrderDetailView({ id }: { id: string }) {
 
       <section className="card mt-4 p-4 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-secondary">Payment</h2>
-          <RequireRole role={ADMIN_ROLES}>{paid && <Button variant="danger" size="sm" onClick={() => setRefund(true)}>Issue Refund</Button>}</RequireRole></div>
-        <p className="mt-1 text-sm" data-testid="payment-method"><span className="text-zinc-500">Method: </span><span className="font-medium">{({ PREPAID: "Online (prepaid)", COD: "Cash on delivery", PARTIAL_COD: "Partial COD" } as const)[order.paymentMethod] ?? order.paymentMethod}</span>
+          <RequireRole role={ADMIN_ROLES}><div className="flex gap-2">{order.walletPaise > 0 && order.customer && <Button variant="outline" size="sm" onClick={() => setWalletReturn(true)}>Return wallet money</Button>}{paid && order.walletPaise / 100 < toNumber(order.totalAmount) && <Button variant="danger" size="sm" onClick={() => setRefund(true)}>Issue Refund</Button>}</div></RequireRole></div>
+        <p className="mt-1 text-sm" data-testid="payment-method"><span className="text-zinc-500">Method: </span><span className="font-medium">{({ PREPAID: "Online (prepaid)", COD: "Cash on delivery", PARTIAL_COD: "Partial COD", WALLET: "NutroPact Cash" } as const)[order.paymentMethod] ?? order.paymentMethod}</span>
           {order.paymentMethod === "PARTIAL_COD" && <> · advance {formatINR(order.advanceAmountPaise / 100)} · due {formatINR(order.codAmountPaise / 100)}</>}
+          {order.walletPaise > 0 && <span data-testid="wallet-paid"> · NutroPact Cash {formatINR(order.walletPaise / 100)} ({formatINR(order.walletCashPaise / 100)} cash + {formatINR(order.walletPromoPaise / 100)} promo)</span>}
           {order.paymentMethod === "COD" && <> · due {formatINR(order.codAmountPaise / 100)}{order.codFeePaise ? ` (incl. ${formatINR(order.codFeePaise / 100)} fee)` : ""}</>}</p>
         {payment ? <dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
           <div className="flex justify-between"><dt className="text-zinc-500">Provider</dt><dd>{payment.provider}</dd></div>
@@ -161,6 +183,7 @@ export function OrderDetailView({ id }: { id: string }) {
       <ConfirmDialog open={confirmStatus} onOpenChange={setConfirmStatus} destructive={nextStatus === "CANCELLED"} title={`Move order to ${statusLabel(nextStatus || "")}?`} confirmLabel="Update Status"
         description={nextStatus === "CANCELLED" ? "Cancelling releases reserved stock. If the order is paid, a refund is still required." : "The customer's order history is updated and this is recorded in the audit log."}
         onConfirm={async () => { const r = await updateOrderStatus(order.id, nextStatus as OrderStatus, statusNote); if (r.error) { addToast(r.error.message, "error"); return; } addToast("Status updated", "success"); setNextStatus(""); setStatusNote(""); await mutate(); }} />
+      {walletReturn && <WalletReturnModal order={order} onClose={() => setWalletReturn(false)} onDone={() => { setWalletReturn(false); void mutate(); }} />}
       {refund && <RefundModal order={order} onClose={() => setRefund(false)} onDone={() => { setRefund(false); void mutate(); }} />}
     </>
   );

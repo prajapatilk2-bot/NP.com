@@ -14,6 +14,7 @@ import { PaymentGatewayRegistry } from "./gateways/gateway.registry";
 import { PayuGateway } from "./gateways/payu.gateway";
 import { RazorpayGateway } from "./gateways/razorpay.gateway";
 import { TokenPaymentService } from "./token-payment.service";
+import { WalletCoreModule } from "../wallet/wallet-core.module";
 
-@Module({ imports: [RecommendationsModule, AutomationModule, InventoryModule, AdvertisingModule, IntegrationsModule, ShippingCoreModule], controllers: [PaymentsController, AdminPaymentsController], providers: [PaymentsService, RazorpayService, RazorpayGateway, CashfreeGateway, PayuGateway, CcavenueGateway, PaymentGatewayRegistry, TokenPaymentService], exports: [PaymentsService, RazorpayService, TokenPaymentService, PaymentGatewayRegistry] })
+@Module({ imports: [RecommendationsModule, AutomationModule, InventoryModule, AdvertisingModule, IntegrationsModule, ShippingCoreModule, WalletCoreModule], controllers: [PaymentsController, AdminPaymentsController], providers: [PaymentsService, RazorpayService, RazorpayGateway, CashfreeGateway, PayuGateway, CcavenueGateway, PaymentGatewayRegistry, TokenPaymentService], exports: [PaymentsService, RazorpayService, TokenPaymentService, PaymentGatewayRegistry] })
 export class PaymentsModule {}

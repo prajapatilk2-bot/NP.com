@@ -77,8 +77,10 @@ export class AuthService {
     const dobRaw = dto.customFields?.["dateOfBirth"];
     const dateOfBirth = typeof dobRaw === "string" && dobRaw ? new Date(dobRaw) : null;
     // Unique violations on email/phone surface as 409 through the Prisma filter.
+    // NutroPact Cash referral: remember who referred them (rewards are paid later, after their first delivered order).
+    const referrer = dto.referralCode ? await this.prisma.customer.findUnique({ where: { referralCode: dto.referralCode.toUpperCase() }, select: { id: true } }) : null;
     const customer = await this.prisma.customer.create({
-      data: { email: dto.email, phone: dto.phone, firstName: firstName || "Customer", lastName, passwordHash, marketingConsent: dto.marketingConsent === true, whatsappConsent: dto.whatsappConsent === true, metadata: toJson(metadata), ...(dateOfBirth ? { dateOfBirth } : {}) },
+      data: { ...(referrer ? { referredById: referrer.id } : {}), email: dto.email, phone: dto.phone, firstName: firstName || "Customer", lastName, passwordHash, marketingConsent: dto.marketingConsent === true, whatsappConsent: dto.whatsappConsent === true, metadata: toJson(metadata), ...(dateOfBirth ? { dateOfBirth } : {}) },
       select: CUSTOMER_PUBLIC_SELECT,
     });
     this.identity.linkInBackground(ctx.anonymousId, customer.id, "register");

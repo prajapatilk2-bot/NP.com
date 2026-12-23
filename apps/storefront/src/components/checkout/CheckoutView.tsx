@@ -66,12 +66,14 @@ export function CheckoutView() {
   // Payment options, their order, the primary (preselected) one and every amount come from the server quote (Payments & Delivery).
   const [method, setMethod] = useState<MethodCode | null>(null);
   const [speed, setSpeed] = useState<"STANDARD" | "EXPRESS">("STANDARD");
+  // NutroPact Cash is a toggle on top of the chosen method, not a method of its own. Amounts always come from the server quote.
+  const [useWallet, setUseWallet] = useState(false);
   const [pendingRef] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now())));
   // A paid token is kept so a failed order submission can be retried WITHOUT charging the customer again.
   const [token, setToken] = useState<Extract<TokenResult, { status: "paid" }> | null>(null);
-  const quoteKey = step >= 1 && cart?.id && (addressId || newAddress) ? ["quote", cart.id, cart.total, cart.itemCount, addressId, newAddress?.pincode, newAddress?.state, method, speed] : null;
+  const quoteKey = step >= 1 && cart?.id && (addressId || newAddress) ? ["quote", cart.id, cart.total, cart.itemCount, addressId, newAddress?.pincode, newAddress?.state, method, speed, useWallet] : null;
   const { data: quote, error: quoteError, mutate: requote, isValidating: quoting } = useSWR<CheckoutQuote>(quoteKey, async () => {
-    const r = await getQuote({ cartId: cart!.id!, ...(addressId ? { shippingAddressId: addressId } : { shippingAddress: newAddress! }), ...(method ? { paymentMethod: ORDER_METHOD[method] } : {}), deliverySpeed: speed });
+    const r = await getQuote({ cartId: cart!.id!, ...(addressId ? { shippingAddressId: addressId } : { shippingAddress: newAddress! }), ...(method ? { paymentMethod: ORDER_METHOD[method] } : {}), deliverySpeed: speed, ...(useWallet ? { useWallet: true } : {}) });
     if (r.error) throw new Error(r.error.message);
     return r.data;
   }, { keepPreviousData: true, revalidateOnFocus: false });
@@ -107,12 +109,16 @@ export function CheckoutView() {
   const addrBody = () => (addressId ? { shippingAddressId: addressId, billingAddressId: addressId } : { shippingAddress: newAddress!, billingAddress: newAddress! });
   // Default: the method the server priced (the primary one when eligible); a choice that became ineligible falls back to it.
   const quoted = quote?.methods ?? [];
-  const chosenMethod: MethodCode = (method && quoted.find((m) => m.code === method)?.eligible ? method : null) ?? quote?.breakdown.method ?? "ONLINE";
+  const wq = quote?.wallet ?? null;
+  const walletOn = useWallet && !!wq?.usable;
+  const coversAll = walletOn && !!wq?.coversAll;
+  const quotedMethod = quote?.breakdown.method === "WALLET" ? null : (quote?.breakdown.method as MethodCode | undefined);
+  const chosenMethod: MethodCode = (method && quoted.find((m) => m.code === method)?.eligible ? method : null) ?? quotedMethod ?? quoted.find((m) => m.eligible)?.code ?? "ONLINE";
   const chosenQuote = quoted.find((m) => m.code === chosenMethod);
   useEffect(() => { if (method && quote && !quoted.find((m) => m.code === method)?.eligible) setMethod(null); }, [quote]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (quote && speed === "EXPRESS" && !quote.delivery.expressAvailable) setSpeed("STANDARD"); }, [quote, speed]);
   /** The server re-prices at order time; if it disagrees (method no longer allowed, advance changed) refresh the figures. */
-  const priceChanged = (code?: string) => code === "PAYMENT_METHOD_UNAVAILABLE" || code === "TOKEN_MISMATCH";
+  const priceChanged = (code?: string) => code === "PAYMENT_METHOD_UNAVAILABLE" || code === "TOKEN_MISMATCH" || code === "WALLET_BALANCE_CHANGED" || code === "WALLET_INSUFFICIENT" || code === "WALLET_UNAVAILABLE";
 
   /** COD and partial COD: the order is created in one call; there is no further payment step on our side. */
   const placeCod = async (m: "COD" | "PARTIAL_COD") => {
@@ -122,12 +128,12 @@ export function CheckoutView() {
       if (!chosenQuote?.payNowPaise) { setError("Please wait for the amounts to load."); return; }
       const a = chosen ?? newAddress;
       const r = await payToken({ pendingRef, amount: chosenQuote.payNowPaise / 100, cartId: cart.id, contact: { name: a ? `${a.firstName} ${a.lastName}`.trim() : undefined, email: user?.email, phone: orderPhone || undefined },
-        address: addressId ? { shippingAddressId: addressId } : { shippingAddress: newAddress! }, deliverySpeed: speed,
+        address: addressId ? { shippingAddressId: addressId } : { shippingAddress: newAddress! }, deliverySpeed: speed, useWallet: walletOn,
         beforeRedirect: () => sessionStorage.setItem(RETURN_KEY, JSON.stringify({ addressId, newAddress })) }, user);
       if (r.status !== "paid") { setError(r.message); if (r.status === "error") void requote(); return; }
       t = r; setToken(r);
     }
-    const r = await createOrder({ cartId: cart.id, ...addrBody(), paymentMethod: m, deliverySpeed: speed, ...(m === "PARTIAL_COD" && t ? { tokenAmount: t.tokenAmount, tokenOrderId: t.tokenOrderId, ...(t.tokenPaymentId ? { tokenPaymentId: t.tokenPaymentId } : {}), ...(t.tokenSignature ? { tokenSignature: t.tokenSignature } : {}) } : {}) });
+    const r = await createOrder({ cartId: cart.id, ...addrBody(), paymentMethod: m, deliverySpeed: speed, ...(walletOn ? { useWallet: true } : {}), ...(m === "PARTIAL_COD" && t ? { tokenAmount: t.tokenAmount, tokenOrderId: t.tokenOrderId, ...(t.tokenPaymentId ? { tokenPaymentId: t.tokenPaymentId } : {}), ...(t.tokenSignature ? { tokenSignature: t.tokenSignature } : {}) } : {}) });
     if (r.error) { if (priceChanged(r.error.code)) void requote(); setError(m === "PARTIAL_COD" ? `${r.error.message} Your payment is safe — press the button again to retry, or contact support.` : r.error.message); return; }
     await refresh();
     router.replace(`/checkout/success/${r.data.orderNumber}`);
@@ -139,10 +145,16 @@ export function CheckoutView() {
     setError(null);
     setPlacing(true);
     try {
+      if (!order && coversAll) {
+        if (!cart?.id) { setError("Your cart could not be found."); return; }
+        const r = await createOrder({ cartId: cart.id, ...addrBody(), paymentMethod: "WALLET", useWallet: true, deliverySpeed: speed });
+        if (r.error) { if (priceChanged(r.error.code)) void requote(); setError(r.error.message); return; }
+        await refresh(); router.replace(`/checkout/success/${r.data.orderNumber}`); return;
+      }
       if (!order && (token || chosenMethod !== "ONLINE")) { await placeCod(token ? "PARTIAL_COD" : chosenMethod === "COD" ? "COD" : "PARTIAL_COD"); return; }
       if (order) { await payNow(order); return; }
       if (!cart?.id) { setError("Your cart could not be found."); return; }
-      const r = await createOrder({ cartId: cart.id, ...addrBody(), paymentMethod: "PREPAID", deliverySpeed: speed });
+      const r = await createOrder({ cartId: cart.id, ...addrBody(), paymentMethod: "PREPAID", deliverySpeed: speed, ...(walletOn ? { useWallet: true } : {}) });
       if (r.error) { if (priceChanged(r.error.code)) void requote(); setError(r.error.message); return; }
       setOrder(r.data);
       await payNow(r.data);
@@ -221,14 +233,26 @@ export function CheckoutView() {
                       ))}
                     </fieldset>
                   )}
-                  <fieldset className="space-y-3" aria-label="Payment method" data-testid="payment-methods">
+                  {wq && wq.usable && wq.balancePaise > 0 && !token && (
+                    <label className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4", useWallet ? "border-primary bg-primary/5" : "border-zinc-200")} data-testid="use-wallet">
+                      <input type="checkbox" className="mt-1 h-4 w-4 accent-primary" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
+                      <span className="min-w-0 flex-1"><span className="block font-semibold">Use {wq.label}</span>
+                        <span className="block text-sm text-zinc-600">Balance {inr(wq.balancePaise)}{wq.promoPaise > 0 ? ` (${inr(wq.cashPaise)} cash + ${inr(wq.promoPaise)} promo)` : ""}</span>
+                        {useWallet && wq.appliedPaise > 0 && <span className="mt-0.5 block text-sm font-semibold text-success" data-testid="wallet-applied">{inr(wq.appliedPaise)} will be paid from your wallet{wq.coversAll ? " — nothing left to pay" : ""}</span>}
+                        {useWallet && quoted.some((m) => m.eligible && m.code !== "ONLINE" && (m.walletPaise ?? 0) === 0) && !wq.allowWithCod && <span className="block text-xs text-zinc-500">Cash on delivery can&apos;t be combined with {wq.label}.</span>}</span>
+                    </label>
+                  )}
+                  {wq && !wq.usable && wq.reason && wq.reason !== "Not available" && wq.reason !== "No balance yet" && <p className="text-xs text-zinc-500" data-testid="wallet-reason">{wq.reason}</p>}
+                  {coversAll ? <p className="rounded-2xl border-2 border-primary bg-primary/5 p-4 text-sm font-semibold text-secondary" data-testid="wallet-covers-all">Your {wq!.label} pays for this whole order. No other payment needed.</p> : null}
+                  <fieldset className={cn("space-y-3", coversAll && "hidden")} aria-label="Payment method" data-testid="payment-methods">
                     {!quote && !quoteError && <Skeleton className="h-20 w-full rounded-2xl" />}
                     {quoteError && !quote && <p role="alert" className="text-sm text-error">{(quoteError as Error).message} <button type="button" className="underline" onClick={() => requote()}>Try again</button></p>}
                     {quoted.map((m) => {
                       const on = chosenMethod === m.code;
+                      const w = walletOn ? (m.walletPaise ?? 0) : 0;
                       const sub = m.code === "PARTIAL_COD" ? `Pay ${inr(m.payNowPaise)} now · ${inr(m.dueOnDeliveryPaise)} on delivery`
-                        : m.code === "COD" ? `${inr(m.totalPaise)} on delivery${m.feePaise ? ` · includes ${inr(m.feePaise)} ${m.feeLabel ?? "COD handling fee"}` : ""}`
-                        : `${inr(m.totalPaise)} now${m.savingPaise ? ` · you save ${inr(m.savingPaise)}` : ""}`;
+                        : m.code === "COD" ? `${inr(m.dueOnDeliveryPaise)} on delivery${m.feePaise ? ` · includes ${inr(m.feePaise)} ${m.feeLabel ?? "COD handling fee"}` : ""}`
+                        : `${inr(m.payNowPaise)} now${m.savingPaise ? ` · you save ${inr(m.savingPaise)}` : ""}`;
                       return (
                         <label key={m.code} data-testid={`pm-${m.code}`} className={cn("relative flex items-start gap-3 rounded-2xl border-2 p-4", m.eligible ? "cursor-pointer" : "cursor-not-allowed opacity-60", on && m.eligible ? "border-primary bg-primary/5" : "border-zinc-200")}>
                           {m.isPrimary && m.eligible && <span className="absolute -top-2.5 right-4 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">Recommended</span>}
@@ -238,6 +262,7 @@ export function CheckoutView() {
                             <span className="block font-semibold">{m.label}</span>
                             {m.description && <span className="block text-sm text-zinc-600">{m.description.replace(/₹?\{amount\}/g, inr(m.payNowPaise))}</span>}
                             <span className={cn("mt-0.5 block text-sm", m.eligible ? "text-zinc-700" : "text-error")}>{m.eligible ? sub : m.reason ?? "Not available for this order"}</span>
+                            {m.eligible && w > 0 && <span className="block text-xs text-zinc-500">after {inr(w)} from {wq?.label}</span>}
                             {m.eligible && m.code === "ONLINE" && m.savingPaise > 0 && <span className="mt-1 inline-block rounded-full bg-success/10 px-2 py-0.5 text-xs font-semibold text-success">Save {inr(m.savingPaise)} by paying online</span>}
                           </span>
                         </label>
@@ -251,8 +276,8 @@ export function CheckoutView() {
               {error && <p role="alert" className="rounded-xl bg-error/10 p-3 text-sm text-error">{error}</p>}
               <div className="flex gap-3">
                 {!order && <Button variant="outline" onClick={() => goto(1)} disabled={busy || !!token}>Back</Button>}
-                <Button size="lg" loading={busy} disabled={busy || (!order && !token && (!chosenQuote?.eligible || quoting))} onClick={place} data-testid="place-order">
-                  {order ? "Retry payment" : token ? "Place order" : !chosenQuote ? "Loading…" : chosenMethod === "PARTIAL_COD" ? `Pay ${inr(chosenQuote.payNowPaise)} & place order` : chosenMethod === "COD" ? `Place order · ${inr(chosenQuote.totalPaise)} on delivery` : `Pay ${inr(chosenQuote.totalPaise)}`}
+                <Button size="lg" loading={busy} disabled={busy || (!order && !token && ((!chosenQuote?.eligible && !coversAll) || quoting))} onClick={place} data-testid="place-order">
+                  {order ? "Retry payment" : token ? "Place order" : coversAll ? `Place order · paid with ${wq!.label}` : !chosenQuote ? "Loading…" : chosenMethod === "PARTIAL_COD" ? `Pay ${inr(chosenQuote.payNowPaise)} & place order` : chosenMethod === "COD" ? `Place order · ${inr(chosenQuote.dueOnDeliveryPaise)} on delivery` : `Pay ${inr(chosenQuote.payNowPaise)}`}
                 </Button>
               </div>
               {order && <p className="text-xs text-zinc-500">Order {order.orderNumber} is created and awaiting payment. You can also find it under <Link href="/account/orders" className="underline">your orders</Link>.</p>}

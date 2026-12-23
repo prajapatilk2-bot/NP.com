@@ -41,6 +41,9 @@ export class RegisterDto {
   @ApiPropertyOptional({ description: "Answers to the admin-designed extra signup fields: { <fieldId>: value }. Unknown ids are dropped; required fields are enforced against the live form." })
   @IsOptional() @IsObject()
   customFields?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ description: "A friend's NutroPact Cash referral code (unknown codes are ignored)" }) @IsOptional() @Transform(trim) @Matches(/^[A-Za-z0-9]{4,20}$/, { message: "referralCode must be 4-20 letters or digits" })
+  referralCode?: string;
 }
 
 export class VerifyEmailDto {

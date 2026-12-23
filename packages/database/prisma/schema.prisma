@@ -144,19 +144,19 @@ model Product {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  reviews          ProductReview[]
-  testimonials     Testimonial[]
-  variants         ProductVariant[]
-  images           ProductImage[]
-  categoryMaps     ProductCategoryMap[]
-  orderItems       OrderItem[]
-  cartItems        CartItem[]
-  wishlistItems    WishlistItem[]
-  visitorEvents    VisitorEvent[]
-  adCreatives      AdCreative[]
-  recoTargets      ProductRecommendationScore[] @relation("RecoTarget")
+  reviews             ProductReview[]
+  testimonials        Testimonial[]
+  variants            ProductVariant[]
+  images              ProductImage[]
+  categoryMaps        ProductCategoryMap[]
+  orderItems          OrderItem[]
+  cartItems           CartItem[]
+  wishlistItems       WishlistItem[]
+  visitorEvents       VisitorEvent[]
+  adCreatives         AdCreative[]
+  recoTargets         ProductRecommendationScore[] @relation("RecoTarget")
   birthdayBundleItems BirthdayBundleItem[]
-  sections         ProductSection[]
+  sections            ProductSection[]
 
   @@index([slug])
   @@index([isActive])
@@ -165,28 +165,28 @@ model Product {
 }
 
 model ProductVariant {
-  id                 String     @id @default(cuid())
-  productId          String
-  name               String
-  sku                String     @unique
-  barcode            String?
-  price              Decimal    @db.Decimal(12, 2)
-  comparePrice       Decimal?   @db.Decimal(12, 2)
-  costPrice          Decimal?   @db.Decimal(12, 2)
-  weight             Decimal?   @db.Decimal(8, 3)
-  weightUnit         WeightUnit @default(G)
-  attributes         Json       @default("{}")
-  isActive           Boolean    @default(true)
-  lowStockThreshold  Int        @default(5)
-  createdAt          DateTime   @default(now())
-  updatedAt          DateTime   @updatedAt
+  id                String     @id @default(cuid())
+  productId         String
+  name              String
+  sku               String     @unique
+  barcode           String?
+  price             Decimal    @db.Decimal(12, 2)
+  comparePrice      Decimal?   @db.Decimal(12, 2)
+  costPrice         Decimal?   @db.Decimal(12, 2)
+  weight            Decimal?   @db.Decimal(8, 3)
+  weightUnit        WeightUnit @default(G)
+  attributes        Json       @default("{}")
+  isActive          Boolean    @default(true)
+  lowStockThreshold Int        @default(5)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
 
-  product      Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
-  images       ProductImage[]
-  inventory    Inventory[]
-  orderItems   OrderItem[]
-  cartItems    CartItem[]
-  bundleItems  BundleItem[]
+  product     Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  images      ProductImage[]
+  inventory   Inventory[]
+  orderItems  OrderItem[]
+  cartItems   CartItem[]
+  bundleItems BundleItem[]
 
   @@index([productId])
   @@index([sku])
@@ -211,8 +211,8 @@ model ProductImage {
 }
 
 model ProductCategory {
-  id              String  @id @default(cuid())
-  slug            String  @unique
+  id              String   @id @default(cuid())
+  slug            String   @unique
   name            String
   description     String?
   parentId        String?
@@ -222,14 +222,14 @@ model ProductCategory {
   metaDescription String?
   ogImage         String?
   faqItems        Json?
-  sortOrder       Int     @default(0)
-  isActive        Boolean @default(true)
+  sortOrder       Int      @default(0)
+  isActive        Boolean  @default(true)
   updatedAt       DateTime @default(now()) @updatedAt
 
-  parent       ProductCategory?    @relation("CategoryTree", fields: [parentId], references: [id])
-  children     ProductCategory[]   @relation("CategoryTree")
-  productMaps  ProductCategoryMap[]
-  imageMedia   Media?              @relation("ProductCategoryMedia", fields: [imageMediaId], references: [id], onDelete: SetNull)
+  parent      ProductCategory?     @relation("CategoryTree", fields: [parentId], references: [id])
+  children    ProductCategory[]    @relation("CategoryTree")
+  productMaps ProductCategoryMap[]
+  imageMedia  Media?               @relation("ProductCategoryMedia", fields: [imageMediaId], references: [id], onDelete: SetNull)
 
   @@index([slug])
   @@index([parentId])
@@ -250,22 +250,22 @@ model ProductCategoryMap {
 // ─── DOMAIN: INVENTORY ───────────────────────────────────────────────────────
 
 model Warehouse {
-  id        String      @id @default(cuid())
+  id        String   @id @default(cuid())
   name      String
-  address   Json        @default("{}")
-  isActive  Boolean     @default(true)
-  createdAt DateTime    @default(now())
+  address   Json     @default("{}")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
 
   inventory Inventory[]
 }
 
 model Inventory {
-  id                String   @id @default(cuid())
-  variantId         String
-  warehouseId       String
-  quantity          Int      @default(0)
-  reservedQuantity  Int      @default(0)
-  updatedAt         DateTime @updatedAt
+  id               String   @id @default(cuid())
+  variantId        String
+  warehouseId      String
+  quantity         Int      @default(0)
+  reservedQuantity Int      @default(0)
+  updatedAt        DateTime @updatedAt
 
   variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
   warehouse Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
@@ -278,19 +278,19 @@ model Inventory {
 // ─── DOMAIN: CUSTOMERS ───────────────────────────────────────────────────────
 
 model Customer {
-  id               String   @id @default(cuid())
-  email            String   @unique
-  phone            String?  @unique
-  firstName        String
-  lastName         String
-  passwordHash     String
-  isEmailVerified  Boolean  @default(false)
-  isPhoneVerified  Boolean  @default(false)
-  isActive         Boolean  @default(true)
-  marketingConsent Boolean  @default(false)
-  whatsappConsent  Boolean  @default(false)
-  dateOfBirth      DateTime?
-  metadata         Json     @default("{}")
+  id                   String    @id @default(cuid())
+  email                String    @unique
+  phone                String?   @unique
+  firstName            String
+  lastName             String
+  passwordHash         String
+  isEmailVerified      Boolean   @default(false)
+  isPhoneVerified      Boolean   @default(false)
+  isActive             Boolean   @default(true)
+  marketingConsent     Boolean   @default(false)
+  whatsappConsent      Boolean   @default(false)
+  dateOfBirth          DateTime?
+  metadata             Json      @default("{}")
   /// Predictive analytics (recomputed nightly): churn risk 0-100 (100 = highest), predicted lifetime value in INR, RFM inputs and segment.
   churnScore           Float?
   predictedLtv         Float?
@@ -299,26 +299,32 @@ model Customer {
   rfmMonetary          Float?
   rfmSegment           String?
   predictiveComputedAt DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
-  sessions       CustomerSession[]
-  addresses      CustomerAddress[]
-  orders         Order[]
-  reviews        ProductReview[]
-  carts          Cart[]
-  wishlistItems  WishlistItem[]
-  couponUsages   CouponUsage[]
-  visitorEvents  VisitorEvent[]
-  visitorSessions    VisitorSession[]
-  identityLinks      IdentityLink[]
-  segmentMemberships CustomerSegmentMembership[]
-  campaignExclusions CampaignExclusion[]
+  sessions            CustomerSession[]
+  addresses           CustomerAddress[]
+  orders              Order[]
+  reviews             ProductReview[]
+  carts               Cart[]
+  wishlistItems       WishlistItem[]
+  couponUsages        CouponUsage[]
+  visitorEvents       VisitorEvent[]
+  visitorSessions     VisitorSession[]
+  identityLinks       IdentityLink[]
+  segmentMemberships  CustomerSegmentMembership[]
+  campaignExclusions  CampaignExclusion[]
   campaignImpressions CampaignImpressionLog[]
   consentRecords      ConsentRecord[]
   whatsappMessages    WhatsAppMessage[]
   workflowEnrollments WorkflowEnrollment[]
   birthdayGiftOrders  BirthdayGiftOrder[]
+  /// NutroPact Cash: this customer's shareable referral code, and who referred them (set once, at signup).
+  referralCode        String?                     @unique
+  referredById        String?
+  referredBy          Customer?                   @relation("CustomerReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals           Customer[]                  @relation("CustomerReferrals")
+  wallet              Wallet?
 
   @@index([email])
   @@index([phone])
@@ -378,14 +384,14 @@ model WishlistItem {
 // ─── DOMAIN: CART ────────────────────────────────────────────────────────────
 
 model Cart {
-  id          String    @id @default(cuid())
-  customerId  String?
-  guestToken  String?   @unique
-  expiresAt   DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id         String    @id @default(cuid())
+  customerId String?
+  guestToken String?   @unique
+  expiresAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
-  customer Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customer Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items    CartItem[]
   bundles  CartBundle[]
 
@@ -395,14 +401,14 @@ model Cart {
 }
 
 model CartItem {
-  id          String   @id @default(cuid())
-  cartId      String
-  productId   String
-  variantId   String
-  quantity    Int
-  priceAtAdd  Decimal  @db.Decimal(12, 2)
-  metadata    Json     @default("{}")
-  addedAt     DateTime @default(now())
+  id         String   @id @default(cuid())
+  cartId     String
+  productId  String
+  variantId  String
+  quantity   Int
+  priceAtAdd Decimal  @db.Decimal(12, 2)
+  metadata   Json     @default("{}")
+  addedAt    DateTime @default(now())
 
   cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
   product Product        @relation(fields: [productId], references: [id])
@@ -415,58 +421,62 @@ model CartItem {
 // ─── DOMAIN: ORDERS ──────────────────────────────────────────────────────────
 
 model Order {
-  id                String            @id @default(cuid())
-  orderNumber       String            @unique
-  customerId        String?
-  guestEmail        String?
-  guestPhone        String?
-  status            OrderStatus       @default(PENDING)
-  paymentStatus     PaymentStatus     @default(PENDING)
-  fulfillmentStatus FulfillmentStatus @default(UNFULFILLED)
-  subtotal          Decimal           @db.Decimal(12, 2)
-  discountAmount    Decimal           @default(0) @db.Decimal(12, 2)
-  shippingAmount    Decimal           @default(0) @db.Decimal(12, 2)
-  taxAmount         Decimal           @default(0) @db.Decimal(12, 2)
-  totalAmount       Decimal           @db.Decimal(12, 2)
-  currency          String            @default("INR")
-  notes             String?
-  shippingAddress   Json
-  billingAddress    Json
-  metadata          Json              @default("{}")
+  id                   String            @id @default(cuid())
+  orderNumber          String            @unique
+  customerId           String?
+  guestEmail           String?
+  guestPhone           String?
+  status               OrderStatus       @default(PENDING)
+  paymentStatus        PaymentStatus     @default(PENDING)
+  fulfillmentStatus    FulfillmentStatus @default(UNFULFILLED)
+  subtotal             Decimal           @db.Decimal(12, 2)
+  discountAmount       Decimal           @default(0) @db.Decimal(12, 2)
+  shippingAmount       Decimal           @default(0) @db.Decimal(12, 2)
+  taxAmount            Decimal           @default(0) @db.Decimal(12, 2)
+  totalAmount          Decimal           @db.Decimal(12, 2)
+  currency             String            @default("INR")
+  notes                String?
+  shippingAddress      Json
+  billingAddress       Json
+  metadata             Json              @default("{}")
   /// PREPAID (Razorpay), COD (full cash on delivery) or PARTIAL_COD (token paid upfront, rest on delivery).
-  paymentMethod     String            @default("PREPAID")
+  paymentMethod        String            @default("PREPAID")
   /// Integer paise (PricingService). COD handling fee included in totalAmount.
-  codFeePaise          Int            @default(0)
+  codFeePaise          Int               @default(0)
   /// Integer paise. Prepaid saving subtracted in totalAmount (kept apart from promotion/coupon discountAmount).
-  prepaidDiscountPaise Int            @default(0)
+  prepaidDiscountPaise Int               @default(0)
   /// Integer paise paid online before dispatch (partial COD advance; 0 for full COD).
-  advanceAmountPaise   Int            @default(0)
+  advanceAmountPaise   Int               @default(0)
   /// Integer paise the courier collects on delivery. This, and only this, is sent to Shiprocket as the COD amount.
-  codAmountPaise       Int            @default(0)
+  codAmountPaise       Int               @default(0)
   /// STANDARD | EXPRESS
-  deliverySpeed        String         @default("STANDARD")
+  deliverySpeed        String            @default("STANDARD")
+  /// Integer paise paid from NutroPact Cash (cash + promo); the gateway / courier only ever see totalAmount minus this.
+  walletPaise          Int               @default(0)
+  walletCashPaise      Int               @default(0)
+  walletPromoPaise     Int               @default(0)
   /// Full PricingService breakdown at order time (what the customer saw), for the admin view and invoices.
   pricing              Json?
-  orderType         String            @default("STANDARD")
-  utmSource         String?
-  utmMedium         String?
-  utmCampaign       String?
-  utmContent        String?
-  utmTerm           String?
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  orderType            String            @default("STANDARD")
+  utmSource            String?
+  utmMedium            String?
+  utmCampaign          String?
+  utmContent           String?
+  utmTerm              String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
 
   shipment          Shipment?
   codConfirmation   CodConfirmation?
   partialCodPayment PartialCodPayment?
-  customer      Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  items         OrderItem[]
-  payments      Payment[]
-  refunds       Refund[]
-  statusHistory OrderStatusHistory[]
-  attribution   ConversionAttribution?
-  couponUsages  CouponUsage[]
-  reviews       ProductReview[]
+  customer          Customer?              @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items             OrderItem[]
+  payments          Payment[]
+  refunds           Refund[]
+  statusHistory     OrderStatusHistory[]
+  attribution       ConversionAttribution?
+  couponUsages      CouponUsage[]
+  reviews           ProductReview[]
 
   @@index([orderNumber])
   @@index([customerId])
@@ -499,13 +509,13 @@ model OrderItem {
 }
 
 model OrderStatusHistory {
-  id         String      @id @default(cuid())
+  id         String       @id @default(cuid())
   orderId    String
   fromStatus OrderStatus?
   toStatus   OrderStatus
   note       String?
   createdBy  String?
-  createdAt  DateTime    @default(now())
+  createdAt  DateTime     @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -560,23 +570,23 @@ model Refund {
 // ─── DOMAIN: DISCOUNTS ───────────────────────────────────────────────────────
 
 model Coupon {
-  id                   String     @id @default(cuid())
-  code                 String     @unique
-  name                 String
-  type                 CouponType
-  value                Decimal    @db.Decimal(12, 2)
-  minimumOrderAmount   Decimal?   @db.Decimal(12, 2)
-  maximumDiscountAmount Decimal?  @db.Decimal(12, 2)
-  usageLimit           Int?
-  usedCount            Int        @default(0)
-  perCustomerLimit     Int?
-  isActive             Boolean    @default(true)
-  startsAt             DateTime?
-  endsAt               DateTime?
-  applicableProducts   String[]
-  applicableCategories String[]
-  createdAt            DateTime   @default(now())
-  updatedAt            DateTime   @updatedAt
+  id                    String     @id @default(cuid())
+  code                  String     @unique
+  name                  String
+  type                  CouponType
+  value                 Decimal    @db.Decimal(12, 2)
+  minimumOrderAmount    Decimal?   @db.Decimal(12, 2)
+  maximumDiscountAmount Decimal?   @db.Decimal(12, 2)
+  usageLimit            Int?
+  usedCount             Int        @default(0)
+  perCustomerLimit      Int?
+  isActive              Boolean    @default(true)
+  startsAt              DateTime?
+  endsAt                DateTime?
+  applicableProducts    String[]
+  applicableCategories  String[]
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
 
   usages CouponUsage[]
 
@@ -620,7 +630,7 @@ model CmsPage {
 }
 
 model Banner {
-  id                 String    @id @default(cuid())
+  id                 String           @id @default(cuid())
   name               String
   imageUrl           String
   mobileImageUrl     String?
@@ -631,17 +641,17 @@ model Banner {
   tabletImageMediaId String?
   linkUrl            String?
   altText            String?
-  isActive           Boolean   @default(true)
-  sortOrder          Int       @default(0)
+  isActive           Boolean          @default(true)
+  sortOrder          Int              @default(0)
   startsAt           DateTime?
   endsAt             DateTime?
-  createdAt          DateTime  @default(now())
+  createdAt          DateTime         @default(now())
   /// When set, only visitors in this segment see the banner (null = everyone).
-  targetSegmentId String?
-  targetSegment   CustomerSegment? @relation(fields: [targetSegmentId], references: [id], onDelete: SetNull)
-  imageMedia      Media?           @relation("BannerImageMedia", fields: [imageMediaId], references: [id], onDelete: SetNull)
-  mobileImageMedia Media?          @relation("BannerMobileImageMedia", fields: [mobileImageMediaId], references: [id], onDelete: SetNull)
-  tabletImageMedia Media?          @relation("BannerTabletImageMedia", fields: [tabletImageMediaId], references: [id], onDelete: SetNull)
+  targetSegmentId    String?
+  targetSegment      CustomerSegment? @relation(fields: [targetSegmentId], references: [id], onDelete: SetNull)
+  imageMedia         Media?           @relation("BannerImageMedia", fields: [imageMediaId], references: [id], onDelete: SetNull)
+  mobileImageMedia   Media?           @relation("BannerMobileImageMedia", fields: [mobileImageMediaId], references: [id], onDelete: SetNull)
+  tabletImageMedia   Media?           @relation("BannerTabletImageMedia", fields: [tabletImageMediaId], references: [id], onDelete: SetNull)
 
   @@index([isActive])
   @@index([sortOrder])
@@ -910,10 +920,10 @@ model AdCreative {
 
   platforms AdPlatform[]
 
-  isActive  Boolean   @default(true)
-  priority  Int       @default(50) // 1-100, higher = preferred
-  startsAt  DateTime?
-  endsAt    DateTime?
+  isActive Boolean   @default(true)
+  priority Int       @default(50) // 1-100, higher = preferred
+  startsAt DateTime?
+  endsAt   DateTime?
 
   // Performance: maintained by the tracking / attribution code, never edited by hand.
   impressions Int     @default(0)
@@ -941,8 +951,8 @@ model AdCampaign {
   objective CampaignObjective
   status    CampaignStatus    @default(DRAFT)
 
-  segmentId    String?
-  audienceRules Json   @default("{}")
+  segmentId     String?
+  audienceRules Json    @default("{}")
 
   dailyBudget Decimal? @db.Decimal(12, 2)
   totalBudget Decimal? @db.Decimal(12, 2)
@@ -968,7 +978,7 @@ model AdCampaign {
   googleCampaignId String?
   tiktokCampaignId String?
   /// Platform campaign ids, e.g. { "meta": "123", "google": "456", "tiktok": "789", "pinterest": "321" }. Joins ad spend (platform ids) to this campaign.
-  externalIds      Json   @default("{}")
+  externalIds      Json    @default("{}")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1106,7 +1116,6 @@ model IntegrationEventLog {
   @@index([eventId])
   @@index([createdAt])
 }
-
 
 // ─── Phase 3 Step 10: consent, WhatsApp, automation ───────────────────────────
 
@@ -1284,7 +1293,6 @@ model WorkflowStepLog {
   @@index([enrollmentId])
 }
 
-
 // ─── Phase 4 Step 11: personalisation ─────────────────────────────────────────
 
 model ProductRecommendationScore {
@@ -1321,7 +1329,6 @@ model RecommendationClick {
   @@index([customerId, converted])
   @@index([anonymousId, converted])
 }
-
 
 // ── Shipping automation ────────────────────────────────────────────────────
 
@@ -1404,70 +1411,70 @@ model ShippingProvider {
 }
 
 model ShippingZone {
-  id              String           @id @default(cuid())
-  name            String
-  zoneType        ShippingZoneType
+  id                  String           @id @default(cuid())
+  name                String
+  zoneType            ShippingZoneType
   /// Optional range; a zone can instead (or also) match explicit pincodes or whole states.
-  pincodeFrom     String?
-  pincodeTo       String?
-  maxDeliveryDays Int
+  pincodeFrom         String?
+  pincodeTo           String?
+  maxDeliveryDays     Int
   /// Explicit 6-digit pincodes (CSV import fills this).
-  pincodes        String[]         @default([])
+  pincodes            String[]         @default([])
   /// State names, matched case-insensitively against the address state.
-  states          String[]         @default([])
-  isActive        Boolean          @default(true)
+  states              String[]         @default([])
+  isActive            Boolean          @default(true)
   /// Higher wins when several zones match.
-  priority        Int              @default(0)
+  priority            Int              @default(0)
   /// Integer paise. null = use the global delivery rule.
   standardChargePaise Int?
   expressChargePaise  Int?
   /// Integer paise. Order value (after discounts) from which standard delivery is free in this zone.
-  freeAbovePaise  Int?
-  etaText         String?
-  expressEtaText  String?
-  codAvailable    Boolean          @default(true)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  freeAbovePaise      Int?
+  etaText             String?
+  expressEtaText      String?
+  codAvailable        Boolean          @default(true)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   @@index([pincodeFrom, pincodeTo])
   @@index([isActive, priority])
 }
 
 model Shipment {
-  id                    String             @id @default(cuid())
-  orderId               String             @unique
-  order                 Order              @relation(fields: [orderId], references: [id])
+  id          String             @id @default(cuid())
+  orderId     String             @unique
+  order       Order              @relation(fields: [orderId], references: [id])
   /// Optional: the shipment record is created at the packaging stage, before a courier/provider has been chosen.
-  providerId            String?
-  provider              ShippingProvider?  @relation(fields: [providerId], references: [id])
-  packagingId           String?
-  packaging             PackagingMaterial? @relation(fields: [packagingId], references: [id])
+  providerId  String?
+  provider    ShippingProvider?  @relation(fields: [providerId], references: [id])
+  packagingId String?
+  packaging   PackagingMaterial? @relation(fields: [packagingId], references: [id])
 
-  awb                   String?
-  courierName           String?
-  courierCode           String?
-  providerShipmentId    String?
-  labelUrl              String?
-  invoiceUrl            String?
-  trackingUrl           String?
+  awb                String?
+  courierName        String?
+  courierCode        String?
+  providerShipmentId String?
+  labelUrl           String?
+  invoiceUrl         String?
+  trackingUrl        String?
 
-  totalWeightGrams      Float?
-  declaredValue         Float?
+  totalWeightGrams Float?
+  declaredValue    Float?
 
-  status                ShipmentStatus     @default(PENDING_VERIFICATION)
-  needsManualPackaging  Boolean            @default(false)
-  verifiedAt            DateTime?
-  verifiedBy            String?
-  handedToCourierAt     DateTime?
-  deliveredAt           DateTime?
+  status               ShipmentStatus @default(PENDING_VERIFICATION)
+  needsManualPackaging Boolean        @default(false)
+  verifiedAt           DateTime?
+  verifiedBy           String?
+  handedToCourierAt    DateTime?
+  deliveredAt          DateTime?
   /// Set once RTO stock has been added back to inventory (guards against double restocking).
-  restockedAt           DateTime?
+  restockedAt          DateTime?
 
   estimatedDeliveryDate DateTime?
   providerResponse      Json?
 
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   ndrRecords     NdrRecord[]
   trackingEvents ShipmentTracking[]
@@ -1684,12 +1691,14 @@ enum TestimonialType {
   VIDEO
   MIXED
 }
+
 enum TestimonialSource {
   MANUAL
   GOOGLE
   CSV_IMPORT
   PRODUCT_REVIEW
 }
+
 enum TestimonialStatus {
   PENDING
   APPROVED
@@ -1697,39 +1706,39 @@ enum TestimonialStatus {
 }
 
 model Testimonial {
-  id                 String            @id @default(cuid())
-  type               TestimonialType   @default(WRITTEN)
-  source             TestimonialSource @default(MANUAL)
-  status             TestimonialStatus @default(PENDING)
+  id     String            @id @default(cuid())
+  type   TestimonialType   @default(WRITTEN)
+  source TestimonialSource @default(MANUAL)
+  status TestimonialStatus @default(PENDING)
 
-  customerName       String
-  customerHandle     String?
-  customerLocation   String?
-  customerAvatarUrl  String?
+  customerName      String
+  customerHandle    String?
+  customerLocation  String?
+  customerAvatarUrl String?
 
-  rating             Int
-  title              String?
-  body               String?           @db.Text
-  imageUrls          String[]
-  videoUrl           String?
-  videoThumbnailUrl  String?
+  rating            Int
+  title             String?
+  body              String?  @db.Text
+  imageUrls         String[]
+  videoUrl          String?
+  videoThumbnailUrl String?
 
-  productId          String?
-  product            Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
-  productReviewId    String?           @unique
+  productId       String?
+  product         Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productReviewId String?  @unique
 
-  sourceId           String?
-  sourceUrl          String?
+  sourceId  String?
+  sourceUrl String?
 
-  featuredOnHomepage Boolean           @default(false)
+  featuredOnHomepage Boolean   @default(false)
   homepageExpiresAt  DateTime?
-  homepagePriority   Int               @default(0)
+  homepagePriority   Int       @default(0)
   approvedAt         DateTime?
 
-  adminNote          String?
+  adminNote String?
 
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([status, featuredOnHomepage])
   @@index([rating, status])
@@ -1738,7 +1747,6 @@ model Testimonial {
   @@index([sourceId])
   @@index([homepageExpiresAt])
 }
-
 
 // ─── DOMAIN: PROMOTIONS ──────────────────────────────────────────────────────
 // Coupons (above) + the models below form the "Promotions" section. Pricing order at cart time:
@@ -1788,16 +1796,16 @@ model Bogo {
 
 /// A fixed group of variants sold together at one price.
 model Bundle {
-  id          String       @id @default(cuid())
+  id          String    @id @default(cuid())
   name        String
-  slug        String       @unique
+  slug        String    @unique
   description String?
-  bundlePrice Decimal      @db.Decimal(10, 2)
-  isActive    Boolean      @default(true)
+  bundlePrice Decimal   @db.Decimal(10, 2)
+  isActive    Boolean   @default(true)
   startsAt    DateTime?
   endsAt      DateTime?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   items     BundleItem[]
   cartLines CartBundle[]
@@ -1954,39 +1962,41 @@ enum ScanResult {
 }
 
 model ProductAuthBatch {
-  id             String          @id @default(cuid())
+  id             String            @id @default(cuid())
   name           String
   skuId          String?
   productionDate DateTime
-  shelfLifeDays  Int             @default(730)
-  bufferDays     Int             @default(90)
+  shelfLifeDays  Int               @default(730)
+  bufferDays     Int               @default(90)
   expiresAt      DateTime
   codeCount      Int
-  verifiedCount  Int             @default(0)
-  flaggedCount   Int             @default(0)
-  status         AuthBatchStatus @default(ACTIVE)
+  verifiedCount  Int               @default(0)
+  flaggedCount   Int               @default(0)
+  status         AuthBatchStatus   @default(ACTIVE)
   createdBy      String?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
   codes          ProductAuthCode[]
+
   @@index([status])
   @@index([expiresAt])
 }
 
 model ProductAuthCode {
-  id                   String          @id @default(cuid())
+  id                   String           @id @default(cuid())
   batchId              String
   batch                ProductAuthBatch @relation(fields: [batchId], references: [id])
-  codeHash             String          @unique
-  status               AuthCodeStatus  @default(UNVERIFIED)
-  scanCount            Int             @default(0)
+  codeHash             String           @unique
+  status               AuthCodeStatus   @default(UNVERIFIED)
+  scanCount            Int              @default(0)
   firstVerifiedAt      DateTime?
   firstVerifiedIp      String?
   firstVerifiedCountry String?
   firstVerifiedCity    String?
   lastScannedAt        DateTime?
-  createdAt            DateTime        @default(now())
+  createdAt            DateTime         @default(now())
   scanLogs             AuthScanLog[]
+
   @@index([batchId])
   @@index([status])
 }
@@ -2001,6 +2011,7 @@ model AuthScanLog {
   userAgent String?
   result    ScanResult
   scannedAt DateTime        @default(now())
+
   @@index([codeId])
   @@index([scannedAt])
 }
@@ -2033,15 +2044,16 @@ model BirthdayBundleItem {
   productId String
   product   Product            @relation(fields: [productId], references: [id])
   quantity  Int                @default(1)
+
   @@unique([configId, productId])
 }
 
 model BirthdayGiftOrder {
-  id               String              @id @default(cuid())
+  id               String             @id @default(cuid())
   customerId       String
-  customer         Customer            @relation(fields: [customerId], references: [id])
+  customer         Customer           @relation(fields: [customerId], references: [id])
   birthdayYear     Int
-  status           BirthdayGiftStatus  @default(PENDING_CONFIRMATION)
+  status           BirthdayGiftStatus @default(PENDING_CONFIRMATION)
   confirmedAddress Json?
   messageSentAt    DateTime?
   reminderSentAt   DateTime?
@@ -2049,8 +2061,9 @@ model BirthdayGiftOrder {
   confirmedAt      DateTime?
   skippedAt        DateTime?
   orderId          String?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
   @@unique([customerId, birthdayYear])
   @@index([status])
   @@index([tokenExpiresAt])
@@ -2090,12 +2103,12 @@ model Media {
   uploadedBy  String?
   createdAt   DateTime    @default(now())
 
-  bannerImages         Banner[]         @relation("BannerImageMedia")
-  bannerMobileImages   Banner[]         @relation("BannerMobileImageMedia")
-  bannerTabletImages   Banner[]         @relation("BannerTabletImageMedia")
-  paymentMethodIcons   PaymentMethodConfig[] @relation("PaymentMethodIcon")
-  categoryImages       ProductCategory[] @relation("ProductCategoryMedia")
-  productImages        ProductImage[]   @relation("ProductImageMedia")
+  bannerImages       Banner[]              @relation("BannerImageMedia")
+  bannerMobileImages Banner[]              @relation("BannerMobileImageMedia")
+  bannerTabletImages Banner[]              @relation("BannerTabletImageMedia")
+  paymentMethodIcons PaymentMethodConfig[] @relation("PaymentMethodIcon")
+  categoryImages     ProductCategory[]     @relation("ProductCategoryMedia")
+  productImages      ProductImage[]        @relation("ProductImageMedia")
 
   @@index([kind])
   @@index([source])
@@ -2127,7 +2140,7 @@ model ProductSection {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@index([productId])
   @@index([productId, sortOrder])
@@ -2185,4 +2198,112 @@ model PaymentMethodConfig {
   updatedAt           DateTime          @updatedAt
 
   @@index([isEnabled, sortOrder])
+}
+
+// ── NutroPact Cash (wallet) ──────────────────────────────────────────────────
+// Ledger rules: every balance change is one WalletTransaction written in the SAME database transaction as the balance update,
+// under a row lock on the wallet. Balances never go negative (CHECK constraints). Money is integer paise.
+
+enum WalletStatus {
+  ACTIVE
+  FROZEN
+}
+
+/// CASH: top-ups and refunds, never expires, no per-order cap by default. PROMO: cashback, referral, birthday, top-up bonus; can expire and is capped per order.
+enum WalletBucket {
+  CASH
+  PROMO
+}
+
+enum WalletTransactionType {
+  CREDIT_TOPUP
+  CREDIT_REFUND
+  CREDIT_CASHBACK
+  CREDIT_REFERRAL
+  CREDIT_BIRTHDAY
+  CREDIT_ADMIN
+  DEBIT_ORDER
+  DEBIT_EXPIRY
+  DEBIT_ADMIN
+  DEBIT_REVERSAL
+}
+
+enum WalletTopupStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+model Wallet {
+  id                String       @id @default(cuid())
+  customerId        String       @unique
+  customer          Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  /// CHECK >= 0 (migration).
+  cashBalancePaise  Int          @default(0)
+  /// CHECK >= 0 (migration).
+  promoBalancePaise Int          @default(0)
+  status            WalletStatus @default(ACTIVE)
+  frozenReason      String?
+  /// Bumped on every balance change (optimistic check for readers; writers lock the row).
+  version           Int          @default(0)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  transactions WalletTransaction[]
+  topups       WalletTopup[]
+
+  @@index([status])
+}
+
+model WalletTransaction {
+  id                      String                @id @default(cuid())
+  walletId                String
+  wallet                  Wallet                @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  type                    WalletTransactionType
+  bucket                  WalletBucket
+  /// Signed: credits > 0, debits < 0 (CHECK <> 0).
+  amountPaise             Int
+  /// Balance of this bucket right after this entry.
+  balanceAfterPaise       Int
+  /// ORDER | ORDER_PAYMENT | TOPUP | ADMIN | CASHBACK | REFERRAL | BIRTHDAY | EXPIRY
+  referenceType           String?
+  referenceId             String?
+  /// Unique business key, e.g. order:<orderId>:cash, refund:<orderId>:<n>, topup:<topupId>, cashback:<orderId>.
+  idempotencyKey          String                @unique
+  /// Promo credits: when the unspent part of this credit expires.
+  expiresAt               DateTime?
+  /// Promo credits: the unspent part of this credit (debits consume the earliest-expiring credits first).
+  remainingForExpiryPaise Int?
+  expiryNotifiedAt        DateTime?
+  note                    String?
+  /// Admin user id, customer id, or "system".
+  createdBy               String?
+  metadata                Json                  @default("{}")
+  createdAt               DateTime              @default(now())
+
+  @@index([walletId, createdAt])
+  @@index([referenceType, referenceId])
+  @@index([type, createdAt])
+  @@index([expiresAt])
+}
+
+/// A top-up paid through the active payment gateway. Credited once (status PENDING → PAID and ledger key topup:<id>).
+model WalletTopup {
+  id                String            @id @default(cuid())
+  walletId          String
+  wallet            Wallet            @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  customerId        String
+  amountPaise       Int
+  bonusPaise        Int               @default(0)
+  status            WalletTopupStatus @default(PENDING)
+  provider          PaymentProvider?
+  providerOrderId   String?           @unique
+  providerPaymentId String?           @unique
+  failureReason     String?
+  paidAt            DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([customerId, createdAt])
+  @@index([status])
 }

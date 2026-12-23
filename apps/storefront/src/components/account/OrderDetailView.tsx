@@ -44,6 +44,7 @@ export function OrderDetailView({ orderNumber }: { orderNumber: string }) {
           <div className="flex justify-between"><dt>Shipping</dt><dd>{Number(order.shippingAmount) ? formatINR(order.shippingAmount) : "Free"}</dd></div>
           <div className="flex justify-between"><dt>Tax</dt><dd>{formatINR(order.taxAmount)}</dd></div>
           <div className="flex justify-between border-t border-zinc-200 pt-2 text-base font-bold"><dt>Total</dt><dd>{formatINR(order.totalAmount)}</dd></div>
+          {!!order.walletPaise && <div className="flex justify-between text-zinc-600" data-testid="order-wallet"><dt>Paid with NutroPact Cash</dt><dd>−{formatINR(order.walletPaise / 100)}</dd></div>}
         </dl>
       </div>
       {cancellable && <Button variant="outline" onClick={cancel} loading={cancelling} disabled={cancelling}>Cancel order</Button>}

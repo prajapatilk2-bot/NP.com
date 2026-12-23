@@ -69,7 +69,7 @@ const text = async (loc) => ((await loc.count()) ? (await loc.first().innerText(
     const online = await text(a.locator('[data-testid=method-ONLINE]')), cod = await text(a.locator('[data-testid=method-COD]')), partial = await text(a.locator('[data-testid=method-PARTIAL_COD]'));
     check('A3 Online is listed first and marked Primary', /Primary/.test(online) && (await a.locator('li[data-testid^=method-]').first().getAttribute('data-testid')) === 'method-ONLINE', online);
     check('A4 COD row shows the ₹49 fee; partial COD shows the 20% advance', /Fee ₹49/.test(cod) && /Advance 20%/.test(partial), `${cod} | ${partial}`);
-    check('A5 UPI QR and Wallet are listed as coming soon (cannot be enabled)', /Coming soon/.test(await text(a.locator('[data-testid=method-UPI_QR]'))) && /Coming soon/.test(await text(a.locator('[data-testid=method-WALLET]'))));
+    check('A5 UPI QR is listed as coming soon; the wallet row is a tender (no primary), linked to NutroPact Cash settings', /Coming soon/.test(await text(a.locator('[data-testid=method-UPI_QR]'))) && (await a.locator('[data-testid=wallet-tender]').count()) === 1 && (await a.locator('[data-testid=method-WALLET] a[href="/wallet"]').count()) === 1 && !/Set as primary/.test(await text(a.locator('[data-testid=method-WALLET]'))));
     await a.screenshot({ path: `${SHOT_DIR}/admin-payment-methods.png`, fullPage: true });
     await a.getByRole('button', { name: 'Edit Cash on Delivery' }).click().catch(async () => { await a.locator('[data-testid=method-COD] button[aria-label^="Edit"]').click(); });
     const dlg = a.getByRole('dialog'); await dlg.waitFor({ timeout: 10000 }).catch(() => {});

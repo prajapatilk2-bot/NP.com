@@ -241,7 +241,8 @@ export interface Order {
   orderNumber: string;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
-  paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD";
+  paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD" | "WALLET";
+  walletPaise?: number;
   fulfillmentStatus: string;
   subtotal: Money;
   discountAmount: Money;

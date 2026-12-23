@@ -1,5 +1,9 @@
 import type { PrismaClient } from "@nutropact/database";
 import { z } from "zod";
+import { lenient } from "./lenient";
+import { WalletConfigSchema } from "../wallet/wallet.config";
+
+export { lenient };
 import type { CodConfig, DeliveryConfig, MethodCode, OnlineConfig, PartialCodConfig, TaxConfig } from "./pricing.engine";
 
 const paise = z.number().int().min(0).max(100_000_000);
@@ -42,23 +46,6 @@ export const DeliveryConfigSchema = z.object({
   defaultEtaText: z.string().trim().max(80).default("Delivered in 3-5 days"),
 });
 
-/** Parse stored JSON leniently: invalid or missing fields fall back to defaults so a bad save can never break checkout. */
-function lenient<T>(schema: z.ZodType<T>, raw: unknown): T {
-  const r = schema.safeParse(raw ?? {});
-  if (r.success) return r.data;
-  const fallback = schema.parse({});
-  // keep every individually valid field
-  if (raw && typeof raw === "object") {
-    const merged: Record<string, unknown> = { ...(fallback as Record<string, unknown>) };
-    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-      const one = schema.safeParse({ ...merged, [k]: v });
-      if (one.success) merged[k] = v;
-    }
-    return schema.parse(merged);
-  }
-  return fallback;
-}
-
 export const parseCod = (raw: unknown): CodConfig => lenient(CodConfigSchema, raw);
 export const parsePartial = (raw: unknown): PartialCodConfig => lenient(PartialCodConfigSchema, raw);
 export const parseOnline = (raw: unknown): OnlineConfig => lenient(OnlineConfigSchema, raw);
@@ -69,6 +56,7 @@ export function configSchemaFor(code: MethodCode): z.ZodTypeAny {
   if (code === "COD") return CodConfigSchema;
   if (code === "PARTIAL_COD") return PartialCodConfigSchema;
   if (code === "ONLINE") return OnlineConfigSchema;
+  if (code === "WALLET") return WalletConfigSchema;
   return z.object({}).passthrough();
 }
 

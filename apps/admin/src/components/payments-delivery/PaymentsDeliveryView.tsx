@@ -56,6 +56,7 @@ function summary(m: PaymentMethod): string {
   if (m.code === "COD") return c.feeType === "PERCENT" ? `Fee ${Number(c.feePercentBp) / 100}%` : Number(c.feeFlatPaise) ? `Fee ${inr(Number(c.feeFlatPaise))}` : "No fee";
   if (m.code === "PARTIAL_COD") return `Advance ${c.advanceType === "PERCENT" ? `${Number(c.advancePercentBp) / 100}%` : inr(Number(c.advanceFlatPaise))}`;
   if (m.code === "ONLINE") return c.prepaidDiscountType === "PERCENT" ? `Prepaid discount ${Number(c.prepaidDiscountPercentBp) / 100}%` : c.prepaidDiscountType === "FLAT" ? `Prepaid discount ${inr(Number(c.prepaidDiscountFlatPaise))}` : "No prepaid discount";
+  if (m.code === "WALLET") return m.isEnabled ? "Customers can pay part or all of an order from their balance" : "Off — turn on, then set limits, top-ups and rewards in NutroPact Cash";
   return "Not available at checkout yet";
 }
 
@@ -99,7 +100,8 @@ function MethodsPanel({ methods, refresh }: { methods: PaymentMethod[]; refresh:
 
 function MethodRow({ m, canWrite, busy, onToggle, onPrimary, onEdit }: { m: PaymentMethod; canWrite: boolean; busy: string | null; onToggle: (v: boolean) => unknown; onPrimary: () => unknown; onEdit: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: m.code, disabled: !canWrite });
-  const supported = CHECKOUT_METHODS.includes(m.code);
+  const isWallet = m.code === "WALLET";   // a tender used on top of another method: configured on its own page, never primary
+  const supported = CHECKOUT_METHODS.includes(m.code) || isWallet;
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} data-testid={`method-${m.code}`}
       className={cn("card flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap", isDragging && "z-10 shadow-lg", !m.isEnabled && "opacity-70")}>
@@ -110,13 +112,15 @@ function MethodRow({ m, canWrite, busy, onToggle, onPrimary, onEdit }: { m: Paym
           <span className="font-semibold text-secondary">{m.label}</span>
           {m.isPrimary && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">Primary</span>}
           {!supported && <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500">Coming soon</span>}
+          {isWallet && <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500" data-testid="wallet-tender">Used on top of another method</span>}
         </div>
         <p className="truncate text-xs text-zinc-500">{summary(m)}{m.minOrderPaise != null ? ` · min ${inr(m.minOrderPaise)}` : ""}{m.maxOrderPaise != null ? ` · max ${inr(m.maxOrderPaise)}` : ""}{m.blockedPincodes.length ? ` · ${m.blockedPincodes.length} blocked pincodes` : ""}</p>
       </div>
       <RequireRole role={WRITE_ROLES}>
         <div className="flex items-center gap-2">
-          {m.isEnabled && !m.isPrimary && <Button variant="outline" size="sm" loading={busy === `pr-${m.code}`} disabled={!!busy} onClick={onPrimary}><Star className="h-4 w-4" aria-hidden />Set as primary</Button>}
-          {supported && <Button variant="ghost" size="icon" aria-label={`Edit ${m.label}`} onClick={onEdit}><Pencil className="h-4 w-4" aria-hidden /></Button>}
+          {m.isEnabled && !m.isPrimary && !isWallet && <Button variant="outline" size="sm" loading={busy === `pr-${m.code}`} disabled={!!busy} onClick={onPrimary}><Star className="h-4 w-4" aria-hidden />Set as primary</Button>}
+          {supported && !isWallet && <Button variant="ghost" size="icon" aria-label={`Edit ${m.label}`} onClick={onEdit}><Pencil className="h-4 w-4" aria-hidden /></Button>}
+          {isWallet && <Button asChild variant="outline" size="sm"><Link href="/wallet">Wallet settings</Link></Button>}
           <Switch checked={m.isEnabled} disabled={!supported || !!busy} onCheckedChange={onToggle} label={m.isEnabled ? "On" : "Off"} />
         </div>
       </RequireRole>

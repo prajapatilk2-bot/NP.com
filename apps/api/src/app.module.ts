@@ -57,6 +57,7 @@ import { UploadsModule } from "./modules/uploads/uploads.module";
 import { MediaModule } from "./modules/media/media.module";
 import { ProductAuthModule } from "./modules/product-auth/product-auth.module";
 import { BirthdayAutomationModule } from "./modules/birthday-automation/birthday-automation.module";
+import { WalletModule } from "./modules/wallet/wallet.module";
 
 @Module({
   controllers: [HealthController],
@@ -115,6 +116,7 @@ import { BirthdayAutomationModule } from "./modules/birthday-automation/birthday
     AdminUsersModule,
     ProductAuthModule,
     BirthdayAutomationModule,
+    WalletModule,
   ],
   providers: [
     // Order matters: rate limit → authenticate → authorise.

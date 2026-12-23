@@ -5,6 +5,7 @@ import { CHECKOUT_METHODS, configSchemaFor } from "./method-config";
 import type { UpdatePaymentMethodDto } from "./dto/checkout.dto";
 
 const toJson = (v: unknown) => v as Prisma.InputJsonValue;
+const WALLET_NOT_PRIMARY = "NutroPact Cash is used on top of a payment method (a checkbox at checkout), so it can't be the primary method";
 
 /** Payment method rows: CRUD with the "exactly one enabled primary" rule kept inside a transaction. */
 @Injectable()
@@ -23,7 +24,8 @@ export class PaymentMethodsService {
 
   async update(code: PaymentMethodCode, dto: UpdatePaymentMethodDto, adminId: string) {
     const current = await this.get(code);
-    if (dto.isEnabled && !CHECKOUT_METHODS.includes(code)) throw new BadRequestException(`${code} can't be enabled yet: checkout does not support it`);
+    if (dto.isEnabled && !CHECKOUT_METHODS.includes(code) && code !== "WALLET") throw new BadRequestException(`${code} can't be enabled yet: checkout does not support it`);
+    if (dto.isPrimary && code === "WALLET") throw new BadRequestException(WALLET_NOT_PRIMARY);
     let config: unknown = undefined;
     if (dto.config !== undefined) {
       const r = configSchemaFor(code).safeParse({ ...(current.config as object), ...dto.config });
@@ -46,6 +48,7 @@ export class PaymentMethodsService {
   }
 
   async setPrimary(code: PaymentMethodCode, adminId: string) {
+    if (code === "WALLET") throw new BadRequestException(WALLET_NOT_PRIMARY);
     const row = await this.get(code);
     if (!row.isEnabled) throw new BadRequestException("Enable the method before making it primary");
     await this.prisma.$transaction(async (tx) => { await this.makePrimary(tx, code); await this.ensureInvariant(tx); });
@@ -76,7 +79,7 @@ export class PaymentMethodsService {
     const rows = await tx.paymentMethodConfig.findMany({ orderBy: { sortOrder: "asc" } });
     const enabled = rows.filter((r) => r.isEnabled && CHECKOUT_METHODS.includes(r.code));
     if (!enabled.length) throw new BadRequestException("At least one payment method must stay enabled");
-    const primaries = rows.filter((r) => r.isPrimary && r.isEnabled);
+    const primaries = rows.filter((r) => r.isPrimary && r.isEnabled && CHECKOUT_METHODS.includes(r.code));
     if (primaries.length === 1 && rows.filter((r) => r.isPrimary).length === 1) return;
     const keep = primaries[0] ?? enabled[0]!;
     await tx.paymentMethodConfig.updateMany({ where: { code: { not: keep.code } }, data: { isPrimary: false } });
