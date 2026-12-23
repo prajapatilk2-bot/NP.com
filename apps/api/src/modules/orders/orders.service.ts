@@ -1,6 +1,8 @@
 import { InjectQueue } from "@nestjs/bull";
 import type { Queue } from "bull";
 import { PaymentGatewayRegistry } from "../payments/gateways/gateway.registry";
+import { PaymentsService } from "../payments/payments.service";
+import { WalletLedgerService } from "../wallet/wallet-ledger.service";
 import { TokenPaymentService } from "../payments/token-payment.service";
 import { Q_AUTOMATION } from "../shipping/shipping.constants";
 import { RecommendationsService } from "../recommendations/recommendations.service";
@@ -75,6 +77,8 @@ export class OrdersService {
     private readonly promotions: PromotionPricingService,
     private readonly pricing: PricingService,
     @InjectQueue(Q_AUTOMATION) private readonly shippingQueue: Queue,
+    private readonly payments: PaymentsService,
+    private readonly ledger: WalletLedgerService,
   ) {}
 
   /** Fire-and-forget: shipping automation must never block or fail order creation. */
@@ -99,15 +103,26 @@ export class OrdersService {
     const shippingAddress = await this.resolveAddress(customerId, dto.shippingAddressId, dto.shippingAddress);
     const billingAddress = dto.billingAddressId || dto.billingAddress ? await this.resolveAddress(customerId, dto.billingAddressId, dto.billingAddress) : shippingAddress;
 
-    const method = dto.paymentMethod ?? "PREPAID";
-    const code = methodOfOrder(method);
+    const requested = dto.paymentMethod ?? "PREPAID";
+    const wantWallet = !!dto.useWallet || requested === "WALLET";
+    if (wantWallet && !customerId) throw new BadRequestException({ message: "Log in to use NutroPact Cash", code: "WALLET_LOGIN_REQUIRED" });
     const phone = (shippingAddress as { phone?: string }).phone ?? dto.guestPhone ?? null;
-    // Server-side re-pricing: the client's totals are never trusted. Same function as the checkout quote.
-    const { merch, result } = await this.checkoutPrice(customerId, cart.id, items, cartBundles, { address: shippingAddress, method: code, speed: dto.deliverySpeed, phone });
+    // Server-side re-pricing: the client's totals are never trusted. Same function as the checkout quote (wallet included).
+    const { merch, result } = await this.checkoutPrice(customerId, cart.id, items, cartBundles, {
+      address: shippingAddress, method: requested === "WALLET" ? undefined : methodOfOrder(requested), speed: dto.deliverySpeed, phone,
+      wallet: wantWallet ? { use: true, maxPaise: dto.walletMaxPaise ?? null } : undefined,
+    });
     const { rows, promo, subtotal, discountAmount, couponDiscount, couponId } = merch;
-    const quoted = result.methods.find((m) => m.code === code);
-    if (!quoted || !quoted.eligible) throw new ConflictException({ message: quoted?.reason ?? "This payment method is not available", code: "PAYMENT_METHOD_UNAVAILABLE", method });
+    if (wantWallet && !result.wallet?.usable) throw new ConflictException({ message: result.wallet?.reason ?? "NutroPact Cash is not available", code: "WALLET_UNAVAILABLE" });
+    // NutroPact Cash covering everything makes this a WALLET order (no gateway, no COD) whatever was selected.
+    if (requested === "WALLET" && result.method !== "WALLET") throw new ConflictException({ message: "Your NutroPact Cash doesn't cover this order — choose how to pay the rest", code: "WALLET_INSUFFICIENT" });
+    const method = result.method === "WALLET" ? "WALLET" : requested;
+    if (method !== "WALLET") {
+      const quoted = result.methods.find((m) => m.code === methodOfOrder(method));
+      if (!quoted || !quoted.eligible) throw new ConflictException({ message: quoted?.reason ?? "This payment method is not available", code: "PAYMENT_METHOD_UNAVAILABLE", method });
+    }
     const b = result.breakdown!;
+    const walletOrder = method === "WALLET";
     if (b.totalPaise <= 0) throw new BadRequestException("Order total must be greater than zero"); // TODO: zero-value (100% discount) orders
     const shippingAmount = toRupees(b.deliveryPaise);
     const taxAmount = toRupees(b.taxPaise);
@@ -124,12 +139,14 @@ export class OrdersService {
             guestEmail: customerId ? null : dto.guestEmail, guestPhone: customerId ? null : dto.guestPhone,
             subtotal, discountAmount, shippingAmount, taxAmount, totalAmount, currency: "INR", paymentMethod: method,
             codFeePaise: b.codFeePaise, prepaidDiscountPaise: b.prepaidDiscountPaise,
+            walletPaise: b.walletPaise, walletCashPaise: b.walletCashPaise, walletPromoPaise: b.walletPromoPaise,
             advanceAmountPaise: method === "PARTIAL_COD" ? b.advancePaise ?? 0 : 0, codAmountPaise: b.dueOnDeliveryPaise,
             deliverySpeed: result.delivery.speed,
             pricing: toJson({ ...b, delivery: result.delivery, zoneId: result.delivery.zoneId, pricedAt: new Date().toISOString() }),
             utmSource: dto.utm?.source?.trim() || null, utmMedium: dto.utm?.medium?.trim() || null, utmCampaign: dto.utm?.campaign?.trim() || null,
             utmContent: dto.utm?.content?.trim() || null, utmTerm: dto.utm?.term?.trim() || null,
             ...(method === "PARTIAL_COD" ? { status: OrderStatus.CONFIRMED, paymentStatus: PaymentStatus.PARTIALLY_PAID } : {}), // token verified → confirmed immediately (balance is collected on delivery)
+            ...(walletOrder ? { status: OrderStatus.CONFIRMED, paymentStatus: PaymentStatus.PAID } : {}), // paid in full from NutroPact Cash (debited below, same transaction)
             // Remembered (only when the visitor consented, i.e. the header was sent) so ad attribution can find clicks for guest orders too.
             ...(anonymousId || ad || promo.applied.length ? { metadata: toJson({ ...(anonymousId ? { anonymousId } : {}), ...(ad ? { adContext: ad } : {}), ...(promo.applied.length ? { promotions: { flashSale: promo.flashDiscount, bogo: promo.bogoDiscount, bundle: promo.bundleSavings, auto: promo.autoDiscount, coupon: couponDiscount, applied: promo.applied } } : {}) }) } : {}), // adContext only exists for buyers who consented to ad tracking (the storefront sends X-Ad-Cookies only then)
             notes: dto.notes, shippingAddress: toJson(shippingAddress), billingAddress: toJson(billingAddress),
@@ -143,22 +160,26 @@ export class OrdersService {
             statusHistory: { create: [
               { fromStatus: null, toStatus: OrderStatus.PENDING, note: "Order placed", createdBy: customerId ?? "guest" },
               ...(method === "PARTIAL_COD" ? [{ fromStatus: OrderStatus.PENDING, toStatus: OrderStatus.CONFIRMED, note: `Token payment of ₹${tokenAmount} verified; balance due on delivery`, createdBy: "payment" }] : []),
+              ...(walletOrder ? [{ fromStatus: OrderStatus.PENDING, toStatus: OrderStatus.CONFIRMED, note: `Paid ₹${toRupees(b.walletPaise)} with NutroPact Cash`, createdBy: "payment" }] : []),
             ] },
-            payments: { create: method === "PARTIAL_COD"
+            // Payment rows carry only what is NOT paid from NutroPact Cash: the online amount, or the cash the courier collects.
+            ...(walletOrder ? {} : { payments: { create: method === "PARTIAL_COD"
               ? { provider: this.gateways.providerOf(token!.gateway), amount: tokenAmount, currency: "INR", status: PaymentTransactionStatus.CAPTURED, providerOrderId: token!.gatewayOrderId, providerPaymentId: token!.gatewayPaymentId, capturedAt: new Date() }
-              : method === "COD" ? { provider: PaymentProvider.MANUAL, amount: totalAmount, currency: "INR", status: PaymentTransactionStatus.PENDING }
-              : { provider: PaymentProvider.RAZORPAY, amount: totalAmount, currency: "INR", status: PaymentTransactionStatus.PENDING } },
+              : method === "COD" ? { provider: PaymentProvider.MANUAL, amount: toRupees(b.dueOnDeliveryPaise), currency: "INR", status: PaymentTransactionStatus.PENDING }
+              : { provider: PaymentProvider.RAZORPAY, amount: toRupees(b.payNowPaise), currency: "INR", status: PaymentTransactionStatus.PENDING } } }),
             ...(method === "PARTIAL_COD" ? { partialCodPayment: { create: { tokenAmount, remainingAmount: toRupees(b.dueOnDeliveryPaise), razorpayOrderId: token!.gatewayOrderId, razorpayPaymentId: token!.gatewayPaymentId, status: "PAID", paidAt: new Date() } } } : {}),
           },
           include: { payments: true },
         });
+        // Wallet money is taken in the same transaction: if the balance moved since the quote, the whole order rolls back (409).
+        if (b.walletPaise > 0) await this.ledger.debitForOrder(tx, { customerId: customerId!, orderId: created.id, orderNumber, cashPaise: b.walletCashPaise, promoPaise: b.walletPromoPaise });
 
         // Lock-ordered reservation (sorted by variant) so concurrent checkouts can't deadlock.
         const perVariant = new Map<string, number>(); // a variant can appear as a line AND inside a bundle
         for (const r of rows) perVariant.set(r.variantId, (perVariant.get(r.variantId) ?? 0) + r.quantity);
         for (const [variantId, qty] of [...perVariant].sort((a, b) => a[0].localeCompare(b[0]))) {
           await this.inventory.reserveStock(variantId, qty, created.id, tx);
-          if (method === "PARTIAL_COD") await this.inventory.commitReservation(variantId, qty, tx);
+          if (method === "PARTIAL_COD" || walletOrder) await this.inventory.commitReservation(variantId, qty, tx);
         }
         if (couponId) await this.coupons.recordUsage(tx, { couponId, orderId: created.id, customerId, discountAmount: couponDiscount });
         await this.cart.deleteCart(cart.id, tx);
@@ -171,14 +192,15 @@ export class OrdersService {
       void this.cache.del(customer360Key(customerId));
       this.identity.linkInBackground(anonymousId, customerId, "checkout");
     }
-    if (method === "PARTIAL_COD") { // confirmed order: same side effects as a captured payment, then shipping
+    if (method === "PARTIAL_COD" || walletOrder) { // confirmed order: same side effects as a captured payment, then shipping
       this.attribution.attributeInBackground(order.id); this.integrations.onOrderConfirmedInBackground(order.id); this.automation.fireOrderPlaced(order.id); this.recommendations.markConvertedInBackground(order.id);
     }
     if (method !== "PREPAID") this.initiateShipping(order.id); // prepaid starts after the payment is verified (PaymentsService.markPaid)
     const payment = order.payments[0];
     return {
       orderId: order.id, orderNumber: order.orderNumber, totalAmount: order.totalAmount, currency: order.currency,
-      paymentDetails: { paymentId: payment?.id, provider: payment?.provider, amount: payment?.amount, currency: payment?.currency, status: payment?.status, nextStep: method === "PREPAID" ? "POST /api/v1/payments/create-order" : method === "COD" ? "Awaiting WhatsApp confirmation" : "None — token payment verified" }, paymentMethod: method,
+      paymentDetails: { paymentId: payment?.id, provider: payment?.provider, amount: payment?.amount, currency: payment?.currency, status: payment?.status, nextStep: method === "PREPAID" ? "POST /api/v1/payments/create-order" : method === "COD" ? "Awaiting WhatsApp confirmation" : walletOrder ? "None — paid with NutroPact Cash" : "None — token payment verified" }, paymentMethod: method,
+      walletPaise: b.walletPaise, payNowPaise: b.payNowPaise, dueOnDeliveryPaise: b.dueOnDeliveryPaise,
     };
   }
 
@@ -248,12 +270,12 @@ export class OrdersService {
    * Merchandise (promotions + coupon, above) then delivery / COD fee / prepaid discount / tax / payable-now via PricingService —
    * the single source of truth used by the quote, order creation and the partial-COD advance.
    */
-  private async checkoutPrice(customerId: string | undefined, cartId: string, items: CartItemsForPricing, cartBundles: LoadedCartBundle[], ctx: { address?: Partial<AddressDto> | null; method?: MethodCode; speed?: DeliverySpeed; phone?: string | null }) {
+  private async checkoutPrice(customerId: string | undefined, cartId: string, items: CartItemsForPricing, cartBundles: LoadedCartBundle[], ctx: { address?: Partial<AddressDto> | null; method?: MethodCode; speed?: DeliverySpeed; phone?: string | null; wallet?: { use: boolean; maxPaise?: number | null } }) {
     const merch = await this.priceCart(customerId, cartId, items, cartBundles);
     const result = await this.pricing.calculate({
       merch: { subtotal: merch.subtotal, discount: merch.discountAmount, freeShipping: merch.freeShipping, lines: merch.rows.map((r) => ({ productId: r.productId, variantId: r.variantId, quantity: r.quantity })) },
       address: ctx.address ? { pincode: ctx.address.pincode ?? null, state: ctx.address.state ?? null } : null,
-      customerId, phone: ctx.phone ?? null, method: ctx.method, speed: ctx.speed,
+      customerId, phone: ctx.phone ?? null, method: ctx.method, speed: ctx.speed, wallet: ctx.wallet,
     });
     return { merch, result };
   }
@@ -268,7 +290,7 @@ export class OrdersService {
     const address = dto.shippingAddressId ? await this.resolveAddress(customerId, dto.shippingAddressId, undefined)
       : dto.shippingAddress ? dto.shippingAddress : dto.pincode ? { pincode: dto.pincode, state: dto.state } : null;
     const phone = (address as { phone?: string } | null)?.phone ?? dto.phone ?? null;
-    const { merch, result } = await this.checkoutPrice(customerId, cart.id, items, cartBundles, { address, method: dto.paymentMethod ? methodOfOrder(dto.paymentMethod) : undefined, speed: dto.deliverySpeed, phone });
+    const { merch, result } = await this.checkoutPrice(customerId, cart.id, items, cartBundles, { address, method: dto.paymentMethod ? methodOfOrder(dto.paymentMethod) : undefined, speed: dto.deliverySpeed, phone, wallet: dto.useWallet && customerId ? { use: true, maxPaise: dto.walletMaxPaise ?? null } : undefined });
     return { ...result, subtotalPaise: toPaise(merch.subtotal), discountPaise: toPaise(merch.discountAmount), freeShippingCoupon: merch.freeShipping };
   }
 
@@ -290,13 +312,13 @@ export class OrdersService {
     if (!items.length && !cartBundles.length) throw new BadRequestException("Your cart is empty");
     // Price with the delivery address when given, so the advance matches the order that will be placed (zone charges, COD rules).
     const address = dto.shippingAddressId || dto.shippingAddress ? await this.resolveAddress(customerId, dto.shippingAddressId, dto.shippingAddress) : null;
-    const { result } = await this.checkoutPrice(customerId, cart.id, items, cartBundles, { address, method: "PARTIAL_COD", speed: dto.deliverySpeed, phone: (address as { phone?: string } | null)?.phone ?? dto.phone ?? null });
+    const { result } = await this.checkoutPrice(customerId, cart.id, items, cartBundles, { address, method: "PARTIAL_COD", speed: dto.deliverySpeed, phone: (address as { phone?: string } | null)?.phone ?? dto.phone ?? null, wallet: dto.useWallet && customerId ? { use: true, maxPaise: dto.walletMaxPaise ?? null } : undefined });
     const quoted = result.methods.find((m) => m.code === "PARTIAL_COD");
     if (!quoted?.eligible || result.breakdown?.advancePaise == null) throw new ConflictException({ message: quoted?.reason ?? "Partial COD is not available", code: "PAYMENT_METHOD_UNAVAILABLE" });
     const advancePaise = result.breakdown.advancePaise;
     if (advancePaise !== toPaise(dto.amount)) throw new ConflictException({ message: "The advance amount has changed — please refresh checkout", code: "TOKEN_MISMATCH", expected: toRupees(advancePaise) });
     const cfg = { amount: toRupees(advancePaise) };
-    const totalAmount = toRupees(result.breakdown.totalPaise);
+    const totalAmount = toRupees(result.breakdown.totalPaise - result.breakdown.walletPaise); // what is left after NutroPact Cash
     const customer = customerId ? await this.prisma.customer.findUnique({ where: { id: customerId }, select: { firstName: true, lastName: true, email: true, phone: true } }) : null;
     const base = (process.env.API_PUBLIC_URL || origin || "").replace(/\/+$/, "");
     return this.tokenPayments.create({
@@ -388,6 +410,8 @@ export class OrdersService {
    * reverses coupon usage and records history. Paid orders are flagged `refundRequired` for admin.
    */
   async cancel(orderId: string, actor: Actor, note: string) {
+    let walletBack = 0;
+    let customerId: string | null = null;
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.order.findUnique({ where: { id: orderId }, select: { status: true } });
       const claimed = await tx.order.updateMany({ where: { id: orderId, status: { in: [OrderStatus.PENDING, OrderStatus.CONFIRMED] } }, data: { status: OrderStatus.CANCELLED } });
@@ -398,6 +422,7 @@ export class OrdersService {
       }
       const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
       const wasPaid = order.paymentStatus === PaymentStatus.PAID;
+      customerId = order.customerId;
       // Stock was committed (deducted) for paid orders, and for COD / partial-COD orders once they were confirmed.
       const committed = wasPaid || (before?.status === OrderStatus.CONFIRMED && order.paymentMethod !== "PREPAID");
       // Partial-COD advance on cancel: refund (flag for admin) or keep, per Payments & Delivery → Partial COD → refund policy.
@@ -408,11 +433,17 @@ export class OrdersService {
       }
       await this.coupons.releaseUsage(tx, orderId);
       await tx.payment.updateMany({ where: { orderId, status: PaymentTransactionStatus.PENDING }, data: { status: PaymentTransactionStatus.FAILED, failureReason: "Order cancelled" } });
-      if (wasPaid || tokenPaid) await tx.$executeRaw`UPDATE "Order" SET "metadata" = jsonb_set(COALESCE("metadata", '{}'::jsonb), '{refundRequired}', 'true'::jsonb) WHERE "id" = ${orderId}`;
-      await tx.orderStatusHistory.create({
-        data: { orderId, fromStatus: before?.status ?? null, toStatus: OrderStatus.CANCELLED, note: wasPaid || tokenPaid ? `${note} — refund required` : note, createdBy: actor.id ?? actor.type },
-      });
-    });
+      const history = await tx.orderStatusHistory.create({ data: { orderId, fromStatus: before?.status ?? null, toStatus: OrderStatus.CANCELLED, note, createdBy: actor.id ?? actor.type } });
+      // Money back: NutroPact Cash always returns to the wallet; online-paid money goes to the wallet when Admin → Wallet says so,
+      // otherwise the order is flagged for a gateway refund (as before). Same transaction, idempotent keys refund:<orderId>:<n>.
+      const settled = await this.payments.settleOrderRefund(orderId, { tx, reason: note, actor: actor.id ?? actor.type, refundOnline: wasPaid || tokenPaid, onlineCapPaise: order.paymentMethod === "PARTIAL_COD" ? order.advanceAmountPaise : undefined });
+      if (settled.onlineRefundRequiredPaise > 0) {
+        await tx.$executeRaw`UPDATE "Order" SET "metadata" = jsonb_set(COALESCE("metadata", '{}'::jsonb), '{refundRequired}', 'true'::jsonb) WHERE "id" = ${orderId}`;
+        await tx.orderStatusHistory.update({ where: { id: history.id }, data: { note: `${note} — refund required` } });
+      }
+      walletBack = settled.walletReturnedPaise + settled.onlineToWalletPaise;
+    }, { timeout: 20_000, maxWait: 10_000 });
+    if (walletBack > 0 && customerId) void this.cache.del(customer360Key(customerId));
     // Best effort: cancel any courier booking (runs in the shipping queue; never blocks the cancellation).
     this.shippingQueue.add({ orderId, stage: "CANCEL_SHIPMENT" }, { removeOnComplete: true, removeOnFail: 50, attempts: 1 }).catch((e: Error) => this.logger.warn(`could not enqueue shipment cancel for ${orderId}: ${e.message}`));
     return { id: orderId, status: OrderStatus.CANCELLED };

@@ -18,6 +18,9 @@ import { PAYMENT_GATEWAYS, type PaymentGatewayId } from "../../common/providers/
 import { PaymentGatewayRegistry } from "./gateways/gateway.registry";
 import { TokenPaymentService } from "./token-payment.service";
 import type { GatewayEvent, VerifyPaymentResult } from "./gateways/gateway.types";
+import { WalletLedgerService } from "../wallet/wallet-ledger.service";
+import { WalletTopupSettlementService } from "../wallet/wallet-topup-settlement.service";
+import { loadWalletSettings } from "../wallet/wallet.config";
 
 const toPaise = (d: Prisma.Decimal | number) => new Prisma.Decimal(d).mul(100).toDecimalPlaces(0).toNumber();
 
@@ -46,6 +49,8 @@ export class PaymentsService {
     private readonly automation: TriggerService,
     private readonly recommendations: RecommendationsService,
     @InjectQueue(Q_AUTOMATION) private readonly shippingQueue: Queue,
+    private readonly ledger: WalletLedgerService,
+    private readonly topups: WalletTopupSettlementService,
   ) {}
 
   // ── create order (active gateway) ───────────────────────────────────────
@@ -88,7 +93,8 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findFirst({ where: { orderId: order.id, status: { not: PaymentTransactionStatus.CAPTURED }, provider: { not: "MANUAL" } }, orderBy: { createdAt: "desc" } });
     if (!payment) throw new ConflictException("No payable payment record for this order");
 
-    const amount = toPaise(order.totalAmount);
+    // The payment row holds what is payable online: the order total minus any NutroPact Cash already applied.
+    const amount = toPaise(payment.amount);
     const c = this.contact(order);
     const notes = { orderId: order.id, orderNumber: order.orderNumber };
     let providerOrderId: string | null = null;
@@ -186,6 +192,13 @@ export class PaymentsService {
       if (!r.verified || !r.gatewayOrderId) { this.audit.log("PAYMENT_RETURN_REJECTED", { severity: "WARN", metadata: { gateway: gatewayId, reason: r.reason } }); return failed; }
       const payment = await this.prisma.payment.findFirst({ where: { providerOrderId: r.gatewayOrderId, provider: this.gateways.providerOf(gateway.id) }, include: { order: { select: { orderNumber: true } } } });
       if (!payment) {
+        // A NutroPact Cash top-up?
+        const topup = await this.topups.find(r.gatewayOrderId);
+        if (topup) {
+          if (r.paid && (await this.topups.settle(topup, { gatewayPaymentId: r.gatewayPaymentId ?? `${gateway.id}_${r.gatewayOrderId}`, amountPaise: r.amount })) !== "AMOUNT_MISMATCH") return `${store}/account/wallet?topup=success`;
+          if (!r.paid) await this.topups.fail(r.gatewayOrderId, r.reason ?? "Payment failed");
+          return `${store}/account/wallet?topup=failed`;
+        }
         // Not an order payment: a partial-COD TOKEN (the order is created after it). Record it; the checkout page picks it up.
         const store2 = `${store}/checkout`;
         if (r.paid && (await this.tokens.recordPaid(r.gatewayOrderId, { gatewayPaymentId: r.gatewayPaymentId ?? `${gateway.id}_${r.gatewayOrderId}`, amount: r.amount, method: r.method })) && (await this.tokens.status(r.gatewayOrderId))?.paid) return `${store2}?tokenOrder=${encodeURIComponent(r.gatewayOrderId)}&tokenPaid=1`;
@@ -276,6 +289,8 @@ export class PaymentsService {
     if (e.kind === "paid") {
       const payment = e.gatewayOrderId ? await this.prisma.payment.findFirst({ where: { providerOrderId: e.gatewayOrderId, provider } }) : null;
       if (!payment) {
+        const topup = await this.topups.find(e.gatewayOrderId);
+        if (topup) { await this.topups.settle(topup, { gatewayPaymentId: e.gatewayPaymentId ?? `${id}_${e.gatewayOrderId}`, amountPaise: e.amount }); return; } // NutroPact Cash top-up (idempotent)
         if (e.gatewayOrderId && (await this.tokens.recordPaid(e.gatewayOrderId, { gatewayPaymentId: e.gatewayPaymentId ?? `${id}_${e.gatewayOrderId}`, amount: e.amount, method: e.method }))) return; // partial-COD token: only the token is paid
         return this.logger.warn(`${id} paid event for unknown order`);
       }
@@ -314,6 +329,8 @@ export class PaymentsService {
     if (!entity?.order_id) return this.logger.warn("payment.captured without order_id");
     const payment = await this.prisma.payment.findFirst({ where: { providerOrderId: entity.order_id } });
     if (!payment) {
+      const topup = await this.topups.find(entity.order_id);
+      if (topup) { await this.topups.settle(topup, { gatewayPaymentId: entity.id, amountPaise: entity.amount }); return; } // NutroPact Cash top-up (idempotent)
       if (await this.tokens.recordPaid(entity.order_id, { gatewayPaymentId: entity.id, amount: entity.amount, method: entity.method })) return; // partial-COD token
       return this.logger.warn(`payment.captured for unknown Razorpay order ${entity.order_id}`);
     }
@@ -328,7 +345,7 @@ export class PaymentsService {
   /** Never downgrades a captured payment. */
   private async failPayment(providerOrderId: string, reason: string, method?: string) {
     const payment = await this.prisma.payment.findFirst({ where: { providerOrderId } });
-    if (!payment) return;
+    if (!payment) return this.topups.fail(providerOrderId, reason); // a top-up, or nothing of ours
     await this.prisma.$transaction(async (tx) => {
       const n = await tx.payment.updateMany({
         where: { id: payment.id, status: { not: PaymentTransactionStatus.CAPTURED } },
@@ -352,6 +369,7 @@ export class PaymentsService {
 
   /** `admin` null = system-initiated (e.g. RTO automation). */
   async refund(orderId: string, dto: RefundDto, admin: AuthUser | null) {
+    if (dto.destination === "WALLET") return this.refundToWallet(orderId, dto, admin);
     const payment = await this.prisma.payment.findFirst({ where: { orderId, status: { in: [PaymentTransactionStatus.CAPTURED, PaymentTransactionStatus.REFUNDED] }, providerPaymentId: { not: null } }, orderBy: { capturedAt: "desc" } });
     if (!payment?.providerPaymentId) throw new NotFoundException("No captured payment found for this order");
     // Refund through the gateway that TOOK the payment (not necessarily the one that is active now).
@@ -384,22 +402,123 @@ export class PaymentsService {
     return this.prisma.refund.findUniqueOrThrow({ where: { id: refund.id } });
   }
 
-  /** Recomputes Order/Payment refund state from PROCESSED refunds (full → REFUNDED, partial → PARTIALLY_REFUNDED). */
-  private async syncRefundState(tx: Prisma.TransactionClient, orderId: string, paymentId: string) {
-    const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
-    const processed = await tx.refund.aggregate({ where: { paymentId, status: RefundStatus.PROCESSED }, _sum: { amount: true } });
-    const refunded = new Prisma.Decimal(processed._sum.amount ?? 0);
-    if (refunded.lte(0)) return;
-    const full = refunded.gte(payment.amount);
-    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, paymentStatus: true } });
+  /**
+   * Recomputes refund state. The payment is REFUNDED once its processed refunds cover it; the ORDER compares everything refunded
+   * (gateway refunds + wallet-paid money given back) with everything paid (captured payments + NutroPact Cash): full → REFUNDED,
+   * partial → PARTIALLY_REFUNDED. A cancelled order stays CANCELLED.
+   */
+  async syncRefundState(tx: Prisma.TransactionClient, orderId: string, paymentId?: string) {
+    if (paymentId) {
+      const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
+      const done = await tx.refund.aggregate({ where: { paymentId, status: RefundStatus.PROCESSED }, _sum: { amount: true } });
+      if (new Prisma.Decimal(done._sum.amount ?? 0).gte(payment.amount) && payment.status !== PaymentTransactionStatus.REFUNDED) await tx.payment.update({ where: { id: paymentId }, data: { status: PaymentTransactionStatus.REFUNDED } });
+    }
+    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, paymentStatus: true, walletPaise: true } });
+    const payments = await tx.payment.findMany({ where: { orderId, status: { in: [PaymentTransactionStatus.CAPTURED, PaymentTransactionStatus.REFUNDED] } }, select: { amount: true } });
+    const processed = await tx.refund.aggregate({ where: { orderId, status: RefundStatus.PROCESSED }, _sum: { amount: true } });
+    const back = await this.ledger.returnedForOrder(tx, orderId);
+    const paidPaise = payments.reduce((n, p) => n + toPaise(p.amount), 0) + order.walletPaise;
+    const refundedPaise = toPaise(processed._sum.amount ?? 0) + back.cashPaise + back.promoPaise;
+    if (refundedPaise <= 0) return;
+    const full = refundedPaise >= paidPaise;
     const paymentStatus = full ? PaymentStatus.REFUNDED : PaymentStatus.PARTIALLY_REFUNDED;
-    if (full) await tx.payment.update({ where: { id: paymentId }, data: { status: PaymentTransactionStatus.REFUNDED } });
     if (order.paymentStatus === paymentStatus) return;
 
-    // Don't overwrite CANCELLED (a cancelled+refunded order stays CANCELLED); otherwise reflect the refund.
     const nextStatus = order.status === OrderStatus.CANCELLED ? order.status : full ? OrderStatus.REFUNDED : OrderStatus.PARTIALLY_REFUNDED;
     await tx.order.update({ where: { id: orderId }, data: { paymentStatus, status: nextStatus } });
-    await tx.orderStatusHistory.create({ data: { orderId, fromStatus: order.status, toStatus: nextStatus, note: full ? "Fully refunded" : `Partially refunded (₹${refunded.toFixed(2)})`, createdBy: "payment" } });
+    await tx.orderStatusHistory.create({ data: { orderId, fromStatus: order.status, toStatus: nextStatus, note: full ? "Fully refunded" : `Partially refunded (₹${(refundedPaise / 100).toFixed(2)})`, createdBy: "payment" } });
+  }
+
+  // ── NutroPact Cash refunds ─────────────────────────────────────────────
+
+  /** Gateway money still refundable per captured payment (captured minus pending/processed refunds), largest first. */
+  private async refundablePayments(tx: Prisma.TransactionClient, orderId: string) {
+    const payments = await tx.payment.findMany({ where: { orderId, status: { in: [PaymentTransactionStatus.CAPTURED, PaymentTransactionStatus.REFUNDED] }, provider: { not: "MANUAL" } }, orderBy: { capturedAt: "desc" } });
+    const out: Array<{ id: string; refundablePaise: number }> = [];
+    for (const p of payments) {
+      const committed = await tx.refund.aggregate({ where: { paymentId: p.id, status: { in: [RefundStatus.PENDING, RefundStatus.PROCESSED] } }, _sum: { amount: true } });
+      const left = toPaise(p.amount) - toPaise(committed._sum.amount ?? 0);
+      if (left > 0) out.push({ id: p.id, refundablePaise: left });
+    }
+    return out;
+  }
+
+  /** Refund of online-paid money into the customer's NutroPact Cash: a PROCESSED Refund row (no gateway call) + a cash credit. */
+  private async creditPaymentRefund(tx: Prisma.TransactionClient, o: { id: string; orderNumber: string; customerId: string }, paymentId: string, amountPaise: number, n: number, reason: string, actor: string) {
+    const refund = await tx.refund.create({ data: { paymentId, orderId: o.id, amount: amountPaise / 100, reason: `${reason} (to NutroPact Cash)`, status: RefundStatus.PROCESSED, processedAt: new Date() } });
+    const credit = await this.ledger.refundPaymentToWallet(tx, { orderId: o.id, orderNumber: o.orderNumber, customerId: o.customerId, amountPaise, n, paymentId, reason, actor });
+    await tx.refund.update({ where: { id: refund.id }, data: { providerRefundId: `wallet:${credit.transaction.id}` } });
+    await this.syncRefundState(tx, o.id, paymentId);
+    return refund;
+  }
+
+  /**
+   * Cancel / RTO money movement, in ONE transaction (the caller's when given): wallet-paid money always goes back to the wallet;
+   * online-paid money (when `refundOnline`) goes to the wallet if Admin → Wallet → refunds says so, otherwise it is reported back as
+   * `onlineRefundRequiredPaise` for the gateway / staff. Idempotent: the Order row is locked and only what is left is refunded,
+   * under keys refund:<orderId>:<n>[...].
+   */
+  async settleOrderRefund(orderId: string, opts: { reason: string; actor: string; refundOnline: boolean; onlineCapPaise?: number; tx?: Prisma.TransactionClient }) {
+    const run = async (tx: Prisma.TransactionClient) => {
+      await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+      const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, orderNumber: true, customerId: true, walletCashPaise: true, walletPromoPaise: true } });
+      const n = await this.ledger.nextRefundEvent(tx, orderId);
+      const wallet = await this.ledger.returnOrderWallet(tx, o, n, { reason: opts.reason, actor: opts.actor });
+      let toWallet = 0; let required = 0;
+      if (opts.refundOnline) {
+        const settings = await loadWalletSettings(tx);
+        let cap = opts.onlineCapPaise ?? Infinity;
+        for (const p of await this.refundablePayments(tx, orderId)) {
+          const amt = Math.min(p.refundablePaise, cap); if (amt <= 0) break; cap -= amt;
+          if (settings.enabled && settings.config.refunds.defaultDestination === "WALLET" && o.customerId) {
+            await this.creditPaymentRefund(tx, { ...o, customerId: o.customerId }, p.id, amt, n, opts.reason, opts.actor); toWallet += amt;
+          } else required += amt;
+        }
+      }
+      if (wallet.cashPaise + wallet.promoPaise > 0) await this.syncRefundState(tx, orderId);
+      return { walletReturnedPaise: wallet.cashPaise + wallet.promoPaise, onlineToWalletPaise: toWallet, onlineRefundRequiredPaise: required };
+    };
+    const r = opts.tx ? await run(opts.tx) : await this.prisma.$transaction(run, { timeout: 20_000, maxWait: 10_000 });
+    return r;
+  }
+
+  /** Admin refund with destination WALLET: online-paid money credited to NutroPact Cash instead of the gateway. */
+  private async refundToWallet(orderId: string, dto: RefundDto, admin: AuthUser | null) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+      const o = await tx.order.findUnique({ where: { id: orderId }, select: { id: true, orderNumber: true, customerId: true } });
+      if (!o) throw new NotFoundException("Order not found");
+      if (!o.customerId) throw new BadRequestException("Guest orders can't be refunded to NutroPact Cash");
+      const payable = await this.refundablePayments(tx, orderId);
+      const want = toPaise(dto.amount);
+      const total = payable.reduce((n, p) => n + p.refundablePaise, 0);
+      if (!payable.length) throw new NotFoundException("No captured payment found for this order");
+      if (want > total) throw new BadRequestException(`Refund exceeds refundable amount (₹${(total / 100).toFixed(2)} remaining)`);
+      const n = await this.ledger.nextRefundEvent(tx, orderId);
+      let left = want; let last: Awaited<ReturnType<PaymentsService["creditPaymentRefund"]>> | null = null;
+      for (const p of payable) {
+        const amt = Math.min(p.refundablePaise, left); if (amt <= 0) break; left -= amt;
+        last = await this.creditPaymentRefund(tx, { ...o, customerId: o.customerId }, p.id, amt, n, dto.reason, admin?.id ?? "system");
+      }
+      await tx.auditLog.create({ data: { adminUserId: admin?.id ?? null, action: "REFUND_TO_WALLET", entity: "Order", entityId: orderId, after: toJson({ amount: dto.amount, reason: dto.reason }) } });
+      return last!;
+    });
+  }
+
+  /** Admin: give back part (or all) of the wallet-paid money on an order (e.g. a returned item). */
+  async returnWalletPaid(orderId: string, amountPaise: number | undefined, reason: string, admin: AuthUser) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+      const o = await tx.order.findUnique({ where: { id: orderId }, select: { id: true, orderNumber: true, customerId: true, walletCashPaise: true, walletPromoPaise: true } });
+      if (!o) throw new NotFoundException("Order not found");
+      if (!o.customerId || o.walletCashPaise + o.walletPromoPaise <= 0) throw new BadRequestException("Nothing on this order was paid with NutroPact Cash");
+      const n = await this.ledger.nextRefundEvent(tx, orderId);
+      const r = await this.ledger.returnOrderWallet(tx, o, n, { amountPaise, reason, actor: admin.id });
+      if (r.cashPaise + r.promoPaise <= 0) throw new BadRequestException("All wallet-paid money on this order was already returned");
+      await this.syncRefundState(tx, orderId);
+      await tx.auditLog.create({ data: { adminUserId: admin.id, action: "WALLET_RETURN", entity: "Order", entityId: orderId, after: toJson({ ...r, reason }) } });
+      return { orderId, returnedCashPaise: r.cashPaise, returnedPromoPaise: r.promoPaise };
+    });
   }
 
   private ownsOrder(order: { customerId: string | null; guestEmail: string | null }, user: AuthUser | undefined, email?: string): boolean {

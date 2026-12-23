@@ -12,6 +12,9 @@ import { BirthdayGiftStatus, PrismaClient } from "@nutropact/database";
 import type { UpdateBirthdayConfigDto, ConfirmGiftDto } from "./birthday-automation.dto";
 import { SmsService } from "../sms/sms.service";
 import { WhatsAppService } from "../whatsapp/whatsapp.service";
+import { WalletLedgerService } from "../wallet/wallet-ledger.service";
+import { loadWalletSettings } from "../wallet/wallet.config";
+import { WalletNotifier, walletInr } from "../wallet/wallet.notifier";
 
 export const BIRTHDAY_QUEUE = "birthday-automation";
 
@@ -53,6 +56,8 @@ export class BirthdayAutomationService implements OnModuleInit {
     @InjectQueue(BIRTHDAY_QUEUE) private readonly queue: Queue,
     private readonly sms: SmsService,
     private readonly whatsapp: WhatsAppService,
+    private readonly ledger: WalletLedgerService,
+    private readonly walletNotifier: WalletNotifier,
   ) {}
 
   onModuleInit() {
@@ -119,11 +124,14 @@ export class BirthdayAutomationService implements OnModuleInit {
 
   async runDailyScan() {
     const config = await this.prisma.birthdayGiftConfig.findFirst();
-    if (!config?.enabled) return { skipped: true, reason: "disabled" };
+    // Admin → Wallet → Birthday credit replaces the gift-bundle flow, and works even when the gift automation is off.
+    const wallet = await loadWalletSettings(this.prisma);
+    const walletBirthday = wallet.enabled && wallet.config.birthday.enabled && wallet.config.birthday.amountPaise > 0;
+    if (!config?.enabled && !walletBirthday) return { skipped: true, reason: "disabled" };
 
     const today = new Date();
     const targetDate = new Date(today);
-    targetDate.setDate(targetDate.getDate() + config.daysBeforeBirthday);
+    targetDate.setDate(targetDate.getDate() + (config?.daysBeforeBirthday ?? 0));
     const mm = targetDate.getMonth() + 1;
     const dd = targetDate.getDate();
 
@@ -137,6 +145,24 @@ export class BirthdayAutomationService implements OnModuleInit {
       select: { id: true, firstName: true, lastName: true, phone: true, dateOfBirth: true, whatsappConsent: true },
     });
 
+    // Admin → Wallet → Birthday credit: NutroPact Cash INSTEAD of the gift-bundle message (no gift order, no address needed).
+    if (walletBirthday) {
+      const b = wallet.config.birthday;
+      const due = customers.filter((c) => c.dateOfBirth && new Date(c.dateOfBirth).getMonth() + 1 === mm && new Date(c.dateOfBirth).getDate() === dd);
+      let credited = 0;
+      for (const c of due) {
+        try {
+          const r = await this.prisma.$transaction((tx) => this.ledger.credit(tx, {
+            customerId: c.id, bucket: "PROMO", type: "CREDIT_BIRTHDAY", amountPaise: b.amountPaise, key: `birthday:${c.id}:${year}`,
+            referenceType: "BIRTHDAY", referenceId: String(year), expiresAt: new Date(Date.now() + b.expiryDays * 86_400_000), note: `Birthday gift ${year}`,
+          }));
+          if (r.created) { credited++; this.walletNotifier.notify(c.id, "A birthday gift from NutroPact", `happy birthday in advance! ${walletInr(b.amountPaise)} NutroPact Cash is waiting for you — use it within ${b.expiryDays} days.`); }
+        } catch (e) { this.logger.warn(`birthday wallet credit failed for ${c.id}: ${(e as Error).message}`); }
+      }
+      return { processed: due.length, credited, reward: "WALLET_CREDIT" };
+    }
+
+    if (!config) return { skipped: true, reason: "disabled" };
     const eligible = customers.filter((c) => {
       if (!c.dateOfBirth || !c.phone) return false;
       const dob = new Date(c.dateOfBirth);

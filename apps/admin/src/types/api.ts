@@ -52,7 +52,7 @@ export interface OrderListRow {
 export interface OrderDetail extends Omit<OrderListRow, "_count"> {
   subtotal: Money; discountAmount: Money; shippingAmount: Money; taxAmount: Money; trackingNumber: string | null; notes: string | null;
   /** Phase 5 (integer paise): how the order is paid and what is collected on delivery. */
-  paymentMethod: "PREPAID" | "COD" | "PARTIAL_COD"; codFeePaise: number; prepaidDiscountPaise: number; advanceAmountPaise: number; codAmountPaise: number; deliverySpeed: "STANDARD" | "EXPRESS";
+  paymentMethod: "PREPAID" | "COD" | "PARTIAL_COD" | "WALLET"; walletPaise: number; walletCashPaise: number; walletPromoPaise: number; codFeePaise: number; prepaidDiscountPaise: number; advanceAmountPaise: number; codAmountPaise: number; deliverySpeed: "STANDARD" | "EXPRESS";
   shippingAddress: Address; billingAddress: Address; guestPhone: string | null;
   utmSource?: string | null; utmMedium?: string | null; utmCampaign?: string | null; utmContent?: string | null; utmTerm?: string | null;
   items: OrderItem[];

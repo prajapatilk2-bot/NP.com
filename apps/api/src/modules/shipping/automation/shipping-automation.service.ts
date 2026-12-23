@@ -1,5 +1,5 @@
 import { InjectQueue } from "@nestjs/bull";
-import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import { ConflictException, Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { FulfillmentStatus, NdrStatus, OrderStatus, PaymentStatus, Prisma, PrismaClient, ShipmentStatus } from "@nutropact/database";
 import type { Queue } from "bull";
 import { InventoryService } from "../../inventory/inventory.service";
@@ -518,12 +518,17 @@ export class ShippingAutomationService implements OnModuleInit {
     await this.prisma.ndrRecord.updateMany({ where: { shipmentId, status: { in: [NdrStatus.OPEN, NdrStatus.REATTEMPT_REQUESTED] } }, data: { status: NdrStatus.RTO, resolvedAt: new Date() } });
     await this.restockShipment(shipmentId);
     let refundNote = "";
-    if (s.order.paymentMethod === "PREPAID" && s.order.paymentStatus === PaymentStatus.PAID) {
+    if ((s.order.paymentMethod === "PREPAID" || s.order.paymentMethod === "WALLET") && s.order.paymentStatus === PaymentStatus.PAID) {
       try { await this.refundShipment(shipmentId); refundNote = " Prepaid payment refund initiated."; }
       catch (e) { refundNote = ` Refund FAILED (${(e as Error).message.slice(0, 100)}) — please refund manually.`; }
     } else {
       await this.prisma.order.updateMany({ where: { id: s.orderId, status: { in: [OrderStatus.CONFIRMED, OrderStatus.PROCESSING, OrderStatus.SHIPPED] } }, data: { status: OrderStatus.CANCELLED } });
       await this.prisma.orderStatusHistory.create({ data: { orderId: s.orderId, fromStatus: s.order.status, toStatus: OrderStatus.CANCELLED, note: "Returned to origin (RTO)", createdBy: "shipping" } });
+      // COD / partial COD: nothing was collected on delivery, but NutroPact Cash used on the order goes back to the wallet.
+      if (s.order.walletPaise > 0) {
+        try { const r = await this.payments.settleOrderRefund(s.orderId, { reason: "RTO — parcel returned", actor: "shipping", refundOnline: false }); if (r.walletReturnedPaise) refundNote = ` ₹${r.walletReturnedPaise / 100} returned to NutroPact Cash.`; }
+        catch (e) { refundNote = ` Wallet refund FAILED (${(e as Error).message.slice(0, 100)}) — please refund manually.`; }
+      }
     }
     await this.alertStaff(`RTO received for order #${s.order.orderNumber}. Stock restocked.${refundNote}`);
   }
@@ -542,9 +547,13 @@ export class ShippingAutomationService implements OnModuleInit {
   /** Full refund of a prepaid order's captured payment through the existing refund flow (system actor). */
   async refundShipment(shipmentId: string, admin: AuthUser | null = null) {
     const s = await this.prisma.shipment.findUniqueOrThrow({ where: { id: shipmentId }, include: { order: true } });
-    // Partial COD: only the advance was ever paid, so only the advance can come back.
-    const amount = s.order.paymentMethod === "PARTIAL_COD" ? s.order.advanceAmountPaise / 100 : Number(s.order.totalAmount);
-    return this.payments.refund(s.orderId, { amount, reason: `RTO — parcel returned (AWB ${s.awb ?? "n/a"})` }, admin);
+    const reason = `RTO — parcel returned (AWB ${s.awb ?? "n/a"})`;
+    // NutroPact Cash goes back to the wallet; online money goes to the wallet or (default) back through the gateway, only what is
+    // still refundable (partial COD: only the advance was ever paid online). Idempotent: a second call finds nothing left.
+    const settled = await this.payments.settleOrderRefund(s.orderId, { reason, actor: admin?.id ?? "shipping", refundOnline: true, onlineCapPaise: s.order.paymentMethod === "PARTIAL_COD" ? s.order.advanceAmountPaise : undefined });
+    if (settled.onlineRefundRequiredPaise > 0) return this.payments.refund(s.orderId, { amount: settled.onlineRefundRequiredPaise / 100, reason }, admin);
+    if (settled.walletReturnedPaise + settled.onlineToWalletPaise === 0) throw new ConflictException("Nothing left to refund on this order");
+    return settled;
   }
 
   /** Admin "Override Courier": cancel the courier booking (best effort) and book again with the chosen courier. */

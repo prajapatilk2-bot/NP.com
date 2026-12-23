@@ -17,6 +17,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
+import { CustomerWalletTab } from "@/components/wallet/CustomerWalletTab";
 import { unwrap } from "@/lib/api/client";
 import { getCustomer } from "@/lib/api/customers";
 import { formatDate, formatDateTime, formatINR, fullName, toNumber } from "@/lib/format";
@@ -57,7 +58,8 @@ export function CustomerDetailView({ id }: { id: string }) {
         <Stat label="Average order value" value={formatINR(aov)} /><Stat label="Last order" value={formatDateTime(c.orderSummary.lastOrderAt)} />
       </div>
       <Tabs defaultValue="orders" className="mt-6">
-        <TabsList><TabsTrigger value="orders">Orders</TabsTrigger><TabsTrigger value="predictive">Predictive</TabsTrigger><TabsTrigger value="addresses">Addresses ({c.addresses.length})</TabsTrigger><TabsTrigger value="wishlist">Wishlist ({c.wishlist.length})</TabsTrigger></TabsList>
+        <TabsList><TabsTrigger value="orders">Orders</TabsTrigger><TabsTrigger value="wallet">Wallet</TabsTrigger><TabsTrigger value="predictive">Predictive</TabsTrigger><TabsTrigger value="addresses">Addresses ({c.addresses.length})</TabsTrigger><TabsTrigger value="wishlist">Wishlist ({c.wishlist.length})</TabsTrigger></TabsList>
+        <TabsContent value="wallet"><CustomerWalletTab id={id} /></TabsContent>
         <TabsContent value="predictive">
           <section className="card p-5" aria-label="Predictive analytics">
             {c.predictiveComputedAt ? (

@@ -189,8 +189,8 @@ export interface PriceInput {
   partial: PartialCodConfig;
   online: OnlineConfig;
   tax: TaxConfig;
-  /** Phase 6 wallet; always 0 until then. */
-  walletPaise?: number;
+  /** NutroPact Cash applied to this order (already capped by walletAllocation). A tender, not a discount: it lowers what is payable, not the total. */
+  wallet?: { cashPaise: number; promoPaise: number };
 }
 
 export interface PriceBreakdown {
@@ -201,6 +201,8 @@ export interface PriceBreakdown {
   codFeePaise: number;
   prepaidDiscountPaise: number;
   walletPaise: number;
+  walletCashPaise: number;
+  walletPromoPaise: number;
   taxPaise: number;
   taxIncludedPaise: number;
   totalPaise: number;
@@ -214,24 +216,70 @@ export function priceFor(i: PriceInput): PriceBreakdown {
   const net = Math.max(0, i.subtotalPaise - i.discountPaise);
   const delivery = i.delivery.chargePaise;
   const fee = i.method === "COD" || (i.method === "PARTIAL_COD" && i.partial.applyCodFee) ? codFee(i.cod, net + delivery) : 0;
-  const prepaid = i.method === "ONLINE" ? prepaidDiscount(i.online, net) : 0;
+  // A fully wallet-paid order is a prepaid order: it gets the prepaid saving and never a COD fee.
+  const prepaid = i.method === "ONLINE" || i.method === "WALLET" ? prepaidDiscount(i.online, net) : 0;
   const taxable = net - prepaid + (i.tax.onShipping ? delivery + fee : 0);
   const tax = taxOn(i.tax, taxable);
-  const wallet = Math.max(0, i.walletPaise ?? 0);
   const total = net - prepaid + delivery + fee + tax.addedPaise;
 
-  let payNow = total; let due = 0; let advance: number | null = null;
-  if (i.method === "COD") { payNow = 0; due = total; }
+  // Wallet first (promo, then cash), never more than the total; the payment method splits whatever is left.
+  const promo = Math.min(Math.max(0, i.wallet?.promoPaise ?? 0), total);
+  const cash = Math.min(Math.max(0, i.wallet?.cashPaise ?? 0), total - promo);
+  const wallet = promo + cash;
+  const remainder = total - wallet;
+
+  let payNow = remainder; let due = 0; let advance: number | null = null;
+  if (i.method === "COD") { payNow = 0; due = remainder; }
   if (i.method === "PARTIAL_COD") {
-    advance = partialAdvance(i.partial, total);
-    payNow = advance ?? total;
-    due = advance === null ? 0 : total - advance;
+    advance = partialAdvance(i.partial, remainder);
+    payNow = advance ?? remainder;
+    due = advance === null ? 0 : remainder - advance;
   }
   return {
     method: i.method, subtotalPaise: i.subtotalPaise, discountPaise: i.discountPaise, deliveryPaise: delivery, codFeePaise: fee,
-    prepaidDiscountPaise: prepaid, walletPaise: wallet, taxPaise: tax.addedPaise, taxIncludedPaise: tax.includedPaise,
+    prepaidDiscountPaise: prepaid, walletPaise: wallet, walletCashPaise: cash, walletPromoPaise: promo, taxPaise: tax.addedPaise, taxIncludedPaise: tax.includedPaise,
     totalPaise: total, payNowPaise: payNow, dueOnDeliveryPaise: due, advancePaise: advance,
   };
+}
+
+// ── wallet ───────────────────────────────────────────────────────────────────
+
+export interface WalletUsageRule {
+  /** Max share of the order total payable from the CASH balance (10000 = 100%). */
+  cashMaxPercentBp: number;
+  /** Max share of the order total payable from the PROMO balance. */
+  promoMaxPercentBp: number;
+}
+
+/**
+ * How much of each wallet balance an order of `totalPaise` may use: promo first (it can expire), then cash, each within its
+ * per-order % cap (rounded down), together never above the total, and never above `maxPaise` when the customer asked for less.
+ */
+export function walletAllocation(a: { cashPaise: number; promoPaise: number; totalPaise: number; rule: WalletUsageRule; maxPaise?: number | null }): { cashPaise: number; promoPaise: number; totalPaise: number } {
+  const total = Math.max(0, a.totalPaise);
+  const limit = a.maxPaise === undefined || a.maxPaise === null ? total : Math.max(0, Math.min(total, a.maxPaise));
+  const promo = Math.min(Math.max(0, a.promoPaise), percentOf(total, a.rule.promoMaxPercentBp, "FLOOR"), limit);
+  const cash = Math.min(Math.max(0, a.cashPaise), percentOf(total, a.rule.cashMaxPercentBp, "FLOOR"), limit - promo);
+  return { cashPaise: cash, promoPaise: promo, totalPaise: cash + promo };
+}
+
+/** Top-up bonus (credited as promo): the best matching tier for the amount. */
+export interface BonusTier { minPaise: number; type: "FLAT" | "PERCENT"; flatPaise: number; percentBp: number; maxPaise: number | null }
+export function topupBonus(tiers: BonusTier[], amountPaise: number): number {
+  let best = 0;
+  for (const t of tiers) {
+    if (amountPaise < t.minPaise) continue;
+    const raw = t.type === "PERCENT" ? percentOf(amountPaise, t.percentBp, "FLOOR") : t.flatPaise;
+    best = Math.max(best, Math.max(0, clamp(raw, null, t.maxPaise)));
+  }
+  return best;
+}
+
+/** Cashback on a delivered order: percent of what the customer actually paid (total minus promo wallet money), capped. */
+export function cashbackFor(a: { paidPaise: number; percentBp: number; capPaise: number | null; minOrderPaise: number | null }): number {
+  if (a.percentBp <= 0 || a.paidPaise <= 0) return 0;
+  if (a.minOrderPaise !== null && a.paidPaise < a.minOrderPaise) return 0;
+  return Math.max(0, clamp(percentOf(a.paidPaise, a.percentBp, "FLOOR"), null, a.capPaise));
 }
 
 // ── eligibility ──────────────────────────────────────────────────────────────

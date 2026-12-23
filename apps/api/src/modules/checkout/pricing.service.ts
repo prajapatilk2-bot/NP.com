@@ -4,8 +4,9 @@ import { matchZone } from "../shipping/zone-match";
 import { CHECKOUT_METHODS, parseCod, parseDelivery, parseOnline, parsePartial, parseTax } from "./method-config";
 import {
   type CodConfig, type DeliveryConfig, type DeliveryResult, type DeliverySpeed, type MethodCode, type MethodRule, type PriceBreakdown, type ZoneRule,
-  deliveryCharge, ineligibleReason, priceFor, toPaise,
+  deliveryCharge, ineligibleReason, priceFor, toPaise, walletAllocation,
 } from "./pricing.engine";
+import { loadWalletSettings } from "../wallet/wallet.config";
 
 export const DELIVERY_CONFIG_KEY = "delivery.config";
 const DEFAULT_ITEM_GRAMS = 500;
@@ -28,6 +29,29 @@ export interface PricingRequest {
   /** Method to price; omitted = the primary method. */
   method?: MethodCode;
   speed?: DeliverySpeed;
+  /** "Use NutroPact Cash": apply the wallet (logged-in customers only), optionally capped at maxPaise. */
+  wallet?: { use: boolean; maxPaise?: number | null };
+}
+
+/** The checkout's view of the wallet. Null when the wallet is switched off (Admin → Wallet / Payments & Delivery). */
+export interface WalletQuote {
+  label: string;
+  cashPaise: number;
+  promoPaise: number;
+  balancePaise: number;
+  /** Can this customer use it on this order at all (logged in, active, has balance)? */
+  usable: boolean;
+  reason: string | null;
+  /** Was it applied to this quote? */
+  applied: boolean;
+  /** Wallet money used by the priced method. */
+  appliedPaise: number;
+  appliedCashPaise: number;
+  appliedPromoPaise: number;
+  /** The wallet pays the whole order: no gateway, no COD (method WALLET). */
+  coversAll: boolean;
+  allowWithCod: boolean;
+  promoMaxPercentBp: number;
 }
 
 export interface QuotedMethod {
@@ -43,6 +67,8 @@ export interface QuotedMethod {
   feeLabel: string | null;
   /** Prepaid saving (online). */
   savingPaise: number;
+  /** NutroPact Cash used with this method (0 unless the wallet is applied). */
+  walletPaise: number;
   totalPaise: number;
   payNowPaise: number;
   dueOnDeliveryPaise: number;
@@ -55,6 +81,7 @@ export interface PricingResult {
   delivery: DeliveryResult;
   /** Every checkout method, primary first then by sort order, each fully priced so the UI can switch without a round-trip. */
   methods: QuotedMethod[];
+  wallet: WalletQuote | null;
   currency: "INR";
 }
 
@@ -144,7 +171,7 @@ export class PricingService {
     const state = req.address?.state?.trim() || null;
     const productIds = [...new Set(req.merch.lines.map((l) => l.productId))];
 
-    const [rows, config, zone, grams, tax, segments, categories, codToday] = await Promise.all([
+    const [rows, config, zone, grams, tax, segments, categories, codToday, walletSettings, walletRow] = await Promise.all([
       this.prisma.paymentMethodConfig.findMany({ where: { code: { in: [...CHECKOUT_METHODS] } }, orderBy: { sortOrder: "asc" }, include: { iconMedia: { select: { url: true } } } }),
       this.deliveryConfig(),
       this.zoneFor(pincode, state),
@@ -153,6 +180,8 @@ export class PricingService {
       req.customerId ? this.prisma.customerSegmentMembership.findMany({ where: { customerId: req.customerId, isActive: true }, select: { segmentId: true } }) : Promise.resolve([]),
       productIds.length ? this.prisma.productCategoryMap.findMany({ where: { productId: { in: productIds } }, select: { categoryId: true } }) : Promise.resolve([]),
       this.codOrdersToday(req.customerId, req.phone),
+      loadWalletSettings(this.prisma),
+      req.customerId ? this.prisma.wallet.findUnique({ where: { customerId: req.customerId }, select: { cashBalancePaise: true, promoBalancePaise: true, status: true } }) : Promise.resolve(null),
     ]);
 
     const subtotalPaise = toPaise(req.merch.subtotal);
@@ -169,20 +198,41 @@ export class PricingService {
       categoryIds: [...new Set(categories.map((c) => c.categoryId))], zoneCodAvailable: delivery.codAvailable, codOrdersToday: codToday,
     };
 
+    // NutroPact Cash: a tender applied on top of whichever method is chosen (promo first, each bucket within its per-order cap).
+    const wcash = walletRow?.cashBalancePaise ?? 0; const wpromo = walletRow?.promoBalancePaise ?? 0;
+    const walletReason = !walletSettings.enabled ? "Not available" : !req.customerId ? `Log in to use your ${walletSettings.label}` : walletRow?.status === "FROZEN" ? `Your ${walletSettings.label} is on hold` : wcash + wpromo <= 0 ? "No balance yet" : null;
+    const applyWallet = walletSettings.enabled && !walletReason && !!req.wallet?.use;
+    const priceWith = (code: MethodCode) => {
+      const base = priceFor({ method: code, subtotalPaise, discountPaise, delivery, cod, partial, online, tax });
+      if (!applyWallet) return base;
+      const a = walletAllocation({ cashPaise: wcash, promoPaise: wpromo, totalPaise: base.totalPaise, rule: walletSettings.config.usage, maxPaise: req.wallet?.maxPaise });
+      return a.totalPaise ? priceFor({ method: code, subtotalPaise, discountPaise, delivery, cod, partial, online, tax, wallet: { cashPaise: a.cashPaise, promoPaise: a.promoPaise } }) : base;
+    };
+
     const ordered = [...rows].filter((r) => r.isEnabled).sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder);
     const methods: QuotedMethod[] = ordered.map((r) => {
-      const b = priceFor({ method: r.code, subtotalPaise, discountPaise, delivery, cod, partial, online, tax });
+      const b = priceWith(r.code);
       let reason = ineligibleReason(this.rule(r), ctx, cod);
+      if (!reason && b.walletPaise > 0 && (r.code === "COD" || r.code === "PARTIAL_COD") && !walletSettings.config.usage.allowWithCod) reason = `Can't be combined with ${walletSettings.label}`;
       if (!reason && r.code === "PARTIAL_COD" && b.advancePaise === null) reason = "Order is too small to split";
       return {
         code: r.code, label: r.label, description: r.description, iconUrl: r.iconMedia?.url ?? null, isPrimary: r.isPrimary,
-        eligible: !reason, reason, feePaise: b.codFeePaise, feeLabel: b.codFeePaise ? cod.feeLabel : null, savingPaise: b.prepaidDiscountPaise,
+        eligible: !reason, reason, feePaise: b.codFeePaise, feeLabel: b.codFeePaise ? cod.feeLabel : null, savingPaise: b.prepaidDiscountPaise, walletPaise: b.walletPaise,
         totalPaise: b.totalPaise, payNowPaise: b.payNowPaise, dueOnDeliveryPaise: b.dueOnDeliveryPaise,
       };
     });
 
-    const method = req.method ?? methods.find((m) => m.eligible)?.code ?? methods[0]?.code ?? null;
-    const breakdown = method ? priceFor({ method, subtotalPaise, discountPaise, delivery, cod, partial, online, tax }) : null;
-    return { method, breakdown, delivery, methods, currency: "INR" };
+    const walletOnly = applyWallet ? priceWith("WALLET") : null;
+    const coversAll = !!walletOnly && walletOnly.walletPaise > 0 && walletOnly.payNowPaise === 0;
+    const fallback = methods.find((m) => m.eligible)?.code ?? methods[0]?.code ?? null;
+    // When the wallet pays everything the order is a WALLET order whatever was selected; WALLET is never chosen otherwise.
+    const method: MethodCode | null = coversAll ? "WALLET" : req.method && req.method !== "WALLET" ? req.method : fallback;
+    const breakdown = method ? priceWith(method) : null;
+    const wallet: WalletQuote | null = walletSettings.enabled ? {
+      label: walletSettings.label, cashPaise: wcash, promoPaise: wpromo, balancePaise: wcash + wpromo, usable: !walletReason, reason: walletReason,
+      applied: applyWallet, appliedPaise: breakdown?.walletPaise ?? 0, appliedCashPaise: breakdown?.walletCashPaise ?? 0, appliedPromoPaise: breakdown?.walletPromoPaise ?? 0,
+      coversAll, allowWithCod: walletSettings.config.usage.allowWithCod, promoMaxPercentBp: walletSettings.config.usage.promoMaxPercentBp,
+    } : null;
+    return { method, breakdown, delivery, methods, wallet, currency: "INR" };
   }
 }

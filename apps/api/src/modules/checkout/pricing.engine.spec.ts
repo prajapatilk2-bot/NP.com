@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type CodConfig, type DeliveryConfig, type MethodRule, type OnlineConfig, type PartialCodConfig, type TaxConfig, type ZoneRule,
-  codFee, deliveryCharge, ineligibleReason, partialAdvance, percentOf, prepaidDiscount, priceFor, taxOn, toPaise,
+  cashbackFor, codFee, deliveryCharge, ineligibleReason, partialAdvance, percentOf, prepaidDiscount, priceFor, taxOn, toPaise, topupBonus, walletAllocation,
 } from "./pricing.engine";
 
 const COD: CodConfig = { feeType: "FLAT", feeFlatPaise: 4900, feePercentBp: 0, feeMinPaise: null, feeMaxPaise: null, dailyCapPerCustomer: null, feeLabel: "COD handling fee" };
@@ -156,4 +156,62 @@ describe("eligibility", () => {
     expect(ineligibleReason(r as MethodRule, c, { ...COD, dailyCapPerCustomer: 2 })).not.toBeNull();
   });
   it("zone COD flag does not affect online payment", () => expect(ineligibleReason({ ...rule, code: "ONLINE", blockedSegmentIds: [] }, { ...ctx, zoneCodAvailable: false }, COD)).toBeNull());
+});
+
+describe("NutroPact Cash (wallet)", () => {
+  const base = { subtotalPaise: 120000, discountPaise: 30000, cod: COD, partial: PARTIAL, online: ONLINE, tax: NO_TAX };
+  const RULE = { cashMaxPercentBp: 10000, promoMaxPercentBp: 2000 };
+
+  it("allocation: promo first, capped at its % of the order (floored), then cash, never above the total", () => {
+    expect(walletAllocation({ cashPaise: 50000, promoPaise: 2500, totalPaise: 74800, rule: RULE })).toEqual({ cashPaise: 50000, promoPaise: 2500, totalPaise: 52500 });
+    expect(walletAllocation({ cashPaise: 0, promoPaise: 99999, totalPaise: 74801, rule: RULE })).toEqual({ cashPaise: 0, promoPaise: 14960, totalPaise: 14960 });
+    expect(walletAllocation({ cashPaise: 999999, promoPaise: 999999, totalPaise: 74800, rule: RULE })).toEqual({ cashPaise: 59840, promoPaise: 14960, totalPaise: 74800 });
+  });
+  it("allocation honours the customer's own limit (₹300 of a ₹748 order) and the cash % cap", () => {
+    expect(walletAllocation({ cashPaise: 50000, promoPaise: 2500, totalPaise: 74800, rule: RULE, maxPaise: 30000 })).toEqual({ cashPaise: 27500, promoPaise: 2500, totalPaise: 30000 });
+    expect(walletAllocation({ cashPaise: 50000, promoPaise: 0, totalPaise: 74800, rule: { cashMaxPercentBp: 5000, promoMaxPercentBp: 0 } })).toEqual({ cashPaise: 37400, promoPaise: 0, totalPaise: 37400 });
+    expect(walletAllocation({ cashPaise: 50000, promoPaise: 0, totalPaise: 74800, rule: RULE, maxPaise: 0 }).totalPaise).toBe(0);
+    expect(walletAllocation({ cashPaise: -5, promoPaise: -5, totalPaise: 74800, rule: RULE }).totalPaise).toBe(0);
+  });
+  it("partial wallet + online: wallet applied after the total, the rest is paid now", () => {
+    const p = priceFor({ ...base, method: "ONLINE", delivery: dl(90000), wallet: { cashPaise: 27500, promoPaise: 2500 } });
+    expect(p).toMatchObject({ totalPaise: 94900, walletPaise: 30000, walletCashPaise: 27500, walletPromoPaise: 2500, payNowPaise: 64900, dueOnDeliveryPaise: 0 });
+  });
+  it("partial wallet + COD: the courier collects only what the wallet did not cover", () => {
+    const p = priceFor({ ...base, method: "COD", delivery: dl(90000), wallet: { cashPaise: 30000, promoPaise: 0 } });
+    expect(p).toMatchObject({ totalPaise: 99800, walletPaise: 30000, payNowPaise: 0, dueOnDeliveryPaise: 69800 });
+  });
+  it("partial wallet + partial COD: the advance is taken on the remainder", () => {
+    const p = priceFor({ ...base, method: "PARTIAL_COD", delivery: dl(90000), wallet: { cashPaise: 44900, promoPaise: 0 } });
+    expect(p.walletPaise).toBe(44900);
+    expect(p.payNowPaise).toBe(10000); // 20% of the ₹500 left
+    expect(p.walletPaise + p.payNowPaise + p.dueOnDeliveryPaise).toBe(p.totalPaise);
+  });
+  it("full wallet (WALLET): prepaid saving applies, nothing to pay now or on delivery", () => {
+    const online: OnlineConfig = { ...ONLINE, prepaidDiscountType: "PERCENT", prepaidDiscountPercentBp: 500, prepaidDiscountMaxPaise: null };
+    const p = priceFor({ ...base, online, method: "WALLET", delivery: dl(90000), wallet: { cashPaise: 90400, promoPaise: 0 } });
+    expect(p).toMatchObject({ prepaidDiscountPaise: 4500, totalPaise: 90400, walletPaise: 90400, payNowPaise: 0, dueOnDeliveryPaise: 0 });
+  });
+  it("wallet can never exceed the total even if asked to", () => {
+    const p = priceFor({ ...base, method: "ONLINE", delivery: dl(90000), wallet: { cashPaise: 999999, promoPaise: 999999 } });
+    expect(p.walletPaise).toBe(p.totalPaise);
+    expect(p.payNowPaise).toBe(0);
+  });
+  it("top-up bonus: best matching tier, percent floored and capped", () => {
+    const tiers = [
+      { minPaise: 50000, type: "FLAT" as const, flatPaise: 2500, percentBp: 0, maxPaise: null },
+      { minPaise: 200000, type: "PERCENT" as const, flatPaise: 0, percentBp: 500, maxPaise: 15000 },
+    ];
+    expect(topupBonus(tiers, 49999)).toBe(0);
+    expect(topupBonus(tiers, 50000)).toBe(2500);
+    expect(topupBonus(tiers, 200099)).toBe(10004);
+    expect(topupBonus(tiers, 1000000)).toBe(15000);
+    expect(topupBonus([], 1000000)).toBe(0);
+  });
+  it("cashback: percent of what was paid, floored, capped, with a minimum order", () => {
+    expect(cashbackFor({ paidPaise: 74800, percentBp: 500, capPaise: null, minOrderPaise: null })).toBe(3740);
+    expect(cashbackFor({ paidPaise: 74899, percentBp: 500, capPaise: 3000, minOrderPaise: null })).toBe(3000);
+    expect(cashbackFor({ paidPaise: 49999, percentBp: 500, capPaise: null, minOrderPaise: 50000 })).toBe(0);
+    expect(cashbackFor({ paidPaise: 0, percentBp: 500, capPaise: null, minOrderPaise: null })).toBe(0);
+  });
 });

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsEmail, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, MaxLength, Min } from "class-validator";
+import { IsEmail, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from "class-validator";
 import { PAYMENT_GATEWAYS } from "../../../common/providers/provider-keys";
 
 export class CreatePaymentOrderDto {
@@ -17,6 +17,14 @@ export class VerifyPaymentDto {
 
 export class RefundDto {
   @ApiProperty({ description: "Rupees; cannot exceed the un-refunded captured amount" }) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) amount!: number;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(500) reason!: string;
+  @ApiPropertyOptional({ enum: ["ORIGINAL", "WALLET"], default: "ORIGINAL", description: "WALLET: credit the customer's NutroPact Cash instead of refunding through the gateway" })
+  @IsOptional() @IsIn(["ORIGINAL", "WALLET"]) destination?: "ORIGINAL" | "WALLET";
+}
+
+/** Give back wallet-paid money on an order. Omit amountPaise to return all that is left. */
+export class WalletReturnDto {
+  @ApiPropertyOptional({ description: "Paise; default: everything still returnable" }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000_000) amountPaise?: number;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(500) reason!: string;
 }
 

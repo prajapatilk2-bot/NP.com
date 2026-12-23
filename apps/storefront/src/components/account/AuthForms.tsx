@@ -69,7 +69,11 @@ const registerSchema = z.object({
 export function RegisterForm({ config }: { config?: SignupConfig | null }) {
   const { register: signUp } = useAuth();
   const router = useRouter();
-  const next = safeNext(useSearchParams().get("next"));
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
+  // A friend's invite link (?ref=CODE): remember it for the whole visit so it survives browsing before signing up.
+  const [refCode, setRefCode] = useState<string | null>(null);
+  useEffect(() => { const r = params.get("ref")?.trim(); if (r && /^[A-Za-z0-9]{4,20}$/.test(r)) sessionStorage.setItem("np_ref", r); setRefCode(sessionStorage.getItem("np_ref")); }, [params]);
   const [error, setError] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -81,7 +85,7 @@ export function RegisterForm({ config }: { config?: SignupConfig | null }) {
     const missing = missingRequired(sections, answers);
     setFieldErrors(missing);
     if (Object.keys(missing).length) return;
-    const r = await signUp({ ...v, ...(sections.length ? { customFields: cleanAnswers(answers) } : {}) });
+    const r = await signUp({ ...v, ...(sections.length ? { customFields: cleanAnswers(answers) } : {}), ...(refCode ? { referralCode: refCode } : {}) });
     if (r.error) {
       setError(r.error.status === 409 ? "An account with this email already exists. Try signing in." : r.error.message);
     } else if ("status" in r.data) {
@@ -106,6 +110,7 @@ export function RegisterForm({ config }: { config?: SignupConfig | null }) {
         <Input label="Mobile number" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} error={errors.phone?.message} disabled={isSubmitting} {...register("phone")} />
         <Input label="Password" type="password" autoComplete="new-password" helperText="8+ characters with uppercase, lowercase, number and special character" error={errors.password?.message} disabled={isSubmitting} {...register("password")} />
         <CustomSignupFields sections={sections} answers={answers} errors={fieldErrors} disabled={isSubmitting} onChange={(id, val) => { setAnswers((a) => ({ ...a, [id]: val })); setFieldErrors((e) => { const { [id]: _drop, ...rest } = e; return rest; }); }} />
+        {refCode && <p className="rounded-xl bg-success/10 p-3 text-sm text-success" data-testid="ref-note">You were invited with code <strong>{refCode}</strong>.</p>}
         <label className="flex items-start gap-2 text-sm text-zinc-600"><input type="checkbox" className="mt-1 h-4 w-4 accent-primary" disabled={isSubmitting} {...register("marketingConsent")} /> Send me offers and updates (optional)</label>
         <label className="flex items-start gap-2 text-sm text-zinc-600"><input type="checkbox" className="mt-1 h-4 w-4 accent-primary" disabled={isSubmitting} {...register("whatsappConsent")} /> Send me order updates and offers on WhatsApp (optional)</label>
         {error && <p role="alert" className="text-sm text-error">{error}</p>}

@@ -13,6 +13,7 @@ import { ShippingCoreModule } from "../shipping/shipping-core.module";
 import { AdminOrdersController, OrdersController, TokenOrderController } from "./orders.controller";
 import { PromotionsModule } from "../promotions/promotions.module";
 import { OrdersService } from "./orders.service";
+import { WalletCoreModule } from "../wallet/wallet-core.module";
 
-@Module({ imports: [RecommendationsModule, AutomationModule, IntegrationsModule, AdvertisingModule, AnalyticsModule, CartModule, InventoryModule, CouponsModule, PromotionsModule, PaymentsModule, ShippingCoreModule, CheckoutModule], controllers: [OrdersController, AdminOrdersController, TokenOrderController], providers: [OrdersService], exports: [OrdersService] })
+@Module({ imports: [RecommendationsModule, AutomationModule, IntegrationsModule, AdvertisingModule, AnalyticsModule, CartModule, InventoryModule, CouponsModule, PromotionsModule, PaymentsModule, ShippingCoreModule, CheckoutModule, WalletCoreModule], controllers: [OrdersController, AdminOrdersController, TokenOrderController], providers: [OrdersService], exports: [OrdersService] })
 export class OrdersModule {}

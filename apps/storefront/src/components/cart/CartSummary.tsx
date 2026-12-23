@@ -70,7 +70,8 @@ function QuoteLines({ q }: { q: CheckoutQuote }) {
       {b.taxPaise > 0 && row("GST", inr(b.taxPaise))}
       <div className="flex justify-between border-t border-zinc-200 pt-3 text-base" data-testid="sum-total"><dt className="font-semibold text-secondary">Total</dt><dd className="font-bold text-secondary">{inr(b.totalPaise)}</dd></div>
       {b.taxIncludedPaise > 0 && <p className="text-right text-xs text-zinc-500">Includes {inr(b.taxIncludedPaise)} GST</p>}
-      {b.dueOnDeliveryPaise > 0 && <>
+      {b.walletPaise > 0 && <div className="flex justify-between text-success" data-testid="sum-wallet"><dt>{q.wallet?.label ?? "NutroPact Cash"}</dt><dd className="font-medium">−{inr(b.walletPaise)}</dd></div>}
+      {(b.dueOnDeliveryPaise > 0 || b.walletPaise > 0) && <>
         <div className="flex justify-between" data-testid="sum-pay-now"><dt className="text-zinc-600">Pay now</dt><dd className="font-semibold">{inr(b.payNowPaise)}</dd></div>
         <div className="flex justify-between" data-testid="sum-due"><dt className="text-zinc-600">Pay on delivery</dt><dd className="font-semibold">{inr(b.dueOnDeliveryPaise)}</dd></div>
       </>}

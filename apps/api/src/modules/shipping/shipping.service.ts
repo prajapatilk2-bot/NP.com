@@ -380,7 +380,7 @@ export class ShippingService {
     const s = await this.prisma.shipment.findUnique({ where: { id: shipmentId }, include: { order: { select: { paymentMethod: true, paymentStatus: true } } } });
     if (!s) throw new NotFoundException("Shipment not found");
     if (s.status !== "RTO_DELIVERED" && s.status !== "RTO_INITIATED") throw new ConflictException("Shipment is not in RTO");
-    const prepaidPaid = s.order.paymentMethod === "PREPAID" && s.order.paymentStatus === "PAID";
+    const prepaidPaid = (s.order.paymentMethod === "PREPAID" || s.order.paymentMethod === "WALLET") && s.order.paymentStatus === "PAID";
     const partialPaid = s.order.paymentMethod === "PARTIAL_COD" && s.order.paymentStatus === "PARTIALLY_PAID";
     if (!prepaidPaid && !partialPaid) throw new ConflictException("Only paid prepaid orders, or partial-COD orders with a paid advance, can be refunded here");
     if (partialPaid && (await loadPartialConfig(this.prisma)).refundAdvanceOnRto !== "REFUND") {

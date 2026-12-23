@@ -77,7 +77,6 @@ export const TABS: TabDef[] = [
     { key: "payment.razorpay_key_id", label: "Razorpay Key ID" }, { key: "payment.razorpay_key_secret", label: "Razorpay Key Secret", kind: "secret" }, { key: "payment.razorpay_webhook_secret", label: "Razorpay Webhook Secret", kind: "secret" },
     { key: "payment.upi_id", label: "UPI ID (VPA)" },
     { key: "payment.bank_account_name", label: "Bank account name" }, { key: "payment.bank_account_number", label: "Bank account number" }, { key: "payment.bank_ifsc", label: "IFSC" }, { key: "payment.bank_name", label: "Bank name" },
-    bool("payment.wallet_enabled", "Wallet payments"),
     { key: "payment.order_id_prefix", label: "Order number prefix", defaultValue: "NP", hint: "Display only for now: order numbers are still generated as NP-YYYYMMDD-NNNNN." },
     { key: "payment.invoice_prefix", label: "Invoice prefix", defaultValue: "INV" },
     { key: "payment.payment_timeout_minutes", label: "Payment timeout (minutes)", kind: "number", defaultValue: "15" },
@@ -119,7 +118,7 @@ export const TABS: TabDef[] = [
     bool("orders.auto_complete_on_delivery", "Auto-complete orders on delivery"), bool("orders.invoice_number_reset_yearly", "Reset invoice numbers every year"), bool("orders.show_tax_on_invoice", "Show tax on invoice", "true"),
     { key: "orders.invoice_footer_text", label: "Invoice footer text", kind: "textarea", rows: 4, hint: "Up to 1000 characters" },
     { key: "orders.thank_you_message", label: "Thank-you message", kind: "textarea", rows: 3 },
-    bool("orders.refund_to_wallet_enabled", "Allow refunds to wallet"), bool("orders.partial_refund_enabled", "Allow partial refunds", "true"),
+    bool("orders.partial_refund_enabled", "Allow partial refunds", "true"),
   ] },
   { id: "social", label: "Social Media", fields: [
     { key: "social.facebook_url", label: "Facebook URL", kind: "url" }, { key: "social.instagram_url", label: "Instagram URL", kind: "url" }, { key: "social.twitter_url", label: "Twitter / X URL", kind: "url" },

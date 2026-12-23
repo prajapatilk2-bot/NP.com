@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsDate, IsEmail, IsEnum, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from "class-validator";
+import { IsBoolean, IsDate, IsEmail, IsEnum, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from "class-validator";
 import { FulfillmentStatus, OrderStatus, PaymentStatus } from "@nutropact/database";
 import { AddressDto, PHONE_REGEX } from "../../../common/dto/address.dto";
 import { PaginationDto } from "../../../common/dto/pagination.dto";
@@ -26,8 +26,11 @@ export class CreateOrderDto {
   @ApiPropertyOptional({ type: AddressDto }) @IsOptional() @ValidateNested() @Type(() => AddressDto) billingAddress?: AddressDto;
 
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) notes?: string;
-  @ApiPropertyOptional({ enum: ["PREPAID", "COD", "PARTIAL_COD"], default: "PREPAID", description: "PARTIAL_COD requires the token* fields (token paid via POST /payments/create-token-order)" })
-  @IsOptional() @IsIn(["PREPAID", "COD", "PARTIAL_COD"]) paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD";
+  @ApiPropertyOptional({ enum: ["PREPAID", "COD", "PARTIAL_COD", "WALLET"], default: "PREPAID", description: "PARTIAL_COD requires the token* fields (token paid via POST /payments/create-token-order). WALLET: NutroPact Cash pays the whole order (no gateway)" })
+  @IsOptional() @IsIn(["PREPAID", "COD", "PARTIAL_COD", "WALLET"]) paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD" | "WALLET";
+  @ApiPropertyOptional({ description: "Use NutroPact Cash (logged-in customers). Priced server-side: promo first, each balance within its per-order cap" }) @IsOptional() @IsBoolean() useWallet?: boolean;
+  @ApiPropertyOptional({ description: "Use at most this much NutroPact Cash (paise); default: as much as allowed" }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000_000) walletMaxPaise?: number;
+
   @ApiPropertyOptional({ enum: ["STANDARD", "EXPRESS"], default: "STANDARD" }) @IsOptional() @IsIn(["STANDARD", "EXPRESS"]) deliverySpeed?: "STANDARD" | "EXPRESS";
   @ApiPropertyOptional({ description: "PARTIAL_COD: token amount paid (INR) — must equal the server-computed token" }) @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) tokenAmount?: number;
   @ApiPropertyOptional({ description: "PARTIAL_COD: gateway payment id of the token payment (Razorpay only; other gateways are verified server-side)" }) @IsOptional() @IsString() @MaxLength(100) tokenPaymentId?: string;
@@ -79,6 +82,8 @@ export class CreateTokenOrderDto {
   @ApiPropertyOptional({ description: "Delivery address (saved id or inline) so the advance is priced exactly like the order (zone charges, COD rules)" }) @IsOptional() @IsString() @MaxLength(40) shippingAddressId?: string;
   @ApiPropertyOptional({ type: AddressDto }) @IsOptional() @ValidateNested() @Type(() => AddressDto) shippingAddress?: AddressDto;
   @ApiPropertyOptional({ enum: ["STANDARD", "EXPRESS"] }) @IsOptional() @IsIn(["STANDARD", "EXPRESS"]) deliverySpeed?: "STANDARD" | "EXPRESS";
+  @ApiPropertyOptional({ description: "Use NutroPact Cash (logged-in customers). Priced server-side: promo first, each balance within its per-order cap" }) @IsOptional() @IsBoolean() useWallet?: boolean;
+  @ApiPropertyOptional({ description: "Use at most this much NutroPact Cash (paise); default: as much as allowed" }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000_000) walletMaxPaise?: number;
 }
 
 /** Checkout quote: totals for every payment method. Address is optional (pincode alone is enough for delivery + COD rules). */
@@ -91,4 +96,6 @@ export class CheckoutQuoteDto {
   @ApiPropertyOptional() @IsOptional() @Matches(PHONE_REGEX) phone?: string;
   @ApiPropertyOptional({ enum: ["PREPAID", "COD", "PARTIAL_COD"] }) @IsOptional() @IsIn(["PREPAID", "COD", "PARTIAL_COD"]) paymentMethod?: "PREPAID" | "COD" | "PARTIAL_COD";
   @ApiPropertyOptional({ enum: ["STANDARD", "EXPRESS"] }) @IsOptional() @IsIn(["STANDARD", "EXPRESS"]) deliverySpeed?: "STANDARD" | "EXPRESS";
+  @ApiPropertyOptional({ description: "Use NutroPact Cash (logged-in customers). Priced server-side: promo first, each balance within its per-order cap" }) @IsOptional() @IsBoolean() useWallet?: boolean;
+  @ApiPropertyOptional({ description: "Use at most this much NutroPact Cash (paise); default: as much as allowed" }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000_000) walletMaxPaise?: number;
 }
