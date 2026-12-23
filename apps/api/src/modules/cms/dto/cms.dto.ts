@@ -1,29 +1,81 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { ArrayMaxSize, IsArray, IsBoolean, IsDate, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, IsUrl, Matches, MaxLength, Min } from "class-validator";
+import { ArrayMaxSize, IsArray, IsBoolean, IsDate, IsEmail, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, IsUrl, Matches, MaxLength, Min } from "class-validator";
 import { PaginationDto } from "../../../common/dto/pagination.dto";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Slugs reserved for system routes — a page may not take one of these.
+export const RESERVED_PAGE_SLUGS = [
+  "admin", "api", "shop", "cart", "checkout", "account", "p", "preview", "faqs", "login",
+  "register", "forgot-password", "reset-password", "verify-email", "verify-phone", "track-order",
+  "search", "products", "categories", "blog", "sitemap", "robots", "security-policy",
+];
 // Banner / menu links may be site-relative ("/products") or absolute.
 const LINK = /^(\/[^\s]*|https?:\/\/[^\s]+)$/;
+
+const PAGE_LAYOUTS = ["contained", "full-width"] as const;
+const PAGE_STATUSES = ["DRAFT", "PUBLISHED", "SCHEDULED", "ARCHIVED"] as const;
 
 export class CreatePageDto {
   @ApiProperty() @Matches(SLUG, { message: "slug must be lowercase letters, numbers and hyphens" }) @MaxLength(120) slug!: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) title!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) @IsIn(PAGE_STATUSES) status?: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() publishAt?: Date;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isPublished?: boolean;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() publishedAt?: Date;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) metaTitle?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(400) metaDescription?: string;
-  @ApiPropertyOptional() @IsOptional() @IsBoolean() isPublished?: boolean;
-  @ApiPropertyOptional({ description: "Ordered list of section configs, e.g. [{ type: 'hero', ... }]", type: [Object] })
-  @IsOptional() @IsArray() @ArrayMaxSize(100) @IsObject({ each: true }) sections?: Record<string, unknown>[];
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) seoTitle?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(400) seoDescription?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) ogImageMediaId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() noindex?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() showHeader?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() showFooter?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) @IsIn(PAGE_LAYOUTS) layout?: string;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) version?: number;
+  @ApiPropertyOptional({ description: "Ordered list of blocks (validated against BlockSchema)", type: [Object] })
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @IsObject({ each: true }) blocks?: Record<string, unknown>[];
+  @ApiPropertyOptional({ description: "Legacy sections JSON (kept for back-compat, not deleted in this PR)", type: [Object] })
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @IsObject({ each: true }) sections?: Record<string, unknown>[];
 }
 
 export class UpdatePageDto {
   @ApiPropertyOptional() @IsOptional() @Matches(SLUG, { message: "slug must be lowercase letters, numbers and hyphens" }) @MaxLength(120) slug?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) title?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) @IsIn(PAGE_STATUSES) status?: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() publishAt?: Date;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isPublished?: boolean;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() publishedAt?: Date;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) metaTitle?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(400) metaDescription?: string;
-  @ApiPropertyOptional() @IsOptional() @IsBoolean() isPublished?: boolean;
-  @ApiPropertyOptional({ type: [Object] }) @IsOptional() @IsArray() @ArrayMaxSize(100) @IsObject({ each: true }) sections?: Record<string, unknown>[];
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) seoTitle?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(400) seoDescription?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) ogImageMediaId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() noindex?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() showHeader?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() showFooter?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) @IsIn(PAGE_LAYOUTS) layout?: string;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) version?: number;
+  @ApiPropertyOptional({ type: [Object] }) @IsOptional() @IsArray() @ArrayMaxSize(200) @IsObject({ each: true }) blocks?: Record<string, unknown>[];
+  @ApiPropertyOptional({ type: [Object] }) @IsOptional() @IsArray() @ArrayMaxSize(200) @IsObject({ each: true }) sections?: Record<string, unknown>[];
+}
+
+export class PageRevisionDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() pageId!: string;
+  @ApiPropertyOptional() @IsObject() blocks?: Record<string, unknown>[];
+  @ApiPropertyOptional() createdBy?: string | null;
+  @ApiPropertyOptional() @Type(() => Date) @IsDate() createdAt?: Date;
+}
+
+export class CreatePageTemplateDto {
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string;
+  @ApiPropertyOptional({ type: [Object] }) @IsOptional() @IsArray() @ArrayMaxSize(200) @IsObject({ each: true }) blocks?: Record<string, unknown>[];
+}
+
+export class UpdatePageTemplateDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) name?: string;
+  @ApiPropertyOptional({ type: [Object] }) @IsOptional() @IsArray() @ArrayMaxSize(200) @IsObject({ each: true }) blocks?: Record<string, unknown>[];
 }
 
 export class CreateBannerDto {
@@ -80,4 +132,24 @@ export class SlugParamCmsDto {
 
 export class CmsListQueryDto extends PaginationDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) search?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @IsIn(PAGE_STATUSES) status?: string;
+}
+
+export class ContactMessageDto {
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(320) @IsEmail() email!: string;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(5000) message!: string;
+}
+
+export class ContactMessageResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() email!: string;
+  @ApiProperty() message!: string;
+  @ApiPropertyOptional() @IsBoolean() isRead?: boolean;
+  @ApiPropertyOptional() @Type(() => Date) @IsDate() createdAt?: Date;
+}
+
+export class ContactMessageListQueryDto extends PaginationDto {
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isRead?: boolean;
 }

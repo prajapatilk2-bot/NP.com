@@ -9,6 +9,7 @@ export interface SitemapData {
   products: { slug: string; updatedAt: string; priority: number }[];
   categories: { slug: string; updatedAt: string }[];
   blog?: { slug: string; updatedAt: string }[];
+  pages?: { slug: string; updatedAt: string }[];
   staticPages: string[];
 }
 

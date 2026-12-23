@@ -3,8 +3,8 @@
 import { type BlockType, BLOCK_TYPES } from "@nutropact/blocks";
 import {
   AlignLeft, ChevronDown, Columns2, FileCode, FileQuestion, GripVertical,
-  Heading2, Image, ImageIcon, LayoutList, List, MessageSquare, Minus,
-  Package, ShieldCheck, Sparkles, Space, Star, Table, Trophy, Video,
+  Grid, Gauge, Heading2, Image, ImageIcon, LayoutList, List, Mail, MessageSquare,
+  MessageSquareQuote, Minus, Package, ShieldCheck, Sparkles, Space, Star, Table, Trophy, Video, FileText,
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
@@ -26,6 +26,15 @@ const BLOCK_META: Record<BlockType, { label: string; icon: React.ElementType; gr
   certificates:    { label: "Certificates",       icon: ShieldCheck,  group: "Content" },
   ctaButton:       { label: "CTA Button",         icon: Sparkles,     group: "Actions" },
   productCarousel: { label: "Product Carousel",   icon: Package,      group: "Actions" },
+  heroBanner:      { label: "Hero Banner",        icon: LayoutList,   group: "Content" },
+  productGrid:     { label: "Product Grid",       icon: Package,      group: "Content" },
+  categoryGrid:    { label: "Category Grid",      icon: Grid,         group: "Content" },
+  collectionCarousel: { label: "Collection Carousel", icon: LayoutList, group: "Content" },
+  testimonials:    { label: "Testimonials",       icon: MessageSquareQuote, group: "Content" },
+  countdownTimer:  { label: "Countdown Timer",    icon: Gauge,        group: "Content" },
+  newsletterForm:  { label: "Newsletter Signup",  icon: Mail,         group: "Actions" },
+  contactForm:     { label: "Contact Form",       icon: FileText,     group: "Actions" },
+  embed:           { label: "Embed (Video/Map)",  icon: Video,        group: "Media" },
   divider:         { label: "Divider",            icon: Minus,        group: "Layout" },
   spacer:          { label: "Spacer",             icon: Space,        group: "Layout" },
   html:            { label: "HTML (super-admin)", icon: FileCode,     group: "Advanced" },

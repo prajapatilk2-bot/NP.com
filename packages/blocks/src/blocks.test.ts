@@ -351,3 +351,112 @@ describe("BlocksArraySchema", () => {
     ).toThrow();
   });
 });
+
+// ─── Page-level blocks ───────────────────────────────────────────────────────
+
+describe("heroBanner block", () => {
+  it("parses minimal props", () => {
+    const b = parse({ type: "heroBanner", props: {} });
+    expect(b.type).toBe("heroBanner");
+    expect(b.props.align).toBe("center");
+    expect(b.props.height).toBe("auto");
+  });
+
+  it("parses full props", () => {
+    const b = parse({ type: "heroBanner", props: { heading: "Black Friday", subheading: "Up to 50% off", ctaText: "Shop now", linkUrl: "/shop", align: "left", height: "lg" } });
+    expect(b.props.heading).toBe("Black Friday");
+    expect(b.props.align).toBe("left");
+  });
+});
+
+describe("productGrid block", () => {
+  it("parses manual source with product ids", () => {
+    const b = parse({ type: "productGrid", props: { source: "manual", productIds: ["p1", "p2"], limit: 6 } });
+    expect(b.props.source).toBe("manual");
+    expect(b.props.limit).toBe(6);
+  });
+
+  it("parses rules source", () => {
+    const b = parse({ type: "productGrid", props: { source: "rules", rule: "best-sellers", category: "protein", priceMin: 500, priceMax: 2000, sort: "price-asc" } });
+    expect(b.props.source).toBe("rules");
+    expect(b.props.rule).toBe("best-sellers");
+  });
+
+  it("rejects limit above 100", () => {
+    rejects({ type: "productGrid", props: { limit: 101 } });
+  });
+
+  it("rejects invalid sort", () => {
+    rejects({ type: "productGrid", props: { sort: "random" as any } });
+  });
+});
+
+describe("categoryGrid block", () => {
+  it("parses category ids", () => {
+    const b = parse({ type: "categoryGrid", props: { categoryIds: ["c1", "c2"], columns: 4 } });
+    expect(b.props.columns).toBe(4);
+  });
+
+  it("rejects more than 20 category ids", () => {
+    rejects({ type: "categoryGrid", props: { categoryIds: Array.from({ length: 21 }, (_, i) => `c${i}`) } });
+  });
+});
+
+describe("collectionCarousel block", () => {
+  it("parses as placeholder", () => {
+    const b = parse({ type: "collectionCarousel", props: {} });
+    expect(b.type).toBe("collectionCarousel");
+    expect(b.props.items).toEqual([]);
+  });
+});
+
+describe("testimonials block", () => {
+  it("parses testimonial items", () => {
+    const b = parse({ type: "testimonials", props: { items: [{ name: "Ravi K.", rating: 5, text: "Great protein." }] } });
+    expect(b.props.items[0]?.rating).toBe(5);
+  });
+
+  it("rejects rating out of range", () => {
+    rejects({ type: "testimonials", props: { items: [{ name: "Ravi", rating: 6, text: "x" }] } });
+  });
+
+  it("rejects more than 20 items", () => {
+    rejects({ type: "testimonials", props: { items: Array.from({ length: 21 }, (_, i) => ({ name: `P${i}`, text: "t" })) } });
+  });
+});
+
+describe("countdownTimer block", () => {
+  it("parses endsAt", () => {
+    const b = parse({ type: "countdownTimer", props: { endsAt: "2026-12-31T23:59:59+05:30", message: "Sale ends soon" } });
+    expect(b.props.message).toBe("Sale ends soon");
+  });
+});
+
+describe("newsletterForm block", () => {
+  it("parses with defaults", () => {
+    const b = parse({ type: "newsletterForm", props: {} });
+    expect(b.type).toBe("newsletterForm");
+  });
+});
+
+describe("contactForm block", () => {
+  it("parses with defaults", () => {
+    const b = parse({ type: "contactForm", props: {} });
+    expect(b.type).toBe("contactForm");
+  });
+});
+
+describe("embed block", () => {
+  it("accepts allow-listed hosts", () => {
+    const b = parse({ type: "embed", props: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", aspect: "16:9" } });
+    expect(b.props.aspect).toBe("16:9");
+  });
+
+  it("rejects non-URL", () => {
+    rejects({ type: "embed", props: { url: "not-a-url" } });
+  });
+
+  it("rejects javascript URL", () => {
+    rejects({ type: "embed", props: { url: "javascript:alert(1)" } });
+  });
+});

@@ -1,23 +1,411 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, PrismaClient } from "@nutropact/database";
+import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
+import { createHmac, timingSafeEqual } from "crypto";
+import { Prisma, PrismaClient, CmsPageStatus } from "@nutropact/database";
 import { paginated, skipTake } from "../../common/dto/pagination.dto";
 import { toJson } from "../../common/utils/json.util";
-import type { CmsListQueryDto, CreateBannerDto, CreatePageDto, MenuLocation, UpdateBannerDto, UpdateMenuDto, UpdatePageDto } from "./dto/cms.dto";
+import { sanitizeHtml } from "../../common/security/sanitize.util";
+import { validateBlocksSafe, type Block } from "@nutropact/blocks";
+import type { CmsListQueryDto, ContactMessageDto, ContactMessageListQueryDto, CreateBannerDto, CreatePageDto, CreatePageTemplateDto, MenuLocation, UpdateBannerDto, UpdateMenuDto, UpdatePageDto, UpdatePageTemplateDto } from "./dto/cms.dto";
+import type { AuthUser } from "../../common/types/auth-user";
 
 export const HOMEPAGE_SLUG = "homepage";
 const HOMEPAGE_FEATURED_COUNT = 8;
+const MAX_REVISIONS_PER_PAGE = 30;
+
+// Slugs that may not be used for a page (system routes). Kept in sync with RESERVED_PAGE_SLUGS in the DTO.
+const RESERVED_SLUGS = new Set([
+  "admin", "api", "shop", "cart", "checkout", "account", "p", "preview", "faqs", "login",
+  "register", "forgot-password", "reset-password", "verify-email", "verify-phone", "track-order",
+  "search", "products", "categories", "blog", "sitemap", "robots", "security-policy",
+]);
 
 @Injectable()
 export class CmsService {
   constructor(private readonly prisma: PrismaClient) {}
 
-  // ── public ──────────────────────────────────────────────────────────────
+  // ── public: legacy /cms/pages/:slug (isPublished) ─────────────────────────
 
   async publicPage(slug: string) {
     const page = await this.prisma.cmsPage.findFirst({ where: { slug, isPublished: true } });
     if (!page) throw new NotFoundException("Page not found");
     return page;
   }
+
+  // ── public: /public/pages/:slug (status + publishAt) ──────────────────────
+
+  async publicPageBySlug(slug: string) {
+    const now = new Date();
+    const page = await this.prisma.cmsPage.findFirst({
+      where: {
+        slug,
+        status: "PUBLISHED",
+        OR: [{ publishAt: null }, { publishAt: { lte: now } }],
+      },
+    });
+    if (!page) throw new NotFoundException("Page not found");
+    return this.preparePage(page);
+  }
+
+  // ── preview token (signed, 10 min, admin only) ────────────────────────────
+
+  generatePagePreviewToken(pageId: string): string {
+    const secret = process.env["STAFF_PREVIEW_SECRET"] ?? "";
+    const ts = Date.now().toString();
+    const mac = createHmac("sha256", secret).update(`page-preview:${pageId}:${ts}`).digest("hex");
+    return `${pageId}:${ts}:${mac}`;
+  }
+
+  async findPageByPreviewToken(token: string) {
+    const parts = token.split(":");
+    if (parts.length !== 3) throw new UnauthorizedException("Invalid preview token");
+    const [pageId, ts, mac] = parts as [string, string, string];
+    const secret = process.env["STAFF_PREVIEW_SECRET"] ?? "";
+    const age = Date.now() - Number(ts);
+    if (!Number.isFinite(age) || age < 0 || age > 10 * 60 * 1000) throw new UnauthorizedException("Preview token expired");
+    const expected = createHmac("sha256", secret).update(`page-preview:${pageId}:${ts}`).digest("hex");
+    const valid = mac.length === expected.length && timingSafeEqual(Buffer.from(mac), Buffer.from(expected));
+    if (!valid) throw new UnauthorizedException("Invalid preview token");
+    const page = await this.prisma.cmsPage.findUnique({ where: { id: pageId } });
+    if (!page) throw new NotFoundException("Page not found");
+    return this.preparePage(page);
+  }
+
+  /** Parse + sanitize blocks, resolve media refs and attach a media map for the storefront renderer. */
+  async preparePage(page: any) {
+    const blocks = this.sanitizeAndValidateBlocks(page.blocks ?? [], false);
+    const media = await this.mediaMapForBlocks(blocks);
+    return { ...page, blocks, media };
+  }
+
+  // ── private: block validation & sanitisation ──────────────────────────────
+
+  /** Validate blocks against BlockSchema and sanitise richText/html at write time. `strict` rejects embed URLs not on the allow-list. */
+  private sanitizeAndValidateBlocks(raw: unknown, strict = true): Block[] {
+    const result = validateBlocksSafe(raw);
+    if (!result.success) {
+      const issues = (result.error as { issues?: Array<{ path: (string | number)[]; message: string }> }).issues ?? [];
+      throw new BadRequestException(`Invalid blocks: ${issues.map((e) => `${e.path.join(".")}: ${e.message}`).join("; ")}`);
+    }
+    return this.sanitizeBlockHtml(result.data, strict);
+  }
+
+  /** Sanitise HTML fields in richText/html blocks and validate embed hosts. */
+  private sanitizeBlockHtml(blocks: Block[], strict: boolean): Block[] {
+    return blocks.map((block) => {
+      const b = block as Record<string, unknown>;
+      const props = b["props"] as Record<string, unknown> | undefined;
+      if (!props) return block;
+      if (block.type === "richText" && typeof props["html"] === "string") {
+        return { ...b, props: { ...props, html: sanitizeHtml(props["html"]) } };
+      }
+      if (block.type === "html" && typeof props["html"] === "string") {
+        return { ...b, props: { ...props, html: sanitizeHtml(props["html"]) } };
+      }
+      if (strict && block.type === "embed" && typeof props["url"] === "string") {
+        try {
+          const u = new URL(props["url"] as string);
+          if (u.protocol !== "https:" && u.protocol !== "http:") throw new BadRequestException("embed url must use http(s)");
+          const hostOk = ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "vimeo.com", "player.vimeo.com", "maps.google.com", "www.google.com", "goo.gl/maps"].includes(u.hostname);
+          if (!hostOk) throw new BadRequestException("embed host not allowed");
+        } catch (e) {
+          if (e instanceof BadRequestException) throw e;
+          throw new BadRequestException("invalid embed url");
+        }
+      }
+      return block;
+    }) as Block[];
+  }
+
+  /** Collect every mediaId referenced by blocks (recursively, nested items included). */
+  private collectBlockMediaRefs(blocks: unknown[]): string[] {
+    const refs = new Set<string>();
+    const walk = (v: unknown) => {
+      if (typeof v === "string") return;
+      if (Array.isArray(v)) { v.forEach(walk); return; }
+      if (v && typeof v === "object") {
+        for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+          if (k === "mediaId" && typeof x === "string") refs.add(x);
+          else walk(x);
+        }
+      }
+    };
+    walk(blocks);
+    return [...refs];
+  }
+
+  private async mediaMapForBlocks(blocks: Block[]): Promise<Record<string, any>> {
+    const refs = this.collectBlockMediaRefs(blocks as unknown[]);
+    if (!refs.length) return {};
+    const media = await this.prisma.media.findMany({ where: { id: { in: refs } } });
+    const map: Record<string, any> = {};
+    for (const m of media) {
+      map[m.id] = {
+        id: m.id, kind: m.kind, source: m.source, url: m.url, mimeType: m.mimeType,
+        width: m.width, height: m.height, blurDataUrl: m.blurDataUrl, alt: m.alt,
+        focalX: m.focalX, focalY: m.focalY, variants: m.variants, posterUrl: m.posterUrl,
+      };
+    }
+    return map;
+  }
+
+  // ── private: slug guards ──────────────────────────────────────────────────
+
+  private async assertSlugAvailable(slug: string, excludeId?: string) {
+    if (RESERVED_SLUGS.has(slug)) throw new BadRequestException(`Slug "${slug}" is reserved`);
+    // Cannot clash with product or category routes.
+    const [product, category] = await Promise.all([
+      this.prisma.product.findFirst({ where: { slug }, select: { id: true } }),
+      this.prisma.productCategory.findFirst({ where: { slug }, select: { id: true } }),
+    ]);
+    if (product) throw new BadRequestException(`Slug "${slug}" clashes with a product route`);
+    if (category) throw new BadRequestException(`Slug "${slug}" clashes with a category route`);
+    const existing = await this.prisma.cmsPage.findFirst({ where: { slug, ...(excludeId ? { NOT: { id: excludeId } } : {}) }, select: { id: true } });
+    if (existing) throw new BadRequestException(`Slug "${slug}" is already in use`);
+  }
+
+  // ── admin: pages ──────────────────────────────────────────────────────────
+
+  async listPages(q: CmsListQueryDto) {
+    const where: Prisma.CmsPageWhereInput = q.search
+      ? { OR: [{ title: { contains: q.search, mode: "insensitive" } }, { slug: { contains: q.search, mode: "insensitive" } }] }
+      : {};
+    if (q.status) where.status = q.status as any;
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.cmsPage.findMany({ where, ...skipTake(q), orderBy: { updatedAt: "desc" } }),
+      this.prisma.cmsPage.count({ where }),
+    ]);
+    return paginated(rows, total, q);
+  }
+
+  async getPage(id: string) {
+    const page = await this.prisma.cmsPage.findUnique({ where: { id } });
+    if (!page) throw new NotFoundException("Page not found");
+    return page;
+  }
+
+  async createPage(dto: CreatePageDto, actorId?: string) {
+    await this.assertSlugAvailable(dto.slug);
+    const blocks = this.sanitizeAndValidateBlocks(dto.blocks ?? dto.sections ?? [], true);
+    const now = new Date();
+    let publishAt: Date | null = null;
+    let isPublished = false;
+    let status: CmsPageStatus = "DRAFT";
+    if (dto.status) status = dto.status as CmsPageStatus;
+    else if (dto.isPublished) { status = "PUBLISHED"; isPublished = true; publishAt = now; }
+    if (dto.publishAt) { status = "SCHEDULED"; publishAt = dto.publishAt; isPublished = false; }
+    if (status === "PUBLISHED" && dto.publishAt) publishAt = dto.publishAt;
+    const page = await this.prisma.cmsPage.create({
+      data: {
+        slug: dto.slug, title: dto.title, status, publishAt, isPublished,
+        publishedAt: status === "PUBLISHED" ? (dto.publishedAt ?? now) : null,
+        metaTitle: dto.metaTitle, metaDescription: dto.metaDescription,
+        blocks: toJson(blocks), sections: toJson(dto.sections ?? []),
+        seoTitle: dto.seoTitle, seoDescription: dto.seoDescription, ogImageMediaId: dto.ogImageMediaId ?? null,
+        noindex: dto.noindex ?? false, showHeader: dto.showHeader ?? true, showFooter: dto.showFooter ?? true,
+        layout: dto.layout ?? "contained", version: 1,
+      },
+    });
+    await this.prisma.cmsPageRevision.create({
+      data: { pageId: page.id, blocks: toJson(blocks), createdBy: actorId ?? undefined },
+    });
+    await this.pruneRevisions(page.id);
+    return { ...page, blocks };
+  }
+
+  async updatePage(id: string, dto: UpdatePageDto, actorId?: string) {
+    const current = await this.prisma.cmsPage.findUnique({ where: { id } });
+    if (!current) throw new NotFoundException("Page not found");
+    if (dto.slug && dto.slug !== current.slug) await this.assertSlugAvailable(dto.slug, id);
+    const blocks = dto.blocks !== undefined ? this.sanitizeAndValidateBlocks(dto.blocks, true) : undefined;
+    const now = new Date();
+    let status = current.status;
+    let publishAt = current.publishAt;
+    let isPublished = current.isPublished;
+    let publishedAt = current.publishedAt;
+    if (dto.status) status = dto.status as CmsPageStatus;
+    if (dto.isPublished !== undefined) { isPublished = dto.isPublished; status = dto.isPublished ? "PUBLISHED" : "DRAFT"; }
+    if (dto.publishAt !== undefined) { publishAt = dto.publishAt; if (publishAt) status = "SCHEDULED"; }
+    if (status === "PUBLISHED" && !publishAt) publishAt = now;
+    if (status === "PUBLISHED" && isPublished && !publishedAt) publishedAt = now;
+    if (status !== "PUBLISHED") publishedAt = null;
+    const data: any = {
+      ...(dto.title !== undefined ? { title: dto.title } : {}),
+      ...(dto.slug !== undefined ? { slug: dto.slug } : {}),
+      ...(dto.status !== undefined ? { status } : {}),
+      ...(dto.isPublished !== undefined ? { isPublished } : {}),
+      ...(publishAt !== undefined ? { publishAt } : {}),
+      ...(publishedAt !== undefined ? { publishedAt } : {}),
+      ...(dto.metaTitle !== undefined ? { metaTitle: dto.metaTitle } : {}),
+      ...(dto.metaDescription !== undefined ? { metaDescription: dto.metaDescription } : {}),
+      ...(blocks !== undefined ? { blocks: toJson(blocks) } : {}),
+      ...(dto.sections !== undefined ? { sections: toJson(dto.sections) } : {}),
+      ...(dto.seoTitle !== undefined ? { seoTitle: dto.seoTitle } : {}),
+      ...(dto.seoDescription !== undefined ? { seoDescription: dto.seoDescription } : {}),
+      ...(dto.ogImageMediaId !== undefined ? { ogImageMediaId: dto.ogImageMediaId } : {}),
+      ...(dto.noindex !== undefined ? { noindex: dto.noindex } : {}),
+      ...(dto.showHeader !== undefined ? { showHeader: dto.showHeader } : {}),
+      ...(dto.showFooter !== undefined ? { showFooter: dto.showFooter } : {}),
+      ...(dto.layout !== undefined ? { layout: dto.layout } : {}),
+      version: current.version + 1,
+    };
+    const page = await this.prisma.cmsPage.update({ where: { id }, data });
+    if (blocks !== undefined) {
+      await this.prisma.cmsPageRevision.create({ data: { pageId: id, blocks: toJson(blocks), createdBy: actorId ?? undefined } });
+      await this.pruneRevisions(id);
+    }
+    return { ...page, blocks: blocks ?? current.blocks };
+  }
+
+  async publishPage(id: string, actorId?: string) {
+    const page = await this.prisma.cmsPage.findUnique({ where: { id } });
+    if (!page) throw new NotFoundException("Page not found");
+    const now = new Date();
+    const updated = await this.prisma.cmsPage.update({
+      where: { id },
+      data: { status: "PUBLISHED", isPublished: true, publishAt: page.publishAt ?? now, publishedAt: page.publishedAt ?? now, version: page.version + 1 },
+    });
+    await this.prisma.cmsPageRevision.create({ data: { pageId: id, blocks: toJson(page.blocks), createdBy: actorId ?? undefined } });
+    await this.pruneRevisions(id);
+    return updated;
+  }
+
+  async unpublishPage(id: string, actorId?: string) {
+    const page = await this.prisma.cmsPage.findUnique({ where: { id } });
+    if (!page) throw new NotFoundException("Page not found");
+    const updated = await this.prisma.cmsPage.update({
+      where: { id },
+      data: { status: "DRAFT", isPublished: false, publishedAt: null, version: page.version + 1 },
+    });
+    await this.prisma.cmsPageRevision.create({ data: { pageId: id, blocks: toJson(page.blocks), createdBy: actorId ?? undefined } });
+    await this.pruneRevisions(id);
+    return updated;
+  }
+
+  async duplicatePage(id: string, actorId?: string) {
+    const page = await this.prisma.cmsPage.findUnique({ where: { id } });
+    if (!page) throw new NotFoundException("Page not found");
+    const base = `${page.slug}-copy`;
+    let slug = base;
+    let i = 2;
+    while (await this.prisma.cmsPage.findFirst({ where: { slug }, select: { id: true } })) { slug = `${base}-${i}`; i++; }
+    const blocks = this.sanitizeAndValidateBlocks(page.blocks ?? [], false);
+    const copy = await this.prisma.cmsPage.create({
+      data: {
+        slug, title: `${page.title} (copy)`, status: "DRAFT", publishAt: null, isPublished: false, publishedAt: null,
+        metaTitle: page.metaTitle, metaDescription: page.metaDescription,
+        blocks: toJson(blocks), sections: toJson(page.sections ?? []),
+        seoTitle: page.seoTitle, seoDescription: page.seoDescription, ogImageMediaId: page.ogImageMediaId,
+        noindex: page.noindex, showHeader: page.showHeader, showFooter: page.showFooter, layout: page.layout, version: 1,
+      },
+    });
+    await this.prisma.cmsPageRevision.create({ data: { pageId: copy.id, blocks: toJson(blocks), createdBy: actorId ?? undefined } });
+    return copy;
+  }
+
+  async deletePage(id: string) {
+    const page = await this.prisma.cmsPage.findUnique({ where: { id } });
+    if (!page) throw new NotFoundException("Page not found");
+    const pageUrl = `/p/${page.slug}`;
+    // Blocked when linked: menus referencing the page URL, or banners linking to it.
+    const [menus, banners] = await Promise.all([
+      this.prisma.navigationMenu.findMany({
+        where: { items: { path: ["$**"], string_contains: pageUrl } },
+        select: { id: true, location: true, name: true },
+      }),
+      this.prisma.banner.findMany({ where: { linkUrl: pageUrl }, select: { id: true, name: true } }),
+    ]);
+    if (menus.length || banners.length) {
+      const places = [...menus.map((m) => `menu "${m.name}" (${m.location})`), ...banners.map((b) => `banner "${b.name}"`)];
+      throw new BadRequestException(`Page is still referenced by ${places.join(", ")} — remove those links before deleting.`);
+    }
+    await this.prisma.cmsPageRevision.deleteMany({ where: { pageId: id } });
+    await this.prisma.cmsPage.delete({ where: { id } });
+    return { id, deleted: true };
+  }
+
+  // ── admin: revisions ──────────────────────────────────────────────────────
+
+  async listRevisions(pageId: string) {
+    const page = await this.prisma.cmsPage.findUnique({ where: { id: pageId }, select: { id: true } });
+    if (!page) throw new NotFoundException("Page not found");
+    return this.prisma.cmsPageRevision.findMany({ where: { pageId }, orderBy: { createdAt: "desc" }, take: MAX_REVISIONS_PER_PAGE });
+  }
+
+  async restoreRevision(pageId: string, revisionId: string, actorId?: string) {
+    const page = await this.prisma.cmsPage.findUnique({ where: { id: pageId } });
+    if (!page) throw new NotFoundException("Page not found");
+    const rev = await this.prisma.cmsPageRevision.findFirst({ where: { id: revisionId, pageId } });
+    if (!rev) throw new NotFoundException("Revision not found");
+    const blocks = this.sanitizeAndValidateBlocks(rev.blocks, false);
+    const updated = await this.prisma.cmsPage.update({
+      where: { id: pageId },
+      data: { blocks: toJson(blocks), version: page.version + 1 },
+    });
+    await this.prisma.cmsPageRevision.create({ data: { pageId, blocks: toJson(blocks), createdBy: actorId ?? undefined } });
+    await this.pruneRevisions(pageId);
+    return { ...updated, blocks };
+  }
+
+  private async pruneRevisions(pageId: string) {
+    const revs = await this.prisma.cmsPageRevision.findMany({ where: { pageId }, orderBy: { createdAt: "desc" } });
+    if (revs.length > MAX_REVISIONS_PER_PAGE) {
+      const toDelete = revs.slice(MAX_REVISIONS_PER_PAGE).map((r) => r.id);
+      await this.prisma.cmsPageRevision.deleteMany({ where: { id: { in: toDelete } } });
+    }
+  }
+
+  // ── admin: templates ──────────────────────────────────────────────────────
+
+  async listTemplates() {
+    return this.prisma.cmsPageTemplate.findMany({ orderBy: { createdAt: "desc" } });
+  }
+
+  async createTemplate(dto: CreatePageTemplateDto) {
+    const blocks = this.sanitizeAndValidateBlocks(dto.blocks ?? [], false);
+    return this.prisma.cmsPageTemplate.create({ data: { name: dto.name, blocks: toJson(blocks) } });
+  }
+
+  async getTemplate(id: string) {
+    const t = await this.prisma.cmsPageTemplate.findUnique({ where: { id } });
+    if (!t) throw new NotFoundException("Template not found");
+    return t;
+  }
+
+  async updateTemplate(id: string, dto: UpdatePageTemplateDto) {
+    const t = await this.prisma.cmsPageTemplate.findUnique({ where: { id } });
+    if (!t) throw new NotFoundException("Template not found");
+    const data: any = { ...(dto.name !== undefined ? { name: dto.name } : {}) };
+    if (dto.blocks !== undefined) {
+      const blocks = this.sanitizeAndValidateBlocks(dto.blocks, false);
+      data.blocks = toJson(blocks);
+    }
+    return this.prisma.cmsPageTemplate.update({ where: { id }, data });
+  }
+
+  async deleteTemplate(id: string) {
+    const t = await this.prisma.cmsPageTemplate.findUnique({ where: { id } });
+    if (!t) throw new NotFoundException("Template not found");
+    await this.prisma.cmsPageTemplate.delete({ where: { id } });
+    return { id, deleted: true };
+  }
+
+  // ── contact form (rate-limited by CONTACT tier in IpSecurityGuard) ────────
+
+  async createContactMessage(dto: ContactMessageDto, ip: string) {
+    return this.prisma.contactMessage.create({ data: { name: dto.name, email: dto.email, message: dto.message } });
+  }
+
+  async listContactMessages(q: ContactMessageListQueryDto) {
+    const where: Prisma.ContactMessageWhereInput = {};
+    if (q.isRead !== undefined) where.isRead = q.isRead;
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.contactMessage.findMany({ where, ...skipTake(q), orderBy: { createdAt: "desc" } }),
+      this.prisma.contactMessage.count({ where }),
+    ]);
+    return paginated(rows, total, q);
+  }
+
+  // ── existing: banners / menus (unchanged) ─────────────────────────────────
 
   private activeBannerWhere(now = new Date()): Prisma.BannerWhereInput {
     return {
@@ -26,10 +414,6 @@ export class CmsService {
     };
   }
 
-  /**
-   * Anonymous visitors only see untargeted banners. A signed-in customer also sees banners aimed at segments they belong to,
-   * and those come first (then by sortOrder).
-   */
   async publicBanners(customerId?: string) {
     const segmentIds = customerId
       ? (await this.prisma.customerSegmentMembership.findMany({ where: { customerId, isActive: true }, select: { segmentId: true } })).map((m) => m.segmentId)
@@ -48,7 +432,6 @@ export class CmsService {
     return menu;
   }
 
-  /** Composite for the storefront home: banners + featured products + the "homepage" page's sections. */
   async homepage(customerId?: string) {
     const [banners, featured, page] = await Promise.all([
       this.publicBanners(customerId),
@@ -65,42 +448,10 @@ export class CmsService {
     return {
       banners,
       featuredProducts: featured.map(({ variants, ...p }) => ({ ...p, price: variants[0]?.price ?? null, comparePrice: variants[0]?.comparePrice ?? null })),
-      sections: page?.sections ?? [],
+      sections: page?.blocks ?? page?.sections ?? [],
       page: page ? { title: page.title, metaTitle: page.metaTitle, metaDescription: page.metaDescription } : null,
     };
   }
-
-  // ── admin: pages ────────────────────────────────────────────────────────
-
-  async listPages(q: CmsListQueryDto) {
-    const where: Prisma.CmsPageWhereInput = q.search ? { OR: [{ title: { contains: q.search, mode: "insensitive" } }, { slug: { contains: q.search, mode: "insensitive" } }] } : {};
-    const [rows, total] = await this.prisma.$transaction([
-      this.prisma.cmsPage.findMany({ where, ...skipTake(q), orderBy: { updatedAt: "desc" } }),
-      this.prisma.cmsPage.count({ where }),
-    ]);
-    return paginated(rows, total, q);
-  }
-
-  createPage(dto: CreatePageDto) {
-    const { sections, ...rest } = dto;
-    return this.prisma.cmsPage.create({ data: { ...rest, sections: toJson(sections ?? []), publishedAt: dto.isPublished ? new Date() : null } });
-  }
-
-  async updatePage(id: string, dto: UpdatePageDto) {
-    const current = await this.prisma.cmsPage.findUnique({ where: { id }, select: { isPublished: true, publishedAt: true } });
-    if (!current) throw new NotFoundException("Page not found");
-    const { sections, ...rest } = dto;
-    // publishedAt is set when a page first goes live and cleared when unpublished.
-    const publishedAt = dto.isPublished === undefined ? undefined : dto.isPublished ? current.publishedAt ?? new Date() : null;
-    return this.prisma.cmsPage.update({ where: { id }, data: { ...rest, ...(sections ? { sections: toJson(sections) } : {}), ...(publishedAt !== undefined ? { publishedAt } : {}) } });
-  }
-
-  async deletePage(id: string) {
-    await this.prisma.cmsPage.delete({ where: { id } });
-    return { id, deleted: true };
-  }
-
-  // ── admin: banners ──────────────────────────────────────────────────────
 
   async listBanners(q: CmsListQueryDto) {
     const where: Prisma.BannerWhereInput = q.search ? { name: { contains: q.search, mode: "insensitive" } } : {};
@@ -122,7 +473,7 @@ export class CmsService {
   }
 
   async updateBanner(id: string, dto: UpdateBannerDto) {
-    const current = await this.prisma.banner.findUnique({ where: { id }, select: { startsAt: true, endsAt: true } });
+    const current = await this.prisma.banner.findUnique({ where: { id } });
     if (!current) throw new NotFoundException("Banner not found");
     this.assertSchedule(dto.startsAt ?? current.startsAt ?? undefined, dto.endsAt ?? current.endsAt ?? undefined);
     await this.assertSegment(dto.targetSegmentId);
@@ -134,13 +485,10 @@ export class CmsService {
     return { id, deleted: true };
   }
 
-  // ── admin: menus ────────────────────────────────────────────────────────
-
   listMenus() {
     return this.prisma.navigationMenu.findMany({ orderBy: { location: "asc" } });
   }
 
-  /** Rejects script-capable URLs anywhere in the menu JSON (hrefs, banner/image urls …) and oversized payloads. Plain text fields are escaped by React on render. */
   private assertSafeMenu(items: unknown, config: unknown) {
     const bad = (v: string) => /^\s*(javascript|data|vbscript):/i.test(v);
     const walk = (v: unknown, key = "", depth = 0): void => {

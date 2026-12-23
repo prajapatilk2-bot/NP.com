@@ -30,6 +30,7 @@ export class IpSecurityGuard implements CanActivate {
       if (p === "/auth/login" || p === "/auth/admin/login" || p === "/admin/auth/login") await hit("AUTH_LOGIN_IP", ip);
       else if (p === "/auth/send-otp" || p === "/auth/verify-otp") await hit("AUTH_OTP", ip);
       else if (p === "/auth/register") await hit("REGISTRATION", ip);
+      else if (p === "/public/contact") await hit("CONTACT", ip);
       else if (p === "/auth/forgot-password" || p === "/auth/reset-password") await hit("PASSWORD_RESET", email ?? ip);
     } else if (req.method === "GET" && p.startsWith("/feeds/")) {
       await hit("API_FEEDS", ip);

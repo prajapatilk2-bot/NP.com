@@ -116,7 +116,8 @@ export interface HomepageData {
 
 export interface MenuItem { label: string; href?: string; url?: string; target?: string; enabled?: boolean; badge?: string; badgeColor?: string; icon?: string; sortOrder?: number; children?: MenuItem[] }
 export interface NavMenu { id: string; name: string; location: string; items: MenuItem[]; config?: Record<string, unknown> }
-export interface CmsPage { id: string; slug: string; title: string; metaTitle: string | null; metaDescription: string | null; sections: unknown[] }
+export interface CmsPage { id: string; slug: string; title: string; status: string; publishAt: string | null; isPublished: boolean; sections: unknown[]; blocks: unknown[]; media: Record<string, any>; metaTitle: string | null; metaDescription: string | null; seoTitle: string | null; seoDescription: string | null; ogImageMediaId: string | null; noindex: boolean; showHeader: boolean; showFooter: boolean; layout: string; version: number; updatedAt: string }
+export interface PublicCmsPage extends CmsPage {}
 
 export interface CartItem {
   id: string;
