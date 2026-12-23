@@ -126,7 +126,8 @@ export class BirthdayAutomationService implements OnModuleInit {
     const config = await this.prisma.birthdayGiftConfig.findFirst();
     // Admin → Wallet → Birthday credit replaces the gift-bundle flow, and works even when the gift automation is off.
     const wallet = await loadWalletSettings(this.prisma);
-    const walletBirthday = wallet.enabled && wallet.config.birthday.enabled && wallet.config.birthday.amountPaise > 0;
+    // In staff-only test mode the wallet must not replace the gift flow for real customers, so the credit waits for "everyone".
+    const walletBirthday = wallet.enabled && wallet.config.access.audience === "EVERYONE" && wallet.config.birthday.enabled && wallet.config.birthday.amountPaise > 0;
     if (!config?.enabled && !walletBirthday) return { skipped: true, reason: "disabled" };
 
     const today = new Date();

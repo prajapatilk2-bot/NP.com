@@ -172,6 +172,7 @@ const bal = () => sql(`select "cashBalancePaise"||'|'||"promoBalancePaise" from 
     await a.getByRole('tab', { name: 'Settings' }).click();
     await a.getByLabel('Name shown to customers').waitFor({ timeout: 10000 }).catch(() => {});
     check('A4 settings tab: name, top-up limits, bonus tier, promo cap 20%, refund destination = wallet', (await a.getByLabel('Name shown to customers').inputValue().catch(() => '')) === 'NutroPact Cash' && (await a.getByLabel('Minimum top-up (₹)').inputValue().catch(() => '')) === '100' && (await a.getByLabel('Promo balance: max share of an order (%)').inputValue().catch(() => '')) === '20' && /NutroPact Cash \(instant\)/.test(await a.getByLabel('Default destination for online-paid refunds').evaluate((e) => e.options[e.selectedIndex].text).catch(() => '')));
+    check('A4b settings: "Who can see and use it" (Everyone / Staff only) and "Unpaid orders" release time (60 min) are there', (await a.getByLabel('Who can see and use it').inputValue().catch(() => '')) === 'EVERYONE' && (await a.getByLabel('Release after (minutes, 15–1440)').inputValue().catch(() => '')) === '60' && (await a.getByRole('option', { name: /Staff accounts only/ }).count()) === 1);
     await a.getByLabel('Minimum top-up (₹)').fill('200');
     await a.getByRole('button', { name: 'Save wallet settings' }).click();
     await a.waitForTimeout(1500);

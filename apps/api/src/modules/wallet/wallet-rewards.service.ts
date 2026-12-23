@@ -3,12 +3,14 @@ import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { PrismaClient } from "@nutropact/database";
 import type { Job, Queue } from "bull";
 import { cashbackFor, toPaise } from "../checkout/pricing.engine";
+import { OrdersService } from "../orders/orders.service";
 import { WalletLedgerService } from "./wallet-ledger.service";
+import { walletAudience } from "./wallet-audience";
 import { loadWalletSettings } from "./wallet.config";
 import { WalletNotifier, walletInr } from "./wallet.notifier";
 
 export const WALLET_QUEUE = "wallet-jobs";
-export const WALLET_JOBS = ["cashback", "referral", "expiry", "expiry-reminders"] as const;
+export const WALLET_JOBS = ["cashback", "referral", "expiry", "expiry-reminders", "release-unpaid"] as const;
 export type WalletJob = (typeof WALLET_JOBS)[number];
 const DAY = 86_400_000;
 const BATCH = 500;
@@ -23,7 +25,7 @@ const date = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month:
 @Injectable()
 export class WalletRewardsService implements OnModuleInit {
   private readonly logger = new Logger(WalletRewardsService.name);
-  constructor(private readonly prisma: PrismaClient, private readonly ledger: WalletLedgerService, private readonly notifier: WalletNotifier, @InjectQueue(WALLET_QUEUE) private readonly queue: Queue) {}
+  constructor(private readonly prisma: PrismaClient, private readonly ledger: WalletLedgerService, private readonly notifier: WalletNotifier, private readonly orders: OrdersService, @InjectQueue(WALLET_QUEUE) private readonly queue: Queue) {}
 
   onModuleInit() {
     const add = (name: WalletJob, cron: string) => this.queue.add(name, {}, { repeat: { cron, tz: "UTC" }, jobId: `wallet-${name}`, removeOnComplete: true, removeOnFail: 20 })
@@ -32,6 +34,7 @@ export class WalletRewardsService implements OnModuleInit {
     void add("referral", "20 * * * *");          // hourly
     void add("expiry", "30 20 * * *");           // 02:00 IST
     void add("expiry-reminders", "30 4 * * *");  // 10:00 IST
+    void add("release-unpaid", "*/10 * * * *");  // every 10 minutes
   }
 
   run(job: WalletJob) {
@@ -40,6 +43,7 @@ export class WalletRewardsService implements OnModuleInit {
       case "referral": return this.runReferral();
       case "expiry": return this.runExpiry();
       case "expiry-reminders": return this.runExpiryReminders();
+      case "release-unpaid": return this.runReleaseUnpaid();
     }
   }
 
@@ -55,8 +59,10 @@ export class WalletRewardsService implements OnModuleInit {
          AND EXISTS (SELECT 1 FROM "OrderStatusHistory" h WHERE h."orderId" = o."id" AND h."toStatus" = 'DELIVERED' AND h."createdAt" <= ${cutoff})
          AND NOT EXISTS (SELECT 1 FROM "WalletTransaction" t WHERE t."idempotencyKey" = 'cashback:' || o."id")
        ORDER BY o."createdAt" LIMIT ${BATCH}`;
+    const audience = await walletAudience(this.prisma, s);
     let credited = 0; let paise = 0;
     for (const o of orders) {
+      if (!(await audience(o.customerId))) continue;
       // Earned on what the customer actually paid: the total minus promo wallet money (cash wallet money counts as paid).
       const amount = cashbackFor({ paidPaise: toPaise(o.totalAmount) - o.walletPromoPaise, percentBp: c.percentBp, capPaise: c.capPaise, minOrderPaise: c.minOrderPaise });
       if (amount <= 0) continue;
@@ -79,8 +85,10 @@ export class WalletRewardsService implements OnModuleInit {
          AND EXISTS (SELECT 1 FROM "OrderStatusHistory" h WHERE h."orderId" = o."id" AND h."toStatus" = 'DELIVERED' AND h."createdAt" <= ${cutoff})
          AND NOT EXISTS (SELECT 1 FROM "WalletTransaction" t WHERE t."idempotencyKey" = 'referral:' || c."id" || ':referee')
        ORDER BY c."id", o."createdAt" LIMIT ${BATCH}`;
+    const audience = await walletAudience(this.prisma, s);
     let rewarded = 0;
     for (const x of rows) {
+      if (!(await audience(x.refereeId)) || !(await audience(x.referrerId))) continue;
       await this.prisma.$transaction(async (tx) => {
         const base = { bucket: "PROMO" as const, type: "CREDIT_REFERRAL" as const, referenceType: "REFERRAL", referenceId: x.refereeId };
         // The referee's key is always written (even for a ₹0 reward) so the pair is settled exactly once.
@@ -106,6 +114,34 @@ export class WalletRewardsService implements OnModuleInit {
     }
     for (const [customerId, paise] of perCustomer) this.notifier.notify(customerId, "Promo balance expired", `${walletInr(paise)} of promotional NutroPact Cash expired today.`);
     return { expiredLots: lots.length, customers: perCustomer.size, paise: [...perCustomer.values()].reduce((a, b) => a + b, 0) };
+  }
+
+  /**
+   * Online orders that took wallet money but were never paid: after `unpaidRelease.afterMinutes` they are cancelled (stock released,
+   * coupon freed) and the wallet money goes back through the normal refund path (cash → cash, promo → promo, key refund:<order>:<n>).
+   * Orders with any captured payment are left alone, and the cancel itself refuses a paid order, so a payment racing the job wins.
+   */
+  async runReleaseUnpaid() {
+    const s = await loadWalletSettings(this.prisma);
+    const u = s.config.unpaidRelease;
+    if (!u.enabled) return { skipped: true, released: 0 };
+    const cutoff = new Date(Date.now() - u.afterMinutes * 60_000);
+    const stale = await this.prisma.order.findMany({
+      where: {
+        status: "PENDING", paymentStatus: "PENDING", paymentMethod: "PREPAID", walletPaise: { gt: 0 }, createdAt: { lt: cutoff },
+        payments: { none: { status: "CAPTURED" } },
+      },
+      select: { id: true, orderNumber: true, customerId: true, walletPaise: true }, orderBy: { createdAt: "asc" }, take: BATCH,
+    });
+    let released = 0; let paise = 0;
+    for (const o of stale) {
+      try {
+        await this.orders.cancel(o.id, { type: "system" }, `Not paid within ${u.afterMinutes} minutes — NutroPact Cash returned`, { onlyUnpaid: true });
+        released++; paise += o.walletPaise;
+        if (o.customerId) this.notifier.notify(o.customerId, "Order cancelled", `Order #${o.orderNumber} wasn't paid in time, so it was cancelled and ${walletInr(o.walletPaise)} was returned to your NutroPact Cash.`);
+      } catch (e) { this.logger.debug(`release of ${o.orderNumber} skipped: ${(e as Error).message}`); }   // paid / cancelled meanwhile
+    }
+    return { skipped: false, released, paise };
   }
 
   /** One reminder per promo credit, EXPIRY_NOTICE_DAYS before it expires. */
@@ -141,4 +177,5 @@ export class WalletQueueProcessor {
   @Process("referral") referral(_j: Job) { return this.go("referral"); }
   @Process("expiry") expiry(_j: Job) { return this.go("expiry"); }
   @Process("expiry-reminders") reminders(_j: Job) { return this.go("expiry-reminders"); }
+  @Process("release-unpaid") releaseUnpaid(_j: Job) { return this.go("release-unpaid"); }
 }

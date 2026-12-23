@@ -330,6 +330,76 @@ R=$(req -X POST $API/admin/payments/$O2/refund -H "$A" -H "$H" -d '{"amount":648
 check "87 admin refund (default destination) goes to Cashfree for ₹648" $([ "$(code "$R")" = 201 ] && python3 -c "import sys;sys.exit(0 if abs(float('$(mlast 'cashfree.*/refunds$' json.refund_amount)' or 0)-648)<0.001 else 1)" && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
 check "88 final: every wallet reconciles" $(ok "$(recon)" True) "$(req $WS/reconcile -H "$A" | sed '$d' | head -c 300)"
 
+# ── 13. staff-only audience (live testing) ───────────────────────────────────────────────────────────────────────────────
+cfgx() { # $1 audience  $2 unpaidRelease.enabled (True|False)  $3 afterMinutes  $4 refunds destination
+  CFG "${4:-WALLET}" true | python3 -c "import sys,json;d=json.load(sys.stdin);d.setdefault('access',{})['audience']='$1';d.setdefault('unpaidRelease',{}).update(enabled=$2,afterMinutes=$3);print(json.dumps(d))"; }
+paid_order() { # [useWallet true|false] → O (order id) ON (number); online payment verified through the mock gateway
+  cart; R=$(req -X POST $API/orders -H "$C" -H "$H" -d "{\"shippingAddress\":$ADDR,\"paymentMethod\":\"PREPAID\"${1:+,\"useWallet\":$1}}"); O=$(body "$R" | json orderId); ON=$(body "$R" | json orderNumber)
+  R=$(req -X POST $API/payments/create-order -H "$C" -H "$H" -d "{\"orderId\":\"$O\"}"); GO=$(body "$R" | json gatewayOrderId)
+  req -X POST $API/payments/verify-gateway -H "$C" -H "$H" -d "{\"orderId\":\"$O\",\"gatewayOrderId\":\"$GO\"}" >/dev/null; }
+reg staff; CS="$C"; CUSTS=$CUST
+STAFFMAIL="wt-staff-$N@example.com"
+q "update \"Customer\" set email='$STAFFMAIL' where id='$CUSTS'; insert into \"AdminUser\"(id,email,\"passwordHash\",\"firstName\",\"lastName\",role,\"updatedAt\") values ('wt_staff_$N','$STAFFMAIL','x','Wal','Staff','MANAGER',now())" >/dev/null
+reg nonstaff; CN="$C"; CUSTN=$CUST
+for c in $CUSTS $CUSTN; do req -X POST $API/admin/customers/$c/wallet/adjust -H "$A" -H "$H" -d '{"direction":"CREDIT","bucket":"CASH","amountPaise":50000,"reason":"audience test"}' >/dev/null; done
+curl -s "$MOCK/__set?paid=1" >/dev/null
+R=$(wset "{\"config\":$(cfgx STAFF True 60)}")
+check "89 audience set to staff-only (saved, audit-logged)" $([ "$(code "$R")" = 200 ] && [ "$(body "$R" | json config.access.audience)" = STAFF ] && echo 0 || echo 1) "$(code "$R") $(body "$R" | head -c 200)"
+R1=$(req $API/wallet/me -H "$CN"); R2=$(req $API/wallet/me -H "$CS")
+check "90 staff-only: a normal customer sees the wallet as off; the staff account sees it" $([ "$(body "$R1" | json enabled)" = False ] && [ "$(body "$R1" | json topup.enabled)" = False ] && [ "$(body "$R2" | json enabled)" = True ] && echo 0 || echo 1) "$(body "$R1" | head -c 120) | $(body "$R2" | head -c 120)"
+C="$CN"; CUST=$CUSTN; cart; RQ=$(req -X POST $API/orders/quote -H "$H" -H "$C" -d "{\"shippingAddress\":$ADDR,\"useWallet\":true}")
+C="$CS"; CUST=$CUSTS; cart; RS=$(req -X POST $API/orders/quote -H "$H" -H "$C" -d "{\"shippingAddress\":$ADDR,\"useWallet\":true}")
+check "91 staff-only quote: normal customer gets no wallet block and the normal ₹748; staff gets a usable wallet" $([ "$(body "$RQ" | json wallet)" = "" ] && [ "$(body "$RQ" | json breakdown.totalPaise)" = 74800 ] && [ "$(body "$RS" | json wallet.usable)" = True ] && echo 0 || echo 1) "$(body "$RQ" | json wallet) | $(body "$RS" | json wallet.usable)"
+C="$CN"; CUST=$CUSTN; cart
+R=$(req -X POST $API/orders -H "$C" -H "$H" -d "{\"shippingAddress\":$ADDR,\"paymentMethod\":\"PREPAID\",\"useWallet\":true}"); R3=$(req -X POST $API/wallet/me/topups -H "$C" -H "$H" -d '{"amountPaise":50000}')
+check "92 staff-only: a normal customer can't spend the wallet or add money (409 / 409), balance untouched" $([ "$(code "$R")" = 409 ] && [ "$(code "$R3")" = 409 ] && [ "$(bal $CUSTN)" = "50000|0" ] && echo 0 || echo 1) "$(code "$R") $(code "$R3") $(bal $CUSTN)"
+C="$CS"; CUST=$CUSTS; cart
+R=$(req -X POST $API/orders -H "$C" -H "$H" -d "{\"shippingAddress\":$ADDR,\"paymentMethod\":\"PREPAID\",\"useWallet\":true}"); R3=$(req -X POST $API/wallet/me/topups -H "$C" -H "$H" -d '{"amountPaise":50000}')
+check "93 staff-only: the staff account can top up (201) and pay with the wallet (201: ₹500 from the wallet)" $([ "$(code "$R")" = 201 ] && [ "$(code "$R3")" = 201 ] && [ "$(q "select \"walletPaise\" from \"Order\" where id='$(body "$R" | json orderId)'")" = 50000 ] && echo 0 || echo 1) "$(code "$R") $(code "$R3") $(body "$R" | head -c 150)"
+OSTAFF=$(body "$R" | json orderId)
+R=$(wset "{\"config\":$(cfgx STAFF True 60 WALLET)}")   # refunds → wallet, but only for staff while in test mode
+C="$CN"; CUST=$CUSTN; paid_order; ONS=$O; req -X POST $API/orders/$ON/cancel -H "$C" >/dev/null
+C="$CS"; CUST=$CUSTS; paid_order; OSS=$O; req -X POST $API/orders/$ON/cancel -H "$C" >/dev/null
+check "94 refund-to-wallet applies to staff only in test mode: normal customer's online refund stays with the gateway (flagged), staff's goes to the wallet" $([ "$(q "select coalesce(metadata->>'refundRequired','false') from \"Order\" where id='$ONS'")" = true ] && [ "$(q "select count(*) from \"WalletTransaction\" where \"referenceId\"='$ONS' and type='CREDIT_REFUND'")" = 0 ] && [ "$(q "select coalesce(sum(\"amountPaise\"),0) from \"WalletTransaction\" where \"referenceId\"='$OSS' and type='CREDIT_REFUND'")" = 74800 ] && echo 0 || echo 1) "$(q "select metadata from \"Order\" where id='$ONS'")"
+CBX=$(cfgx STAFF True 60 | python3 -c "import sys,json;d=json.load(sys.stdin);d['cashback'].update(enabled=True,percentBp=500);print(json.dumps(d))")
+T1=$(wset "{\"config\":$CBX}" | sed '$d' | json config.cashback.startsAt); sleep 1.2
+T2=$(wset "{\"config\":$(echo "$CBX" | python3 -c "import sys,json;d=json.load(sys.stdin);d['access']['audience']='EVERYONE';print(json.dumps(d))")}" | sed '$d' | json config.cashback.startsAt)
+check "95 widening the audience (staff → everyone) restarts the cashback clock so test orders don't pay out" $([ -n "$T1" ] && [ -n "$T2" ] && [[ "$T2" > "$T1" ]] && echo 0 || echo 1) "$T1 -> $T2"
+R1=$(req $API/wallet/me -H "$CN")
+check "96 once set to everyone, the normal customer sees the wallet again" $(ok "$(body "$R1" | json enabled)" True) "$(body "$R1" | head -c 150)"
+
+# ── 14. abandoned online orders release wallet money ──────────────────────────────────────────────────────────────────────
+wset "{\"config\":$(cfgx EVERYONE True 15)}" >/dev/null
+reg rel; CRL="$C"; CUSTR=$CUST
+req -X POST $API/admin/customers/$CUSTR/wallet/adjust -H "$A" -H "$H" -d '{"direction":"CREDIT","bucket":"CASH","amountPaise":100000,"reason":"release test"}' >/dev/null
+req -X POST $API/admin/customers/$CUSTR/wallet/adjust -H "$A" -H "$H" -d '{"direction":"CREDIT","bucket":"PROMO","amountPaise":5000,"reason":"release test promo"}' >/dev/null
+mkpend() { cart; R=$(req -X POST $API/orders -H "$C" -H "$H" -d "{\"shippingAddress\":$ADDR,\"paymentMethod\":\"$1\",\"useWallet\":true,\"walletMaxPaise\":20000}"); body "$R" | json orderId; }
+old() { q "update \"Order\" set \"createdAt\"=now() - interval '3 hours' where id='$1'" >/dev/null; }
+C="$CRL"; CUST=$CUSTR
+OA=$(mkpend PREPAID); old $OA          # abandoned: unpaid online order holding ₹200 of wallet money
+OB=$(mkpend PREPAID)                   # young: still being paid
+OD=$(mkpend COD); old $OD              # COD isn't an "unpaid online order"
+OC=$(mkpend PREPAID); req -X POST $API/payments/create-order -H "$C" -H "$H" -d "{\"orderId\":\"$OC\"}" >/dev/null; GOC=$(q "select \"providerOrderId\" from \"Payment\" where \"orderId\"='$OC' order by \"createdAt\" desc limit 1")
+req -X POST $API/payments/verify-gateway -H "$C" -H "$H" -d "{\"orderId\":\"$OC\",\"gatewayOrderId\":\"$GOC\"}" >/dev/null; old $OC   # old but PAID
+OF=$(mkpend PREPAID); old $OF; q "update \"Payment\" set status='CAPTURED' where \"orderId\"='$OF'" >/dev/null   # a payment landed, status not yet synced
+BEFORE=$(bal $CUSTR)
+check "97 fixture: 5 orders each hold wallet money (₹200 each) and the wallet shows it spent" $([ "$(q "select count(*) from \"Order\" where id in ('$OA','$OB','$OC','$OD','$OF') and \"walletPaise\"=20000")" = 5 ] && echo 0 || echo 1) "$(bal $CUSTR)"
+R=$(req -X POST $WS/jobs/release-unpaid/run -H "$A")
+check "98 release job: only the old, unpaid online order is cancelled and its ₹200 comes back (cash + promo restored)" $([ "$(q "select status from \"Order\" where id='$OA'")" = CANCELLED ] && [ "$(q "select coalesce(sum(\"amountPaise\"),0) from \"WalletTransaction\" where \"referenceId\"='$OA' and type='CREDIT_REFUND'")" = 20000 ] && [ "$(body "$R" | json released)" -ge 1 ] && echo 0 || echo 1) "$(body "$R") $(q "select status from \"Order\" where id='$OA'")"   # (-ge: leftovers from earlier runs on a reused DB are released too)
+check "99 the others are untouched: young online, paid online, COD, and the one with a captured payment" $([ "$(q "select string_agg(status::text,',' order by id) from \"Order\" where id in ('$OB','$OC','$OD','$OF') and status in ('PENDING','CONFIRMED')")" != "" ] && [ "$(q "select count(*) from \"Order\" where id in ('$OB','$OC','$OD','$OF') and status='CANCELLED'")" = 0 ] && echo 0 || echo 1) "$(q "select id,status,\"paymentStatus\" from \"Order\" where id in ('$OB','$OC','$OD','$OF')" | tr '\n' ' ')"
+check "100 the cancel is explained in the order history" $([ "$(q "select count(*) from \"OrderStatusHistory\" where \"orderId\"='$OA' and note like 'Not paid within 15 minutes%'")" = 1 ] && echo 0 || echo 1) "$(q "select note from \"OrderStatusHistory\" where \"orderId\"='$OA'" | tr '\n' ' ')"
+R=$(req -X POST $WS/jobs/release-unpaid/run -H "$A")
+check "101 running the job again releases nothing and adds no ledger rows (idempotent)" $([ "$(body "$R" | json released)" = 0 ] && [ "$(q "select count(*) from \"WalletTransaction\" where \"referenceId\"='$OA' and type='CREDIT_REFUND'")" -le 2 ] && echo 0 || echo 1) "$(body "$R")"
+OE=$(mkpend PREPAID); old $OE
+wset "{\"config\":$(cfgx EVERYONE False 15)}" >/dev/null; R=$(req -X POST $WS/jobs/release-unpaid/run -H "$A")
+check "102 with the release switched off the job does nothing (an aged unpaid order stays)" $([ "$(body "$R" | json skipped)" = True ] && [ "$(q "select status from \"Order\" where id='$OE'")" = PENDING ] && echo 0 || echo 1) "$(body "$R")"
+wset "{\"config\":$(cfgx EVERYONE True 120)}" >/dev/null; R=$(req -X POST $WS/jobs/release-unpaid/run -H "$A")
+check "103 the time limit is configurable: at 120 minutes a 3-hour-old order is released, a 90-minute-old one is not" $([ "$(q "select status from \"Order\" where id='$OE'")" = CANCELLED ] && echo 0 || echo 1) "$(body "$R")"
+OG=$(mkpend PREPAID); q "update \"Order\" set \"createdAt\"=now() - interval '90 minutes' where id='$OG'" >/dev/null; req -X POST $WS/jobs/release-unpaid/run -H "$A" >/dev/null
+check "104 ...the 90-minute-old order is still waiting under a 120-minute limit" $(ok "$(q "select status from \"Order\" where id='$OG'")" PENDING) "$(q "select status from \"Order\" where id='$OG'")"
+R=$(wset '{"config":{"unpaidRelease":{"enabled":true,"afterMinutes":5}}}'); check "105 a release time under 15 minutes is rejected (400)" $(ok "$(code "$R")" 400) "$(code "$R")"
+check "106 ledger reconciles for the release customer and globally after all of it" $([ "$(ledger_ok $CUSTR)" = t ] && [ "$(recon)" = True ] && echo 0 || echo 1) "$(ledger_ok $CUSTR) $(req $WS/reconcile -H "$A" | sed '$d' | head -c 300)"
+
 echo
 echo "Passed: $PASS  Failed: $FAIL"
 [ "$FAIL" = 0 ]

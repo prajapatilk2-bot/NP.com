@@ -6,6 +6,7 @@ import {
   type CodConfig, type DeliveryConfig, type DeliveryResult, type DeliverySpeed, type MethodCode, type MethodRule, type PriceBreakdown, type ZoneRule,
   deliveryCharge, ineligibleReason, priceFor, toPaise, walletAllocation,
 } from "./pricing.engine";
+import { walletAudience } from "../wallet/wallet-audience";
 import { loadWalletSettings } from "../wallet/wallet.config";
 
 export const DELIVERY_CONFIG_KEY = "delivery.config";
@@ -199,9 +200,11 @@ export class PricingService {
     };
 
     // NutroPact Cash: a tender applied on top of whichever method is chosen (promo first, each bucket within its per-order cap).
+    // Off, or on for staff only and this isn't a staff account: the customer gets no wallet block at all.
+    const walletOn = await (await walletAudience(this.prisma, walletSettings))(req.customerId);
     const wcash = walletRow?.cashBalancePaise ?? 0; const wpromo = walletRow?.promoBalancePaise ?? 0;
-    const walletReason = !walletSettings.enabled ? "Not available" : !req.customerId ? `Log in to use your ${walletSettings.label}` : walletRow?.status === "FROZEN" ? `Your ${walletSettings.label} is on hold` : wcash + wpromo <= 0 ? "No balance yet" : null;
-    const applyWallet = walletSettings.enabled && !walletReason && !!req.wallet?.use;
+    const walletReason = !walletOn ? "Not available" : !req.customerId ? `Log in to use your ${walletSettings.label}` : walletRow?.status === "FROZEN" ? `Your ${walletSettings.label} is on hold` : wcash + wpromo <= 0 ? "No balance yet" : null;
+    const applyWallet = walletOn && !walletReason && !!req.wallet?.use;
     const priceWith = (code: MethodCode) => {
       const base = priceFor({ method: code, subtotalPaise, discountPaise, delivery, cod, partial, online, tax });
       if (!applyWallet) return base;
@@ -228,7 +231,7 @@ export class PricingService {
     // When the wallet pays everything the order is a WALLET order whatever was selected; WALLET is never chosen otherwise.
     const method: MethodCode | null = coversAll ? "WALLET" : req.method && req.method !== "WALLET" ? req.method : fallback;
     const breakdown = method ? priceWith(method) : null;
-    const wallet: WalletQuote | null = walletSettings.enabled ? {
+    const wallet: WalletQuote | null = walletOn ? {
       label: walletSettings.label, cashPaise: wcash, promoPaise: wpromo, balancePaise: wcash + wpromo, usable: !walletReason, reason: walletReason,
       applied: applyWallet, appliedPaise: breakdown?.walletPaise ?? 0, appliedCashPaise: breakdown?.walletCashPaise ?? 0, appliedPromoPaise: breakdown?.walletPromoPaise ?? 0,
       coversAll, allowWithCod: walletSettings.config.usage.allowWithCod, promoMaxPercentBp: walletSettings.config.usage.promoMaxPercentBp,

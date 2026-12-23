@@ -1,6 +1,7 @@
 import { BullModule } from "@nestjs/bull";
 import { Module } from "@nestjs/common";
 import { CheckoutModule } from "../checkout/checkout.module";
+import { OrdersModule } from "../orders/orders.module";
 import { PaymentsModule } from "../payments/payments.module";
 import { WalletCoreModule } from "./wallet-core.module";
 import { AdminCustomerWalletController, AdminWalletController, WalletController } from "./wallet.controller";
@@ -10,7 +11,7 @@ import { WalletService } from "./wallet.service";
 
 /** NutroPact Cash: customer + admin API, top-ups, scheduled rewards/expiry. Balance changes live in WalletCoreModule. */
 @Module({
-  imports: [WalletCoreModule, PaymentsModule, CheckoutModule, BullModule.registerQueue({ name: WALLET_QUEUE })],
+  imports: [WalletCoreModule, PaymentsModule, CheckoutModule, OrdersModule, BullModule.registerQueue({ name: WALLET_QUEUE })],
   controllers: [WalletController, AdminWalletController, AdminCustomerWalletController],
   providers: [WalletService, WalletTopupService, WalletRewardsService, WalletQueueProcessor],
   exports: [WalletService],

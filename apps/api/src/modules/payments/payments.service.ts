@@ -20,6 +20,7 @@ import { TokenPaymentService } from "./token-payment.service";
 import type { GatewayEvent, VerifyPaymentResult } from "./gateways/gateway.types";
 import { WalletLedgerService } from "../wallet/wallet-ledger.service";
 import { WalletTopupSettlementService } from "../wallet/wallet-topup-settlement.service";
+import { walletAudience } from "../wallet/wallet-audience";
 import { loadWalletSettings } from "../wallet/wallet.config";
 
 const toPaise = (d: Prisma.Decimal | number) => new Prisma.Decimal(d).mul(100).toDecimalPlaces(0).toNumber();
@@ -467,10 +468,11 @@ export class PaymentsService {
       let toWallet = 0; let required = 0;
       if (opts.refundOnline) {
         const settings = await loadWalletSettings(tx);
+        const audience = await walletAudience(tx, settings);   // staff-only test mode: other customers still get gateway refunds
         let cap = opts.onlineCapPaise ?? Infinity;
         for (const p of await this.refundablePayments(tx, orderId)) {
           const amt = Math.min(p.refundablePaise, cap); if (amt <= 0) break; cap -= amt;
-          if (settings.enabled && settings.config.refunds.defaultDestination === "WALLET" && o.customerId) {
+          if (settings.config.refunds.defaultDestination === "WALLET" && o.customerId && (await audience(o.customerId))) {
             await this.creditPaymentRefund(tx, { ...o, customerId: o.customerId }, p.id, amt, n, opts.reason, opts.actor); toWallet += amt;
           } else required += amt;
         }

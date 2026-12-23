@@ -409,12 +409,13 @@ export class OrdersService {
    * Cancels PENDING/CONFIRMED orders: releases reserved stock (unpaid) or restocks (paid),
    * reverses coupon usage and records history. Paid orders are flagged `refundRequired` for admin.
    */
-  async cancel(orderId: string, actor: Actor, note: string) {
+  async cancel(orderId: string, actor: Actor, note: string, opts: { onlyUnpaid?: boolean } = {}) {
     let walletBack = 0;
     let customerId: string | null = null;
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.order.findUnique({ where: { id: orderId }, select: { status: true } });
-      const claimed = await tx.order.updateMany({ where: { id: orderId, status: { in: [OrderStatus.PENDING, OrderStatus.CONFIRMED] } }, data: { status: OrderStatus.CANCELLED } });
+      // onlyUnpaid (the abandoned-order job): a payment that landed since the job looked must win, so a paid order is never cancelled.
+      const claimed = await tx.order.updateMany({ where: { id: orderId, status: { in: [OrderStatus.PENDING, OrderStatus.CONFIRMED] }, ...(opts.onlyUnpaid ? { paymentStatus: PaymentStatus.PENDING } : {}) }, data: { status: OrderStatus.CANCELLED } });
       if (claimed.count === 0) {
         const exists = await tx.order.findUnique({ where: { id: orderId }, select: { status: true } });
         if (!exists) throw new NotFoundException("Order not found");
