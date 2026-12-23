@@ -191,7 +191,7 @@ check "62 testimonial.homepage_days setting is honoured (3 days)" $([ "$D" = 3 ]
 curl -s -X PATCH $API/admin/settings -H "$A" -H "$H" -d "{\"testimonial.homepage_days\":\"$ORIG_homepage_days\"}" >/dev/null
 
 # ───────── ProductReview → Testimonial sync ─────────
-reg() { curl -s -X POST $API/auth/register -H "$H" -H "X-Forwarded-For: 10.7.$RIP.$1" -d "{\"firstName\":\"Rev\",\"lastName\":\"Tester\",\"email\":\"ttm-$1-$N@example.com\",\"phone\":\"98$((70000000+N%1000000+$1))\",\"password\":\"Test@123456\"}"; }
+reg() { curl -s -X POST $API/auth/register -H "$H" -H "X-Forwarded-For: 10.7.$RIP.$1" -d "{\"firstName\":\"Rev\",\"lastName\":\"Tester\",\"email\":\"ttm-$1-$N@example.com\",\"phone\":\"98$(printf '%08d' $((70000000+N%1000000+$1)))\",\"password\":\"Test@123456\"}"; }
 CA=$(reg 1 | json accessToken); CB=$(reg 2 | json accessToken); CC=$(reg 3 | json accessToken)
 rev() { redis-cli --scan --pattern "rl:REVIEW_SUBMIT:*" | xargs -r redis-cli del >/dev/null; curl -s -X POST $API/products/$PID/reviews -H "X-Forwarded-For: 10.9.$((RANDOM%250)).$((RANDOM%250))" -H "$H" -H "Authorization: Bearer $1" -d "$2"; }
 RV1=$(rev "$CA" '{"rating":5,"title":"Superb","body":"Mixes perfectly, zero clumps"}' | json id)

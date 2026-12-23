@@ -132,8 +132,8 @@ R=$(req "$API/admin/sleeping-ads?status=ACTIVE&placement=homepage" -H "$A"); che
 R=$(req $API/products/$PID/reviews); check "44 GET /products/:id/reviews → {reviews, aggregate{averageRating,totalCount,distribution}}" $(ok "$(code "$R")$(body "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);print(isinstance(d['reviews'],list) and set(d['aggregate'])>={'averageRating','totalCount','distribution'} and set(d['aggregate']['distribution'])=={'1','2','3','4','5'})")" "200True") "$(code "$R") $(body "$R" | head -c 200)"
 R=$(req -X POST $API/products/$PID/reviews -H "$H" -d '{"rating":5}'); check "45 submitting a review without a token → 401" $(ok "$(code "$R")" 401) "$(code "$R")"
 reg() { req -X POST $API/auth/register -H "$H" -d "{\"firstName\":\"Rev\",\"lastName\":\"Tester\",\"email\":\"tmk-$1-$N@example.com\",\"phone\":\"$2\",\"password\":\"Test@123456\"}"; }
-R=$(reg a 9877$((N%1000000)))
-CA=$(body "$R" | json accessToken); R=$(reg b 9878$((N%1000000))); CB=$(body "$R" | json accessToken)
+R=$(reg a "9877$(printf '%06d' $((N % 1000000)))")
+CA=$(body "$R" | json accessToken); R=$(reg b "9878$(printf '%06d' $((N % 1000000)))"); CB=$(body "$R" | json accessToken)
 check "46 fixture: two customers registered" $([ -n "$CA" ] && [ -n "$CB" ] && echo 0 || echo 1) "$(body "$R" | head -c 200)"
 R=$(req -X POST $API/products/$PID/reviews -H "$H" -H "Authorization: Bearer $CA" -d '{"rating":6}'); check "47 rating 6 → 400" $(ok "$(code "$R")" 400) "$(code "$R")"
 R=$(req -X POST $API/products/$PID/reviews -H "$H" -H "Authorization: Bearer $CA" -d '{"rating":4,"title":"Good","body":"Tastes great"}'); RA=$(body "$R" | json id)
