@@ -7,6 +7,7 @@ import { toJson } from "../../common/utils/json.util";
 import { PaymentMethodsService } from "../checkout/payment-methods.service";
 import { WalletLedgerService } from "./wallet-ledger.service";
 import { type WalletConfig, WalletConfigSchema, loadWalletSettings } from "./wallet.config";
+import { walletAudience } from "./wallet-audience";
 import { WalletNotifier, walletInr } from "./wallet.notifier";
 
 export interface LedgerQuery { type?: WalletTransactionType; bucket?: WalletBucket; direction?: "CREDIT" | "DEBIT"; from?: Date; to?: Date; page?: number; limit?: number; customerId?: string }
@@ -26,18 +27,19 @@ export class WalletService {
 
   async summary(customerId: string) {
     const s = await loadWalletSettings(this.prisma);
+    const allowed = await (await walletAudience(this.prisma, s))(customerId);   // staff-only mode: everyone else sees "off"
     const w = await this.ledger.find(customerId);
     const expiring = w ? await this.prisma.walletTransaction.findMany({
       where: { walletId: w.id, bucket: "PROMO", remainingForExpiryPaise: { gt: 0 }, expiresAt: { not: null } },
       orderBy: { expiresAt: "asc" }, take: 10, select: { id: true, remainingForExpiryPaise: true, expiresAt: true, type: true, note: true },
     }) : [];
-    const referral = s.enabled && s.config.referral.enabled ? await this.referral(customerId, s.config) : null;
+    const referral = allowed && s.config.referral.enabled ? await this.referral(customerId, s.config) : null;
     return {
-      enabled: s.enabled, label: s.label,
+      enabled: allowed, label: s.label,
       cashPaise: w?.cashBalancePaise ?? 0, promoPaise: w?.promoBalancePaise ?? 0, balancePaise: (w?.cashBalancePaise ?? 0) + (w?.promoBalancePaise ?? 0),
       status: w?.status ?? "ACTIVE",
       expiring: expiring.map((l) => ({ id: l.id, paise: l.remainingForExpiryPaise!, expiresAt: l.expiresAt, type: l.type, note: l.note })),
-      topup: { enabled: s.enabled && s.config.topup.enabled, minPaise: s.config.topup.minPaise, maxPaise: s.config.topup.maxPaise, bonusTiers: s.config.topup.bonusTiers },
+      topup: { enabled: allowed && s.config.topup.enabled, minPaise: s.config.topup.minPaise, maxPaise: s.config.topup.maxPaise, bonusTiers: s.config.topup.bonusTiers },
       usage: { cashMaxPercentBp: s.config.usage.cashMaxPercentBp, promoMaxPercentBp: s.config.usage.promoMaxPercentBp, allowWithCod: s.config.usage.allowWithCod },
       promoExpiryDays: s.config.promo.expiryDays,
       referral,
@@ -109,8 +111,10 @@ export class WalletService {
       if (config.topup.minPaise > config.topup.maxPaise) throw new BadRequestException("Minimum top-up can't be above the maximum");
       // Switching cashback / referrals ON starts the clock now (history never pays out); keep the start date while it stays on.
       const now = new Date().toISOString();
-      config.cashback.startsAt = config.cashback.enabled ? (before.config.cashback.enabled && before.config.cashback.startsAt ? before.config.cashback.startsAt : now) : null;
-      config.referral.startsAt = config.referral.enabled ? (before.config.referral.enabled && before.config.referral.startsAt ? before.config.referral.startsAt : now) : null;
+      // Widening the audience (staff test → everyone) restarts the clock too, so test-period orders don't pay out retroactively.
+      const sameAudience = before.config.access.audience === config.access.audience;
+      config.cashback.startsAt = config.cashback.enabled ? (sameAudience && before.config.cashback.enabled && before.config.cashback.startsAt ? before.config.cashback.startsAt : now) : null;
+      config.referral.startsAt = config.referral.enabled ? (sameAudience && before.config.referral.enabled && before.config.referral.startsAt ? before.config.referral.startsAt : now) : null;
     }
     await this.methods.update("WALLET", {
       ...(dto.enabled !== undefined ? { isEnabled: dto.enabled } : {}), ...(dto.label !== undefined ? { label: dto.label } : {}), ...(dto.description !== undefined ? { description: dto.description } : {}),

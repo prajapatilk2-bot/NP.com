@@ -15,6 +15,8 @@ export interface WalletConfig {
   refunds: { defaultDestination: "ORIGINAL" | "WALLET" };
   referral: { enabled: boolean; referrerRewardPaise: number; refereeRewardPaise: number; minOrderPaise: number; startsAt: string | null };
   birthday: { enabled: boolean; amountPaise: number; expiryDays: number };
+  access: { audience: "EVERYONE" | "STAFF" };
+  unpaidRelease: { enabled: boolean; afterMinutes: number };
   adminLimits: { adminMaxPaise: number };
 }
 export interface WalletSettings { enabled: boolean; label: string; description: string | null; config: WalletConfig }
@@ -47,7 +49,8 @@ export const getWalletSettings = () => apiFetch<WalletSettings>(`${B}/settings`)
 export const saveWalletSettings = (body: { enabled?: boolean; label?: string; description?: string | null; config?: WalletConfig }) => apiFetch<WalletSettings>(`${B}/settings`, { method: "PUT", body });
 export const getWalletDashboard = (from?: string, to?: string) => apiFetch<WalletDashboard>(`${B}/dashboard${qs({ from, to })}`);
 export const getLedger = (f: LedgerFilter) => apiFetch<LedgerPage>(`${B}/transactions${qs({ ...f })}`);
-export const runWalletJob = (job: "cashback" | "referral" | "expiry" | "expiry-reminders") => apiFetch<Record<string, unknown>>(`${B}/jobs/${job}/run`, { method: "POST" });
+export type WalletJobName = "cashback" | "referral" | "expiry" | "expiry-reminders" | "release-unpaid";
+export const runWalletJob = (job: WalletJobName) => apiFetch<Record<string, unknown>>(`${B}/jobs/${job}/run`, { method: "POST" });
 
 export const getCustomerWallet = (id: string) => apiFetch<CustomerWallet>(`/admin/customers/${id}/wallet`);
 export const getCustomerLedger = (id: string, f: LedgerFilter) => apiFetch<LedgerPage>(`/admin/customers/${id}/wallet/transactions${qs({ ...f })}`);

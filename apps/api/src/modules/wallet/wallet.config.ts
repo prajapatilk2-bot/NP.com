@@ -57,6 +57,13 @@ export const WalletConfigSchema = z.object({
     amountPaise: paise.default(0),
     expiryDays: z.number().int().min(1).max(365).default(30),
   }).prefault({}),
+  /** Who sees NutroPact Cash while it is on. STAFF = only customer accounts whose email belongs to an active admin/team member (live testing). */
+  access: z.object({ audience: z.enum(["EVERYONE", "STAFF"]).default("EVERYONE") }).prefault({}),
+  /** Online orders left unpaid keep the customer's wallet money locked: after this long they are cancelled and the money goes back. */
+  unpaidRelease: z.object({
+    enabled: z.boolean().default(true),
+    afterMinutes: z.number().int().min(15).max(1440).default(60),
+  }).prefault({}),
   adminLimits: z.object({
     /** Largest single manual credit/debit per role. SUPER_ADMIN has no limit; MANAGER and VIEWER can't adjust. */
     adminMaxPaise: paise.default(500_000),

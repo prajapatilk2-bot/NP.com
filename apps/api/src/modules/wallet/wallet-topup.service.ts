@@ -5,6 +5,7 @@ import { PaymentGatewayRegistry } from "../payments/gateways/gateway.registry";
 import { RazorpayService } from "../payments/razorpay.service";
 import { WalletLedgerService } from "./wallet-ledger.service";
 import { WalletTopupSettlementService } from "./wallet-topup-settlement.service";
+import { walletAudience } from "./wallet-audience";
 import { loadWalletSettings } from "./wallet.config";
 import { walletInr } from "./wallet.notifier";
 
@@ -26,7 +27,7 @@ export class WalletTopupService {
 
   async create(customerId: string, amountPaise: number, origin?: string) {
     const s = await loadWalletSettings(this.prisma);
-    if (!s.enabled || !s.config.topup.enabled) throw new ConflictException({ message: "Adding money is not available right now", code: "TOPUP_DISABLED" });
+    if (!s.config.topup.enabled || !(await (await walletAudience(this.prisma, s))(customerId))) throw new ConflictException({ message: "Adding money is not available right now", code: "TOPUP_DISABLED" });
     if (!Number.isInteger(amountPaise) || amountPaise < s.config.topup.minPaise || amountPaise > s.config.topup.maxPaise) {
       throw new BadRequestException(`Add between ${walletInr(s.config.topup.minPaise)} and ${walletInr(s.config.topup.maxPaise)}`);
     }

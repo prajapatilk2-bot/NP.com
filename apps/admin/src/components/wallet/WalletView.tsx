@@ -16,7 +16,7 @@ import { useToast } from "@/context/ToastContext";
 import { ADMIN_ROLES } from "@/hooks/useAdminRole";
 import { unwrap } from "@/lib/api/client";
 import { inr } from "@/lib/api/payments-delivery";
-import { type BonusTier, getWalletDashboard, getWalletSettings, runWalletJob, saveWalletSettings, type WalletConfig } from "@/lib/api/wallet";
+import { type BonusTier, getWalletDashboard, getWalletSettings, runWalletJob, saveWalletSettings, type WalletConfig, type WalletJobName } from "@/lib/api/wallet";
 import { LedgerTable } from "./LedgerTable";
 
 /** Rupee text box that edits integer paise. */
@@ -49,6 +49,7 @@ function SettingsTab() {
   const setTier = (i: number, p: Partial<BonusTier>) => up("topup", { bonusTiers: tiers.map((t, j) => (j === i ? { ...t, ...p } : t)) });
   const errs: Record<string, string> = {};
   if (cfg.topup.minPaise > cfg.topup.maxPaise) errs.topupMax = "Must be at least the minimum";
+  if (cfg.unpaidRelease.afterMinutes < 15) errs.release = "At least 15 minutes";
   const save = async () => {
     if (Object.keys(errs).length) return;
     setSaving(true);
@@ -61,6 +62,9 @@ function SettingsTab() {
     <div className="space-y-4">
       <Section title="NutroPact Cash" hint="Master switch. While off, customers see no wallet anywhere and checkout is exactly as before." right={<Switch checked={enabled} onCheckedChange={setEnabled} label={enabled ? "On" : "Off"} />}>
         <Input label="Name shown to customers" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} className="max-w-sm" />
+        <Select label="Who can see and use it" value={cfg.access.audience} onChange={(e) => up("access", { audience: e.target.value as "EVERYONE" | "STAFF" })} className="max-w-sm"
+          hint={cfg.access.audience === "STAFF" ? "Only storefront accounts whose email matches an active team member (Admin → Team) see the wallet. Everyone else sees no change. Use this for live testing, then switch to Everyone." : "Every logged-in customer."}>
+          <option value="EVERYONE">Everyone</option><option value="STAFF">Staff accounts only (live testing)</option></Select>
       </Section>
 
       <Section title="Adding money" hint="Customers top up through your active payment gateway (Admin → Integrations)." right={<Switch checked={cfg.topup.enabled} onCheckedChange={(v) => up("topup", { enabled: v })} label={cfg.topup.enabled ? "Allowed" : "Off"} />}>
@@ -113,6 +117,10 @@ function SettingsTab() {
         <p className="text-xs text-zinc-500">Customers' dates of birth are set at signup; customers can't change them later.</p>
       </Section>
 
+      <Section title="Unpaid orders" hint="An online order that used wallet money but wasn't paid keeps that money locked. After this time it is cancelled (stock released) and the money returns to the wallet." right={<Switch checked={cfg.unpaidRelease.enabled} onCheckedChange={(v) => up("unpaidRelease", { enabled: v })} label={cfg.unpaidRelease.enabled ? "On" : "Off"} />}>
+        <div className="max-w-xs"><Days label="Release after (minutes, 15–1440)" v={cfg.unpaidRelease.afterMinutes} max={1440} onChange={(n) => up("unpaidRelease", { afterMinutes: n })} /></div>
+        {cfg.unpaidRelease.afterMinutes < 15 && <p role="alert" className="text-xs text-error">Minimum is 15 minutes, so a customer still paying isn&apos;t cancelled.</p>}
+      </Section>
       <Section title="Manual adjustments" hint="Admins can credit or debit a customer's wallet from the customer page (a reason is always required). Super admins have no limit.">
         <div className="max-w-xs"><Money label="Per-change limit for the Admin role" paise={cfg.adminLimits.adminMaxPaise} onChange={(p) => up("adminLimits", { adminMaxPaise: p ?? 0 })} /></div>
       </Section>
@@ -125,7 +133,7 @@ function DashboardTab() {
   const [from, setFrom] = useState(""); const [to, setTo] = useState("");
   const { data, isLoading, mutate } = useSWR(["wallet-dash", from, to], () => unwrap(getWalletDashboard(from ? new Date(from).toISOString() : undefined, to ? new Date(`${to}T23:59:59`).toISOString() : undefined)), { revalidateOnFocus: false });
   const { addToast } = useToast();
-  const run = async (job: "cashback" | "referral" | "expiry" | "expiry-reminders") => { const r = await runWalletJob(job); if (r.error) addToast(r.error.message, "error"); else { addToast(`${job}: ${JSON.stringify(r.data)}`, "success"); void mutate(); } };
+  const run = async (job: WalletJobName) => { const r = await runWalletJob(job); if (r.error) addToast(r.error.message, "error"); else { addToast(`${job}: ${JSON.stringify(r.data)}`, "success"); void mutate(); } };
   if (isLoading || !data) return <Skeleton className="h-72" />;
   const { liability: l, period: p } = data;
   return (
@@ -151,7 +159,7 @@ function DashboardTab() {
         <div className="flex items-center gap-2"><ShieldCheck className={`h-5 w-5 ${data.reconcile.ok ? "text-success" : "text-error"}`} aria-hidden />
           {data.reconcile.ok ? <span>Ledger reconciles: every one of {data.reconcile.wallets} wallets matches its transactions.</span> : <span className="text-error">{data.reconcile.problems.length} wallet(s) don&apos;t match their ledger: {data.reconcile.problems.slice(0, 3).map((x) => `${x.customerId} (${x.problem})`).join("; ")}</span>}</div>
         <RequireRole role={ADMIN_ROLES}><div className="flex flex-wrap gap-2">
-          {(["cashback", "referral", "expiry", "expiry-reminders"] as const).map((j) => <Button key={j} size="sm" variant="outline" onClick={() => void run(j)}>Run {j.replace("-", " ")} now</Button>)}</div></RequireRole>
+          {(["cashback", "referral", "expiry", "expiry-reminders", "release-unpaid"] as const).map((j) => <Button key={j} size="sm" variant="outline" onClick={() => void run(j)}>Run {j.replace("-", " ")} now</Button>)}</div></RequireRole>
       </section>
       <section className="card p-4"><h3 className="mb-2 font-semibold text-secondary">Largest balances</h3>
         {data.topBalances.length === 0 ? <p className="text-sm text-zinc-500">No balances yet.</p> : <table className="w-full text-sm"><thead className="text-left text-zinc-500"><tr><th className="py-1">Customer</th><th>Cash</th><th>Promo</th><th>Status</th></tr></thead><tbody>
