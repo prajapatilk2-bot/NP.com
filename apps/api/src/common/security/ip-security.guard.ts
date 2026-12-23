@@ -25,12 +25,19 @@ export class IpSecurityGuard implements CanActivate {
 
     const p = pathOf(req);
     const email = typeof (req.body as { email?: unknown } | undefined)?.email === "string" ? String((req.body as { email: string }).email).trim().toLowerCase() : null;
-    const hit = async (tier: Tier, id: string) => this.limiter.consume(tier, id, { ip });
+    // For the public contact form (proxied by the storefront), trust X-Visitor-IP set by the storefront
+    // to the real client IP. Every other tier uses req.ip (direct API calls / browsers).
+    const visitorIpHeader = req.headers["x-visitor-ip"];
+    let visitorIp = ip;
+    if (p === "/public/contact" && typeof visitorIpHeader === "string") {
+      visitorIp = visitorIpHeader.split(",")[0]?.trim() ?? ip;
+    }
+    const hit = async (tier: Tier, id: string) => this.limiter.consume(tier, id, { ip: visitorIp });
     if (req.method === "POST") {
       if (p === "/auth/login" || p === "/auth/admin/login" || p === "/admin/auth/login") await hit("AUTH_LOGIN_IP", ip);
       else if (p === "/auth/send-otp" || p === "/auth/verify-otp") await hit("AUTH_OTP", ip);
       else if (p === "/auth/register") await hit("REGISTRATION", ip);
-      else if (p === "/public/contact") await hit("CONTACT", ip);
+      else if (p === "/public/contact") await hit("CONTACT", visitorIp);
       else if (p === "/auth/forgot-password" || p === "/auth/reset-password") await hit("PASSWORD_RESET", email ?? ip);
     } else if (req.method === "GET" && p.startsWith("/feeds/")) {
       await hit("API_FEEDS", ip);

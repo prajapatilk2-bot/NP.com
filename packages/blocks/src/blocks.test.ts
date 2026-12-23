@@ -447,9 +447,22 @@ describe("contactForm block", () => {
 });
 
 describe("embed block", () => {
-  it("accepts allow-listed hosts", () => {
+  it("accepts allow-listed hosts over https", () => {
     const b = parse({ type: "embed", props: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", aspect: "16:9" } });
     expect(b.props.aspect).toBe("16:9");
+  });
+
+  it("accepts https vimeo and google maps", () => {
+    const b = parse({ type: "embed", props: { url: "https://player.vimeo.com/video/123456789" } });
+    expect(b.props.url).toBe("https://player.vimeo.com/video/123456789");
+  });
+
+  it("rejects http (https only)", () => {
+    rejects({ type: "embed", props: { url: "http://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
+  });
+
+  it("rejects non-allow-listed host even over https", () => {
+    rejects({ type: "embed", props: { url: "https://evil.example.com/x" } });
   });
 
   it("rejects non-URL", () => {

@@ -43,3 +43,5 @@ export const getTemplate = (id: string) => apiFetch<{ id: string; name: string; 
 export const createTemplate = (body: { name: string; blocks?: unknown[] }) => apiFetch<{ id: string; name: string; blocks: unknown[] }>(`/admin/cms/templates`, { method: "POST", body });
 export const updateTemplate = (id: string, body: { name?: string; blocks?: unknown[] }) => apiFetch<{ id: string; name: string; blocks: unknown[] }>(`/admin/cms/templates/${id}`, { method: "PATCH", body });
 export const deleteTemplate = (id: string) => apiFetch<unknown>(`/admin/cms/templates/${id}`, { method: "DELETE" });
+export const listContactMessages = (q: { page?: number; limit?: number; search?: string; isRead?: string } = {}) => apiFetch<Paginated<{ id: string; name: string; email: string; message: string; isRead: boolean; createdAt: string }>>(`/admin/cms/contact-messages${qs({ ...q })}`);
+export const deleteContactMessage = (id: string) => apiFetch<unknown>(`/admin/cms/contact-messages/${id}`, { method: "DELETE" });

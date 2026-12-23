@@ -7,6 +7,11 @@
 //
 // With --dry-run nothing is written; the script reports pages that cannot be converted.
 //
+// Render shell (run in the API container AFTER `prisma migrate deploy` has run):
+//
+//   DATABASE_URL="$DATABASE_URL" npx tsx scripts/backfill-cms-pages.ts --dry-run   # preview
+//   DATABASE_URL="$DATABASE_URL" npx tsx scripts/backfill-cms-pages.ts              # apply
+//
 // The old `sections` column is intentionally NOT removed in this PR.
 import { PrismaClient } from "@nutropact/database";
 import { BlocksArraySchema, type Block } from "@nutropact/blocks";

@@ -139,6 +139,8 @@ export class ContactMessageDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(320) @IsEmail() email!: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(5000) message!: string;
+  // Honeypot: legitimate users leave it empty; bots tend to fill every field. Reject if present.
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) website?: string;
 }
 
 export class ContactMessageResponseDto {

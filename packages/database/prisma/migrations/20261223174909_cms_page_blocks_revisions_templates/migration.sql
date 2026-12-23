@@ -46,3 +46,8 @@ ALTER TABLE "CmsPage" ADD CONSTRAINT "CmsPage_ogImageMediaId_fkey" FOREIGN KEY (
 
 -- AddForeignKey
 ALTER TABLE "CmsPageRevision" ADD CONSTRAINT "CmsPageRevision_pageId_fkey" FOREIGN KEY ("pageId") REFERENCES "CmsPage"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Backfill: existing published pages keep being publicly addressable via /public/pages/:slug
+-- (which requires status = 'PUBLISHED'), and their legacy sections JSON moves into blocks.
+UPDATE "CmsPage" SET status = 'PUBLISHED' WHERE "isPublished" = true;
+UPDATE "CmsPage" SET blocks = sections WHERE "sections" IS NOT NULL AND "sections" <> '[]'::jsonb AND ("blocks" = '[]'::jsonb OR "blocks" IS NULL);

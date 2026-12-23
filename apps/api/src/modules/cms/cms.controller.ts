@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query, Req } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ADMIN_READ, ADMIN_WRITE } from "../../common/constants/roles";
 import { ApiDoc } from "../../common/decorators/api-doc.decorator";
@@ -80,8 +80,9 @@ export class PublicPagesController {
 
   @Post("contact")
   @ApiDoc("Contact form submission (rate-limited)", { status: 201, errors: [400, 429] })
-  contact(@Body() dto: ContactMessageDto, @Req() req: Request) {
-    return this.cms.createContactMessage(dto, req.ip ?? "unknown");
+  contact(@Body() dto: ContactMessageDto, @Req() req: Request, @Headers("x-visitor-ip") visitorIp?: string) {
+    // The storefront proxy sets X-Visitor-IP to the real client IP; fall back to req.ip for direct calls.
+    return this.cms.createContactMessage(dto, visitorIp ?? req.ip ?? "unknown");
   }
 }
 

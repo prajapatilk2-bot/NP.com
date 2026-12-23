@@ -392,6 +392,7 @@ export class CmsService {
   // ── contact form (rate-limited by CONTACT tier in IpSecurityGuard) ────────
 
   async createContactMessage(dto: ContactMessageDto, ip: string) {
+    if (dto.website && dto.website.trim()) throw new BadRequestException("Spam detected");
     return this.prisma.contactMessage.create({ data: { name: dto.name, email: dto.email, message: dto.message } });
   }
 

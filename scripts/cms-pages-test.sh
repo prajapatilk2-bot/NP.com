@@ -90,12 +90,33 @@ if [ "$RC17" = "200" ]; then PASS=$((PASS+1)); echo "PASS  17 preview token vali
 R=$(req $API/public/pages/preview/${TOKEN}tampered); RC18=$(code "$R")
 if [ "$RC18" = "401" ]; then PASS=$((PASS+1)); echo "PASS  18 tampered preview token (401)"; else FAIL=$((FAIL+1)); echo "FAIL  18 tampered preview token (401) :: $RC18"; fi
 
-# ── contact form rate limit ─────────────────────────────────────────
-for i in 1 2 3 4 5; do
-  R=$(req -X POST $API/public/contact -H "$H" -d "{\"name\":\"Test $i\",\"email\":\"t$i@example.com\",\"message\":\"Hello $i\"}")
-  check "contact submit $i (201)" $(ok "$(code "$R")" 201) "$(code "$R")"
+# ── contact form: honeypot + real-visitor-IP rate limit ──────────────────
+R=$(req -X POST $API/public/contact -H "$H" -d "{\"name\":\"Bot\",\"email\":\"bot@example.com\",\"message\":\"spam\",\"website\":\"http://evil.com\"}")
+check "contact honeypot filled → 400" $(ok "$(code "$R")" 400) "$(code "$R")"
+R=$(req -X POST $API/public/contact -H "$H" -d "{\"name\":\"Human\",\"email\":\"human@example.com\",\"message\":\"hi\"}")
+check "contact honeypot empty → 201" $(ok "$(code "$R")" 201) "$(code "$R")"
+
+# Rate limit is per real visitor IP (X-Visitor-IP), not the server IP.
+# Use fresh IPs with no leftover counters so the test is deterministic.
+# 6 requests from the SAME fresh visitor IP (limit 5/min) → 6th is 429.
+for i in 1 2 3 4 5 6; do
+  R=$(req -X POST $API/public/contact -H "$H" -H "X-Visitor-IP: 198.51.100.99" -d "{\"name\":\"Visitor\",\"email\":\"v@example.com\",\"message\":\"repeat $i\"}")
+  RC=$(code "$R")
+  if [ "$i" = 6 ]; then check "contact rate limit: same visitor IP 6th → 429" $(ok "$RC" 429) "$RC"; else check "contact repeat $i (201)" $(ok "$RC" 201) "$RC"; fi
 done
-R=$(req -X POST $API/public/contact -H "$H" -d "{\"name\":\"Test 6\",\"email\":\"t6@example.com\",\"message\":\"Hello 6\"}")
-check "contact rate limit: 6th submission → 429" $(ok "$(code "$R")" 429) "$(code "$R")"
+# A different visitor IP has its own independent limit → still 201 (not a shared server-IP limit).
+R=$(req -X POST $API/public/contact -H "$H" -H "X-Visitor-IP: 198.51.100.1" -d "{\"name\":\"Visitor\",\"email\":\"v@example.com\",\"message\":\"other ip\"}")
+check "contact different visitor IP → 201 (independent limit)" $(ok "$(code "$R")" 201) "$(code "$R")"
+
+# ── legacy published page still renders after migration backfill ────────────
+LEG="legacy-page-$(date +%s)"
+q "INSERT INTO \"CmsPage\"(id,slug,title,status,\"publishAt\",\"isPublished\",\"publishedAt\",blocks,sections,\"seoTitle\",\"seoDescription\",\"ogImageMediaId\",noindex,\"showHeader\",\"showFooter\",layout,version,\"createdAt\",\"updatedAt\") VALUES ('legacy-$LEG','$LEG','Legacy Published','DRAFT',NULL,true,NOW(),'[]'::jsonb,'[{\"id\":\"b1\",\"type\":\"heroBanner\",\"props\":{\"heading\":\"Legacy Hero\",\"align\":\"center\"}}]'::jsonb,NULL,NULL,NULL,false,true,true,'contained',1,NOW(),NOW())" >/dev/null
+R=$(req $API/public/pages/$LEG)
+check "legacy page /public/pages BEFORE backfill → 404" $(ok "$(code "$R")" 404) "$(code "$R")"
+q "UPDATE \"CmsPage\" SET status = 'PUBLISHED' WHERE \"isPublished\" = true AND slug='$LEG'; UPDATE \"CmsPage\" SET blocks = sections WHERE \"sections\" IS NOT NULL AND \"sections\" <> '[]'::jsonb AND (\"blocks\" = '[]'::jsonb OR \"blocks\" IS NULL) AND slug='$LEG';" >/dev/null
+R=$(req $API/public/pages/$LEG)
+check "legacy page /public/pages AFTER backfill → 200" $(ok "$(code "$R")" 200) "$(code "$R")"
+check "legacy page blocks survived backfill" $([ "$(body "$R" | json blocks.0.props.heading)" = "Legacy Hero" ] && echo 0 || echo 1) "$(body "$R" | head -c 200)"
+q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='legacy-$LEG'; DELETE FROM \"CmsPage\" WHERE slug='$LEG';" >/dev/null
 
 echo "---- $PASS passed, $FAIL failed"; exit $FAIL

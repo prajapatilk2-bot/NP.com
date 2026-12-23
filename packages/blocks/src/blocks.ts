@@ -289,10 +289,10 @@ const EmbedProps = z.object({
 }).refine((v) => {
   try {
     const u = new URL(v.url);
-    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
-    return EmbedHosts.safeParse(u.hostname).success;
+    // https only, exact allow-listed host match (no subdomain wildcards beyond the listed hosts).
+    return u.protocol === "https:" && EmbedHosts.safeParse(u.hostname).success;
   } catch { return false; }
-}, { message: "embed url must be an https/http URL from an allowed host (youtube, vimeo, google maps)" });
+}, { message: "embed url must be an https URL from an allowed host (youtube, vimeo, google maps)" });
 
 // ─── Discriminated union of all blocks ───────────────────────────────────────
 

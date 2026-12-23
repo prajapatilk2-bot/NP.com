@@ -454,6 +454,8 @@ function ContactFormBlock({ props }: { props: Extract<Block, { type: "contactFor
       {props.title && <h3 className="mb-2 font-display text-xl font-bold text-secondary">{props.title}</h3>}
       {props.description && <p className="mb-4 text-sm text-zinc-600">{props.description}</p>}
       <form className="space-y-3" action="/api/contact" method="POST" noValidate>
+        {/* Honeypot: hidden from users, filled by bots → rejected by the API. */}
+        <input name="website" type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ display: "none" }} />
         <input name="name" placeholder="Your name" className="input" required />
         <input name="email" type="email" placeholder="you@example.com" className="input" required />
         <textarea name="message" rows={3} placeholder="Your message" className="input" required />
@@ -470,7 +472,7 @@ function EmbedBlock({ props }: { props: Extract<Block, { type: "embed" }>["props
     const u = new URL(props.url);
     if (u.hostname === "www.youtube.com" || u.hostname === "youtube.com" || u.hostname === "m.youtube.com") {
       const id = u.searchParams.get("v") || u.pathname.split("/").pop();
-      if (id) html = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${id}" title="YouTube embed" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+      if (id) html = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${id}" title="YouTube embed" frameborder="0" sandbox="allow-scripts allow-same-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
     } else if (u.hostname === "youtu.be") {
       const id = u.pathname.slice(1);
       if (id) html = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${id}" title="YouTube embed" frameborder="0" allowfullscreen></iframe>`;
