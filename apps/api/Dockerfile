@@ -13,6 +13,9 @@ WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
 COPY apps/api/package.json ./apps/api/
 COPY packages/database/package.json ./packages/database/
+# @nutropact/blocks (workspace dependency of the API, compiled with it) brings its own dependency, zod. Without this line pnpm doesn't
+# know the package exists in this stage, installs nothing for it, and `tsc` can't resolve zod from packages/blocks/src.
+COPY packages/blocks/package.json ./packages/blocks/
 # @nutropact/config supplies the shared tsconfig the API extends.
 COPY packages/config/package.json ./packages/config/
 RUN pnpm install --frozen-lockfile --filter "@nutropact/api..." --filter "@nutropact/database"
@@ -25,6 +28,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=deps /app/packages/database/node_modules ./packages/database/node_modules
+COPY --from=deps /app/packages/blocks/node_modules ./packages/blocks/node_modules
 COPY . .
 RUN pnpm --filter @nutropact/database db:generate
 # tsc emit + tsc-alias → apps/api/dist/apps/api/src/main.js (the shared @nutropact/database source is compiled alongside it)
