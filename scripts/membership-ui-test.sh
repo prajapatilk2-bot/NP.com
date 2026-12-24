@@ -48,7 +48,8 @@ const shot = async (page, name) => { await page.screenshot({ path: `${SHOT_DIR}/
       try {
         await page.goto(`${SF}/memberships`, { waitUntil: 'domcontentloaded', timeout: 30000 });
         const h1 = await page.locator('h1').first();
-        check('storefront memberships page loads (desktop)', await h1.isVisible(), await h1.innerText().catch(() => '').slice(0,100));
+        const h1Text = await h1.innerText().catch(() => '');
+        check('storefront memberships page loads (desktop)', await h1.isVisible(), h1Text.slice(0,100));
         await shot(page, 'memberships-desktop');
       } catch (e) { check('storefront memberships page loads (desktop)', false, e.message); }
       await page.close();
@@ -60,7 +61,8 @@ const shot = async (page, name) => { await page.screenshot({ path: `${SHOT_DIR}/
       try {
         await page.goto(`${SF}/memberships`, { waitUntil: 'domcontentloaded', timeout: 30000 });
         const h1 = await page.locator('h1').first();
-        check('memberships page loads (mobile 390px)', await h1.isVisible(), await h1.innerText().catch(() => '').slice(0,100));
+        const h1Text = await h1.innerText().catch(() => '');
+        check('memberships page loads (mobile 390px)', await h1.isVisible(), h1Text.slice(0,100));
         const bodyWidth = await page.evaluate(() => document.body.scrollWidth);
         check('no horizontal scroll (mobile 390px)', bodyWidth <= 390, `body width ${bodyWidth}`);
         await shot(page, 'memberships-mobile');
@@ -74,7 +76,8 @@ const shot = async (page, name) => { await page.screenshot({ path: `${SHOT_DIR}/
       try {
         await page.goto(`${SF}/products/membership-ui-prod-${N}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
         const memberBadge = await page.locator('text=Member Price').first();
-        check('member price badge on product page (desktop)', await memberBadge.isVisible(), await memberBadge.innerText().catch(() => '').slice(0,100));
+        const badgeText = await memberBadge.innerText().catch(() => '');
+        check('member price badge on product page (desktop)', await memberBadge.isVisible(), badgeText.slice(0,100));
         await shot(page, 'product-member-price-desktop');
       } catch (e) { check('member price badge on product page (desktop)', false, e.message); }
       await page.close();

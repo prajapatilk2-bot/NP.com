@@ -27,6 +27,7 @@ import { MembershipsService } from "./memberships.service";
 
 /** Public membership plans (no auth required). */
 @ApiTags("Memberships")
+@Public()
 @Controller("memberships")
 export class MembershipsPublicController {
   constructor(private readonly memberships: MembershipsService) {}

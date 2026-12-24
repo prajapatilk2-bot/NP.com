@@ -32,13 +32,13 @@ check "1 admin login" $(ok "$(code "$R")" 200) "$(code "$R")"
 PROD="mem-prod-$N"
 R=$(req -X POST $API/admin/products -H "$H" -H "$A" -d "{\"slug\":\"$PROD\",\"name\":\"Membership Test Product\",\"shortDescription\":\"Test\",\"description\":\"Test product for membership pricing\",\"status\":\"PUBLISHED\",\"isActive\":true,\"variants\":[{\"name\":\"Default\",\"sku\":\"MEMPROD-$N\",\"price\":999,\"isActive\":true}]}")
 PID=$(body "$R" | json id)
-check "2 create test product" $(ok "$(code "$R")" 201) "$(code "$R")"
+check "2 create test product" $(ok "$(code "$R")" 201) "$(code "$R") $(body "$R")"
 
 # ── create membership plan ────────────────────────────────────────
 PLAN="mem-plan-$N"
 R=$(req -X POST $API/admin/memberships/plans -H "$H" -H "$A" -d "{\"slug\":\"$PLAN\",\"name\":\"Premium Annual $N\",\"price\":\"999.00\",\"durationMonths\":12,\"isActive\":true,\"brandingColor\":\"#FF6B00\",\"welcomeMessage\":\"Welcome to Premium!\",\"benefits\":[{\"type\":\"member_pricing\",\"value\":\"10% off\",\"label\":\"Member Pricing\"},{\"type\":\"free_products\",\"value\":\"1 per month\",\"label\":\"Free Product\"}],\"customBenefitDescriptions\":{\"member_pricing\":\"Exclusive member pricing\"}}")
 PLAN_ID=$(body "$R" | json id)
-check "3 create membership plan" $(ok "$(code "$R")" 201) "$(code "$R")"
+check "3 create membership plan" $(ok "$(code "$R")" 201) "$(code "$R") $(body "$R")"
 
 # ── list plans ────────────────────────────────────────────────────
 R=$(req $API/admin/memberships/plans -H "$H" -H "$A")
@@ -46,15 +46,15 @@ check "4 list plans (200)" $(ok "$(code "$R")" 200) "$(code "$R")"
 
 # ── get plan by slug (public) ─────────────────────────────────────
 R=$(req $API/memberships/plans/$PLAN)
-check "5 public plan by slug (200)" $(ok "$(code "$R")" 200) "$(code "$R")"
+check "5 public plan by slug (200)" $(ok "$(code "$R")" 200) "$(code "$R") $(body "$R")"
 
 # ── update plan ───────────────────────────────────────────────────
 R=$(req -X PATCH $API/admin/memberships/plans/$PLAN_ID -H "$H" -H "$A" -d "{\"name\":\"Premium Annual Updated $N\",\"price\":\"1299.00\"}")
-check "6 update plan" $(ok "$(code "$R")" 200) "$(code "$R")"
+check "6 update plan" $(ok "$(code "$R")" 200) "$(code "$R") $(body "$R")"
 
 # ── set member product pricing ────────────────────────────────────
 R=$(req -X POST $API/admin/memberships/product-pricing -H "$H" -H "$A" -d "{\"productId\":\"$PID\",\"memberPrice\":\"799.00\",\"isFreeForMembers\":false}")
-check "7 set member product price" $(ok "$(code "$R")" 200) "$(code "$R")"
+check "7 set member product price" $(ok "$(code "$R")" 200) "$(code "$R") $(body "$R")"
 
 # ── list member product prices ────────────────────────────────────
 R=$(req $API/admin/memberships/product-pricing -H "$H" -H "$A")
@@ -67,7 +67,7 @@ check "9 membership stats (200)" $(ok "$(code "$R")" 200) "$(code "$R")"
 # ── delete plan (should fail - has product pricing link? No, plans don't link to products) ────
 # Actually delete plan with no subscribers should work
 R=$(req -X DELETE $API/admin/memberships/plans/$PLAN_ID -H "$H" -H "$A")
-check "10 delete plan (no subscribers)" $(ok "$(code "$R")" 200) "$(code "$R")"
+check "10 delete plan (no subscribers)" $(ok "$(code "$R")" 200) "$(code "$R") $(body "$R")"
 
 # ── cleanup ───────────────────────────────────────────────────────
 q "DELETE FROM \"MemberProductPrice\" WHERE \"productId\"='$PID';" >/dev/null 2>&1
