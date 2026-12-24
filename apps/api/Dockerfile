@@ -13,12 +13,12 @@ WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
 COPY apps/api/package.json ./apps/api/
 COPY packages/database/package.json ./packages/database/
+COPY packages/blocks/package.json ./packages/blocks/
 # @nutropact/blocks (workspace dependency of the API, compiled with it) brings its own dependency, zod. Without this line pnpm doesn't
 # know the package exists in this stage, installs nothing for it, and `tsc` can't resolve zod from packages/blocks/src.
-COPY packages/blocks/package.json ./packages/blocks/
 # @nutropact/config supplies the shared tsconfig the API extends.
 COPY packages/config/package.json ./packages/config/
-RUN pnpm install --frozen-lockfile --filter "@nutropact/api..." --filter "@nutropact/database"
+RUN pnpm install --frozen-lockfile --filter "@nutropact/api..." --filter "@nutropact/database" --filter "@nutropact/blocks"
 
 # ── Stage 2: builder — generate the Prisma client and compile the API ──
 FROM node:22-bookworm-slim AS builder

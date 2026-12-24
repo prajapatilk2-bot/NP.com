@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
 import { ArrayMaxSize, IsArray, IsBoolean, IsDate, IsEmail, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, IsUrl, Matches, MaxLength, Min } from "class-validator";
 import { PaginationDto } from "../../../common/dto/pagination.dto";
+import { type LinkTarget } from "@nutropact/blocks";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Slugs reserved for system routes — a page may not take one of these.
@@ -86,7 +87,7 @@ export class CreateBannerDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) mobileImageMediaId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsUrl({ require_protocol: true, protocols: ["http", "https"] }) @MaxLength(2048) tabletImageUrl?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) tabletImageMediaId?: string | null;
-  @ApiPropertyOptional() @IsOptional() @Matches(LINK, { message: "linkUrl must be a /relative path or http(s) URL" }) @MaxLength(2048) linkUrl?: string;
+  @ApiPropertyOptional({ description: "Link URL: plain string, or a LinkTarget object ({type:'page',pageId:...})" }) @IsOptional() linkUrl?: string | LinkTarget;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) altText?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) sortOrder?: number;
@@ -103,7 +104,7 @@ export class UpdateBannerDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) mobileImageMediaId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsUrl({ require_protocol: true, protocols: ["http", "https"] }) @MaxLength(2048) tabletImageUrl?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) tabletImageMediaId?: string | null;
-  @ApiPropertyOptional() @IsOptional() @Matches(LINK, { message: "linkUrl must be a /relative path or http(s) URL" }) @MaxLength(2048) linkUrl?: string;
+  @ApiPropertyOptional({ description: "Link URL: plain string, or a LinkTarget object ({type:'page',pageId:...})" }) @IsOptional() linkUrl?: string | LinkTarget;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) altText?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) sortOrder?: number;
@@ -124,6 +125,18 @@ export class UpdateMenuDto {
   @ApiPropertyOptional({ description: "Menu settings object (announcement bar, CTA, footer social/contact/bottom bar, mobile banner/quick links). Replaces the stored config when sent." }) @IsOptional() @IsObject() config?: Record<string, unknown>;
   @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
+}
+
+/** Single menu item with a typed link target. Replaces free-text href strings. */
+export class MenuItemInput {
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) label!: string;
+  @ApiProperty() @IsObject() @IsNotEmpty() href!: LinkTarget;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) icon?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) badge?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() enabled?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() newTab?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) sortOrder?: number;
+  @ApiPropertyOptional({ type: [Object] }) @IsOptional() @IsArray() @ArrayMaxSize(50) @IsObject({ each: true }) children?: MenuItemInput[];
 }
 
 export class SlugParamCmsDto {

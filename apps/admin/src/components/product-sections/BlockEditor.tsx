@@ -1,10 +1,13 @@
 "use client";
 
 import type { Block, BlockType } from "@nutropact/blocks";
+import { type LinkTarget } from "@nutropact/blocks";
 import { nanoid } from "nanoid";
+import { useState } from "react";
 import { FormField, Input, Textarea } from "@/components/ui/FormField";
 import { Switch } from "@/components/ui/Switch";
 import { RichTextEditor } from "@/components/ui/RichTextEditor";
+import { LinkPicker } from "@/components/cms/LinkPicker";
 import { MediaField } from "@/components/media/MediaField";
 
 // ─── Media ────────────────────────────────────────────────────────────────────
@@ -87,7 +90,7 @@ function ImageEditor({ props, onChange }: { props: Extract<Block, { type: "image
       <BlockMedia label="Image" value={{ mediaId: props.mediaId, externalUrl: props.externalUrl }} onChange={(v) => onChange({ ...props, ...v })} />
       <FormField label="Alt text"><Input value={props.altText ?? ""} onChange={(e) => onChange({ ...props, altText: e.target.value })} /></FormField>
       <FormField label="Caption"><Input value={props.caption ?? ""} onChange={(e) => onChange({ ...props, caption: e.target.value })} /></FormField>
-      <FormField label="Link URL"><Input value={props.linkUrl ?? ""} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
+      <LinkPicker value={props.linkUrl ? { type: "url", url: props.linkUrl, newTab: false } : null} onChange={(v) => onChange({ ...props, linkUrl: v })} />
     </div>
   );
 }
@@ -115,7 +118,7 @@ function BannerStripEditor({ props, onChange }: { props: Extract<Block, { type: 
       <BlockMedia label="Tablet image (optional, 768–1023px)" hint="Falls back to the desktop image" value={{ mediaId: props.tabletMediaId, externalUrl: props.tabletExternalUrl }} onChange={(v) => onChange({ ...props, tabletMediaId: v.mediaId, tabletExternalUrl: v.externalUrl })} />
       <BlockMedia label="Mobile image (optional, <768px)" hint="Falls back to the tablet image, then the desktop image" value={{ mediaId: props.mobileMediaId, externalUrl: props.mobileExternalUrl }} onChange={(v) => onChange({ ...props, mobileMediaId: v.mediaId, mobileExternalUrl: v.externalUrl })} />
       <FormField label="Alt text"><Input value={props.altText ?? ""} onChange={(e) => onChange({ ...props, altText: e.target.value })} /></FormField>
-      <FormField label="Link URL"><Input value={props.linkUrl ?? ""} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
+      <LinkPicker value={props.linkUrl ? { type: "url", url: props.linkUrl, newTab: false } : null} onChange={(v) => onChange({ ...props, linkUrl: v })} />
       <FormField label="Overlay text"><Input value={props.overlayText ?? ""} onChange={(e) => onChange({ ...props, overlayText: e.target.value })} /></FormField>
     </div>
   );
@@ -215,10 +218,21 @@ function AccordionEditor({ props, onChange }: { props: Extract<Block, { type: "a
 }
 
 function CtaButtonEditor({ props, onChange }: { props: Extract<Block, { type: "ctaButton" }>["props"]; onChange: (p: typeof props) => void }) {
+  const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(typeof props.linkUrl === "string" ? { type: "url", url: props.linkUrl, newTab: props.openInNewTab } : (props.linkUrl as LinkTarget));
+  const [newTab, setNewTab] = useState(props.openInNewTab);
+
   return (
     <div className="space-y-3">
       <FormField label="Button text"><Input value={props.text} onChange={(e) => onChange({ ...props, text: e.target.value })} /></FormField>
-      <FormField label="Link URL"><Input value={props.linkUrl} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
+      <LinkPicker value={linkTarget} onChange={(v) => {
+        if (v?.type === "url") {
+          onChange({ ...props, linkUrl: v as { type: "url"; url: string; newTab: boolean }, openInNewTab: v.newTab ?? false });
+        } else if (v) {
+          onChange({ ...props, linkUrl: v });
+        }
+        setLinkTarget(v);
+        setNewTab((v as LinkTarget & { newTab?: boolean })?.newTab ?? false);
+      }} />
       <div className="flex gap-3">
         <FormField label="Variant">
           <select className="input" value={props.variant} onChange={(e) => onChange({ ...props, variant: e.target.value as typeof props.variant })}>
@@ -406,7 +420,7 @@ function HeroBannerEditor({ props, onChange }: { props: Extract<Block, { type: "
       <BlockMedia label="Mobile image" value={{ mediaId: props.mediaMobile, externalUrl: undefined }} onChange={(v) => onChange({ ...props, mediaMobile: v.mediaId })} />
       <BlockMedia label="Tablet image" value={{ mediaId: props.mediaTablet, externalUrl: undefined }} onChange={(v) => onChange({ ...props, mediaTablet: v.mediaId })} />
       <FormField label="CTA text"><Input value={props.ctaText ?? ""} onChange={(e) => onChange({ ...props, ctaText: e.target.value })} /></FormField>
-      <FormField label="Link URL"><Input value={props.linkUrl ?? ""} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
+      <LinkPicker value={props.linkUrl ? { type: "url", url: props.linkUrl, newTab: false } : null} onChange={(v) => onChange({ ...props, linkUrl: v })} />
       <div className="flex gap-3">
         <FormField label="Align"><select className="input" value={props.align} onChange={(e) => onChange({ ...props, align: e.target.value as typeof props.align })}>{["left","center","right"].map((a) => <option key={a}>{a}</option>)}</select></FormField>
         <FormField label="Height"><select className="input" value={props.height} onChange={(e) => onChange({ ...props, height: e.target.value as typeof props.height })}>{["sm","md","lg","auto"].map((h) => <option key={h}>{h}</option>)}</select></FormField>

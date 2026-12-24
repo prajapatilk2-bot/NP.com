@@ -1,4 +1,5 @@
 import type { Banner, CmsPage, NavMenu } from "@/types/api";
+import type { LinkTarget } from "@nutropact/blocks";
 import { apiFetch, qs, type Paginated } from "./client";
 
 export interface PageInput {
@@ -19,13 +20,15 @@ export interface PageInput {
   blocks?: Record<string, unknown>[];
   sections?: Record<string, unknown>[];
 }
-export interface BannerInput { name: string; imageUrl: string; mobileImageUrl?: string; imageMediaId?: string | null; mobileImageMediaId?: string | null; tabletImageUrl?: string; tabletImageMediaId?: string | null; linkUrl?: string; altText?: string; isActive?: boolean; sortOrder?: number; startsAt?: string; endsAt?: string; targetSegmentId?: string | null }
+export interface BannerInput { name: string; imageUrl: string; mobileImageUrl?: string; imageMediaId?: string | null; mobileImageMediaId?: string | null; tabletImageUrl?: string; tabletImageMediaId?: string | null; linkUrl?: string | LinkTarget; altText?: string; isActive?: boolean; sortOrder?: number; startsAt?: string; endsAt?: string; targetSegmentId?: string | null }
 
 export const listPages = (q: { page?: number; limit?: number; search?: string; status?: string } = {}) => apiFetch<Paginated<CmsPage>>(`/admin/cms/pages${qs({ ...q })}`);
 export const getPage = (id: string) => apiFetch<CmsPage>(`/admin/cms/pages/${id}`);
 export const createPage = (i: PageInput) => apiFetch<CmsPage>("/admin/cms/pages", { method: "POST", body: i });
 export const updatePage = (id: string, i: Partial<PageInput>) => apiFetch<CmsPage>(`/admin/cms/pages/${id}`, { method: "PATCH", body: i });
 export const deletePage = (id: string) => apiFetch<unknown>(`/admin/cms/pages/${id}`, { method: "DELETE" });
+export const getPageWhereUsed = (id: string) => apiFetch<{ menus: { type: string; id: string; name: string; location?: string }[]; banners: { type: string; id: string; name: string }[]; blocks: { type: string; id: string; field: string }[] }>(`/admin/cms/pages/${id}/where-used`);
+export const getWhereUsed = (targetType: string, targetId: string) => apiFetch<{ menus: { type: string; id: string; name: string; location?: string }[]; banners: { type: string; id: string; name: string }[]; blocks: { type: string; id: string; field: string }[] }>(`/admin/cms/where-used/${targetType}/${targetId}`);
 export const publishPage = (id: string) => apiFetch<CmsPage>(`/admin/cms/pages/${id}/publish`, { method: "POST" });
 export const unpublishPage = (id: string) => apiFetch<CmsPage>(`/admin/cms/pages/${id}/unpublish`, { method: "POST" });
 export const duplicatePage = (id: string) => apiFetch<CmsPage>(`/admin/cms/pages/${id}/duplicate`, { method: "POST" });
