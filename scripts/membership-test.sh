@@ -49,7 +49,7 @@ R=$(req $API/memberships/plans/$PLAN)
 check "5 public plan by slug (200)" $(ok "$(code "$R")" 200) "$(code "$R") $(body "$R")"
 
 # ── update plan ───────────────────────────────────────────────────
-R=$(req -X PATCH $API/admin/memberships/plans/$PLAN_ID -H "$H" -H "$A" -d "{\"name\":\"Premium Annual Updated $N\",\"price\":\"1299.00\"}")
+R=$(req -X PATCH $API/admin/memberships/plans/$PLAN_ID -H "$H" -H "$A" -d "{\"name\":\"Premium Annual Updated $N\",\"price\":1299}")
 check "6 update plan" $(ok "$(code "$R")" 200) "$(code "$R") $(body "$R")"
 
 # ── set member product pricing ────────────────────────────────────
