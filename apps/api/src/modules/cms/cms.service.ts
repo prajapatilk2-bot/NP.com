@@ -338,6 +338,7 @@ export class CmsService {
   async deletePage(id: string) {
     const page = await this.prisma.cmsPage.findUnique({ where: { id } });
     if (!page) throw new NotFoundException("Page not found");
+    if (page.isHomepage) throw new BadRequestException("Cannot delete the homepage — unset it as homepage first.");
     const pageUrl = `/p/${page.slug}`;
     // Blocked when linked: menus referencing the page URL or pageId, banners linking to it,
     // or blocks referencing the page by pageId.
@@ -653,7 +654,7 @@ export class CmsService {
           variants: { where: { isActive: true }, orderBy: { price: "asc" }, take: 1, select: { price: true, comparePrice: true } },
         },
       }),
-      this.prisma.cmsPage.findFirst({ where: { slug: HOMEPAGE_SLUG, isPublished: true } }),
+      this.prisma.cmsPage.findFirst({ where: { isHomepage: true, status: "PUBLISHED", OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }] } }),
     ]);
     return {
       banners,
@@ -661,6 +662,14 @@ export class CmsService {
       sections: page?.blocks ?? page?.sections ?? [],
       page: page ? { title: page.title, metaTitle: page.metaTitle, metaDescription: page.metaDescription } : null,
     };
+  }
+
+  /** Designate a page as the homepage. Only one page can be the homepage at a time. */
+  async setHomepage(pageId: string, actorId?: string) {
+    // Unset any existing homepage
+    await this.prisma.cmsPage.updateMany({ where: { isHomepage: true }, data: { isHomepage: false } });
+    const page = await this.prisma.cmsPage.update({ where: { id: pageId }, data: { isHomepage: true } });
+    return page;
   }
 
   async listBanners(q: CmsListQueryDto) {

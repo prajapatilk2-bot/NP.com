@@ -2,22 +2,26 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
-import { X } from "lucide-react";
+import { X, Home, ShoppingCart, User, Search, Phone } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
 import { SITE_NAME } from "@/lib/site";
 import { cfg, navItems, safeHref } from "@/lib/nav";
 import type { Category, NavMenu } from "@/types/api";
 import { NavLink } from "./NavLink";
 
-/** Full-screen mobile drawer. */
+/** Full-screen mobile drawer with persistent bottom bar. */
 export function MobileNav({ open, onOpenChange, categories, menu }: { open: boolean; onOpenChange: (o: boolean) => void; categories: Category[]; menu?: NavMenu | null }) {
   const { user } = useAuth();
+  const { itemCount, setDrawerOpen } = useCart();
   const close = () => onOpenChange(false);
   const items = navItems(menu);
   const b = cfg(menu)?.banner;
+  const bb = cfg(menu)?.bottomBar;
   const bannerSrc = b?.enabled && typeof b.imageUrl === "string" && /^(https?:\/\/|\/)/i.test(b.imageUrl.trim()) ? b.imageUrl.trim() : undefined;
   const bannerHref = safeHref(b?.href);
   const link = "block py-3 text-lg font-semibold text-secondary hover:text-primary";
+  const waNum = process.env.NEXT_PUBLIC_STOREFRONT_URL ? undefined : undefined; // WhatsApp from settings would come via settings prop; keep icon only
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -61,6 +65,21 @@ export function MobileNav({ open, onOpenChange, categories, menu }: { open: bool
               <Link href={user ? "/account/dashboard" : "/account/login"} onClick={close} className={link}>{user ? "My Account" : "Sign in / Register"}</Link>
             </div>
           </nav>
+          {/* Persistent bottom bar */}
+          {bb?.enabled && bb.items.length > 0 && (
+            <div className="flex shrink-0 border-t border-zinc-100 bg-white">
+              {bb.items.map((it: { label: string; href: string; icon: string }, i: number) => {
+                const href = safeHref(it.href);
+                const Icon = it.icon === "home" ? Home : it.icon === "cart" ? ShoppingCart : it.icon === "user" ? User : it.icon === "search" ? Search : it.icon === "phone" ? Phone : Home;
+                return (
+                  <a key={i} href={href || "#"} onClick={close} className="flex-1 flex flex-col items-center justify-center py-2 text-xs font-medium text-zinc-500 hover:text-primary hover:bg-zinc-50 border-r border-zinc-100 last:border-r-0">
+                    <Icon className="h-5 w-5 mb-1" />
+                    {it.label}
+                  </a>
+                );
+              })}
+            </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

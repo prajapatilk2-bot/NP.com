@@ -641,6 +641,7 @@ model CmsPage {
   noindex         Boolean      @default(false)
   showHeader      Boolean      @default(true)
   showFooter      Boolean      @default(true)
+  isHomepage      Boolean      @default(false)
   layout          String       @default("contained")
   version         Int          @default(1)
   createdAt       DateTime     @default(now())

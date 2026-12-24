@@ -142,6 +142,13 @@ export class AdminCmsController {
   }
 
   @Roles(...ADMIN_WRITE)
+  @Patch("pages/:id/homepage")
+  @ApiDoc("Set a page as the homepage (only one homepage at a time)", { errors: [401, 403, 404] })
+  setHomepage(@Param() { id }: IdParamDto, @CurrentUser() actor: AuthUser) {
+    return this.cms.setHomepage(id, actor.id);
+  }
+
+  @Roles(...ADMIN_WRITE)
   @Delete("pages/:id")
   @ApiDoc("Delete a page (blocked when linked by menus/banners/blocks)", { errors: [401, 403, 404, 409] })
   deletePage(@Param() { id }: IdParamDto) {

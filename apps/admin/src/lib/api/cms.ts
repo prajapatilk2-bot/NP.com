@@ -8,6 +8,7 @@ export interface PageInput {
   status?: string;
   publishAt?: string;
   isPublished?: boolean;
+  isHomepage?: boolean;
   metaTitle?: string;
   metaDescription?: string;
   seoTitle?: string;
@@ -27,6 +28,7 @@ export const getPage = (id: string) => apiFetch<CmsPage>(`/admin/cms/pages/${id}
 export const createPage = (i: PageInput) => apiFetch<CmsPage>("/admin/cms/pages", { method: "POST", body: i });
 export const updatePage = (id: string, i: Partial<PageInput>) => apiFetch<CmsPage>(`/admin/cms/pages/${id}`, { method: "PATCH", body: i });
 export const deletePage = (id: string) => apiFetch<unknown>(`/admin/cms/pages/${id}`, { method: "DELETE" });
+export const setPageHomepage = (id: string) => apiFetch<CmsPage>(`/admin/cms/pages/${id}/homepage`, { method: "PATCH" });
 export const getPageWhereUsed = (id: string) => apiFetch<{ menus: { type: string; id: string; name: string; location?: string }[]; banners: { type: string; id: string; name: string }[]; blocks: { type: string; id: string; field: string }[] }>(`/admin/cms/pages/${id}/where-used`);
 export const getWhereUsed = (targetType: string, targetId: string) => apiFetch<{ menus: { type: string; id: string; name: string; location?: string }[]; banners: { type: string; id: string; name: string }[]; blocks: { type: string; id: string; field: string }[] }>(`/admin/cms/where-used/${targetType}/${targetId}`);
 export const publishPage = (id: string) => apiFetch<CmsPage>(`/admin/cms/pages/${id}/publish`, { method: "POST" });
