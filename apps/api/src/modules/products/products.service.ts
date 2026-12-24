@@ -10,12 +10,14 @@ const LIST_INCLUDE = {
   images: { orderBy: { sortOrder: "asc" as const }, take: 2, include: { media: true } },
   variants: { where: { isActive: true }, orderBy: { price: "asc" as const }, include: { inventory: { select: { quantity: true, reservedQuantity: true } } } },
   categoryMaps: { include: { category: { select: { id: true, slug: true, name: true } } } },
+  memberProductPrice: true,
 } satisfies Prisma.ProductInclude;
 
 const DETAIL_INCLUDE = {
   images: { orderBy: { sortOrder: "asc" as const }, include: { media: true } },
   variants: { where: { isActive: true }, orderBy: { price: "asc" as const }, include: { inventory: { select: { quantity: true, reservedQuantity: true } } } },
   categoryMaps: { include: { category: { select: { id: true, slug: true, name: true, parentId: true } } } },
+  memberProductPrice: true,
 } satisfies Prisma.ProductInclude;
 
 type ProductWithVariants = Prisma.ProductGetPayload<{ include: typeof DETAIL_INCLUDE }>;
@@ -27,7 +29,7 @@ function shape(p: ProductWithVariants, opts: { admin?: boolean } = {}) {
     return { ...v, ...(opts.admin ? { costPrice } : {}), availableQuantity, inStock: availableQuantity > 0 };
   });
   const prices = variants.map((v) => Number(v.price));
-  const { categoryMaps, ...rest } = p;
+  const { categoryMaps, memberProductPrice, ...rest } = p;
   return {
     ...rest,
     variants,
@@ -35,6 +37,10 @@ function shape(p: ProductWithVariants, opts: { admin?: boolean } = {}) {
     minPrice: prices.length ? Math.min(...prices) : null,
     maxPrice: prices.length ? Math.max(...prices) : null,
     inStock: variants.some((v) => v.inStock),
+    ...(memberProductPrice ? {
+      memberPrice: memberProductPrice.memberPrice ? Number(memberProductPrice.memberPrice) : null,
+      isFreeForMembers: memberProductPrice.isFreeForMembers,
+    } : {}),
   };
 }
 

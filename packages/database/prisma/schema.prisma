@@ -157,6 +157,7 @@ model Product {
   recoTargets         ProductRecommendationScore[] @relation("RecoTarget")
   birthdayBundleItems BirthdayBundleItem[]
   sections            ProductSection[]
+  memberProductPrice  MemberProductPrice?
 
   @@index([slug])
   @@index([isActive])
@@ -325,6 +326,7 @@ model Customer {
   referredBy          Customer?                   @relation("CustomerReferrals", fields: [referredById], references: [id], onDelete: SetNull)
   referrals           Customer[]                  @relation("CustomerReferrals")
   wallet              Wallet?
+  membershipSubscriptions MembershipSubscription[]
 
   @@index([email])
   @@index([phone])
@@ -2380,4 +2382,66 @@ model WalletTopup {
 
   @@index([customerId, createdAt])
   @@index([status])
+}
+
+/// A paid membership plan. Customers subscribe to a plan to unlock member pricing,
+/// free products and custom benefits. Benefits are stored as an extensible JSON schema
+/// so admins can define custom benefit types beyond the built-in list.
+model MembershipPlan {
+  id                 String   @id @default(cuid())
+  name               String
+  slug               String   @unique
+  price              Decimal  @db.Decimal(12, 2)   // price in INR (paise-scale stored as decimal)
+  durationMonths     Int      @default(1)          // how long a subscription lasts
+  isActive           Boolean  @default(true)
+  // Custom branding
+  brandingColor      String?  // hex color, e.g. "#FF6B00"
+  welcomeMessage     String?  // shown on the membership page and welcome email
+  // Extensible benefits schema: [{ type: "free_shipping", value: "true", label: "Free Shipping" }, ...]
+  // Built-in types: member_pricing, free_products, early_access, priority_support, exclusive_discounts
+  benefits           Json     @default("[]")
+  customBenefitDescriptions Json @default("{}") // { benefitType: "custom label" }
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  subscriptions      MembershipSubscription[]
+
+  @@index([slug])
+  @@index([isActive])
+}
+
+/// A customer's subscription to a membership plan. Tracks active window and auto-renew.
+model MembershipSubscription {
+  id                 String   @id @default(cuid())
+  customerId         String
+  customer           Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  planId             String
+  plan               MembershipPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  startDate          DateTime @default(now())
+  endDate            DateTime?
+  isActive           Boolean  @default(true)
+  autoRenew          Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([planId])
+  @@index([isActive])
+  @@index([endDate])
+}
+
+/// Member-specific pricing and free-for-members flag per product.
+model MemberProductPrice {
+  id                         String   @id @default(cuid())
+  productId                  String   @unique
+  product                    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  memberPrice                Decimal? @db.Decimal(12, 2)   // separate member price; null = no member price
+  isFreeForMembers           Boolean  @default(false)
+  freeForMembersStartDate    DateTime? // when free-for-members starts; null = ongoing from now
+  freeForMembersEndDate      DateTime? // null = permanent
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  @@index([productId])
+  @@index([isFreeForMembers])
 }
