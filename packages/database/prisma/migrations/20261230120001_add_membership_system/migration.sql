@@ -4,6 +4,7 @@
 --
 -- Note: id columns use TEXT NOT NULL PRIMARY KEY without a default. Prisma generates
 -- cuid() values in the application layer and sends them with INSERT statements.
+-- All column names are unquoted so PostgreSQL folds them to lowercase consistently.
 
 -- ── MembershipPlan ──────────────────────────────────────────────────────────
 CREATE TABLE "MembershipPlan" (
@@ -21,8 +22,8 @@ CREATE TABLE "MembershipPlan" (
   updatedAt          TIMESTAMP       NOT NULL DEFAULT now()
 );
 
-CREATE INDEX "MembershipPlan_slug_idx" ON "MembershipPlan"("slug");
-CREATE INDEX "MembershipPlan_isActive_idx" ON "MembershipPlan"("isActive");
+CREATE INDEX "MembershipPlan_slug_idx" ON "MembershipPlan"(slug);
+CREATE INDEX "MembershipPlan_isActive_idx" ON "MembershipPlan"(isActive);
 
 -- ── MembershipSubscription ─────────────────────────────────────────────────
 CREATE TABLE "MembershipSubscription" (
@@ -39,10 +40,10 @@ CREATE TABLE "MembershipSubscription" (
   CONSTRAINT "MembershipSubscription_planId_fkey" FOREIGN KEY ("planId") REFERENCES "MembershipPlan"(id) ON DELETE CASCADE
 );
 
-CREATE INDEX "MembershipSubscription_customerId_idx" ON "MembershipSubscription"("customerId");
-CREATE INDEX "MembershipSubscription_planId_idx" ON "MembershipSubscription"("planId");
-CREATE INDEX "MembershipSubscription_isActive_idx" ON "MembershipSubscription"("isActive");
-CREATE INDEX "MembershipSubscription_endDate_idx" ON "MembershipSubscription"("endDate");
+CREATE INDEX "MembershipSubscription_customerId_idx" ON "MembershipSubscription"(customerId);
+CREATE INDEX "MembershipSubscription_planId_idx" ON "MembershipSubscription"(planId);
+CREATE INDEX "MembershipSubscription_isActive_idx" ON "MembershipSubscription"(isActive);
+CREATE INDEX "MembershipSubscription_endDate_idx" ON "MembershipSubscription"(endDate);
 
 -- ── MemberProductPrice ──────────────────────────────────────────────────────
 CREATE TABLE "MemberProductPrice" (
@@ -57,8 +58,8 @@ CREATE TABLE "MemberProductPrice" (
   CONSTRAINT "MemberProductPrice_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"(id) ON DELETE CASCADE
 );
 
-CREATE INDEX "MemberProductPrice_productId_idx" ON "MemberProductPrice"("productId");
-CREATE INDEX "MemberProductPrice_isFreeForMembers_idx" ON "MemberProductPrice"("isFreeForMembers");
+CREATE INDEX "MemberProductPrice_productId_idx" ON "MemberProductPrice"(productId);
+CREATE INDEX "MemberProductPrice_isFreeForMembers_idx" ON "MemberProductPrice"(isFreeForMembers);
 
 -- ── Rollback ────────────────────────────────────────────────────────────────
 -- DROP TABLE IF EXISTS "MemberProductPrice";
