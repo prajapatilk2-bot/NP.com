@@ -143,9 +143,16 @@ export class AdminCmsController {
 
   @Roles(...ADMIN_WRITE)
   @Delete("pages/:id")
-  @ApiDoc("Delete a page (blocked when linked by menus/banners)", { errors: [401, 403, 404, 409] })
+  @ApiDoc("Delete a page (blocked when linked by menus/banners/blocks)", { errors: [401, 403, 404, 409] })
   deletePage(@Param() { id }: IdParamDto) {
     return this.cms.deletePage(id);
+  }
+
+  @Roles(...ADMIN_READ)
+  @Get("pages/:id/where-used")
+  @ApiDoc("Where-used: all places that link to a page", { errors: [401, 403, 404] })
+  whereUsedPage(@Param() { id }: IdParamDto) {
+    return this.cms.whereUsed("page", id);
   }
 
   @Roles(...ADMIN_READ)

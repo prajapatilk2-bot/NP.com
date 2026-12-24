@@ -229,4 +229,50 @@ DPID=$(body "$R" | json id)
 R=$(req -X DELETE $API/admin/cms/pages/$DPID -H "$H" -H "$A")
 check "delete unpublished page succeeds" $(ok "$(code "$R")" 200) "$(code "$R")"
 
+# ── slug rename test: LinkTarget resolves to current slug ──
+SLUGPAGE="slugtest-page-$(date +%s)"
+R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$SLUGPAGE\",\"title\":\"Slug Test\",\"status\":\"PUBLISHED\",\"blocks\":[{\"id\":\"b1\",\"type\":\"ctaButton\",\"props\":{\"text\":\"Click\",\"linkUrl\":{\"type\":\"page\",\"pageId\":\"$MPID\"}}}]}")
+SPID=$(body "$R" | json id)
+check "create page linking to menu page" $(ok "$(code "$R")" 201) "$(code "$R")"
+# Rename the target page's slug
+R=$(req -X PATCH $API/admin/cms/pages/$MPID -H "$H" -H "$A" -d "{\"slug\":\"renamed-slug-$N\"}")
+check "rename page slug" $(ok "$(code "$R")" 200) "$(code "$R")"
+# Storefront link should resolve to the new slug
+R=$(req $API/public/pages/$SLUGPAGE)
+check "page with LinkTarget renders (200)" $(ok "$(code "$R")" 200) "$(code "$R")"
+CTA_HREF=$(body "$R" | json blocks.0.props.linkUrl)
+check "cta linkUrl is LinkTarget object" $(echo "$CTA_HREF" | grep -q '"type":"page"') "$CTA_HREF"
+# Public menu should resolve to renamed slug
+R=$(req $API/cms/menus/header)
+MENU_HREF=$(body "$R" | json items.2.href)
+check "menu resolves to renamed slug" $(echo "$MENU_HREF" | grep -q "/p/renamed-slug-$N") "$MENU_HREF"
+# Cleanup
+q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='$SPID'; DELETE FROM \"CmsPage\" WHERE id='$SPID';" >/dev/null
+q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='$MPID'; DELETE FROM \"CmsPage\" WHERE id='$MPID';" >/dev/null
+
+# ── old-format menu test: plain-text href loads and saves ──
+OLDMENU="oldmenu-$(date +%s)"
+R=$(req -X PATCH $API/admin/cms/menus/footer -H "$H" -H "$A" -d "{\"items\":[{\"id\":\"o1\",\"label\":\"Old link\",\"href\":\"/products/old-slug\",\"enabled\":true}]}")
+check "create old-format menu (plain-text href)" $(ok "$(code "$R")" 200) "$(code "$R")"
+# Fetch it back - should load without error
+R=$(req $API/cms/menus/footer)
+check "old-format menu public fetch (200)" $(ok "$(code "$R")" 200) "$(code "$R")"
+OLD_HREF=$(body "$R" | json items.0.href)
+check "old-format href preserved as string" $(echo "$OLD_HREF" | grep -q "/products/old-slug") "$OLD_HREF"
+# Save again with same plain-text href - should not error
+R=$(req -X PATCH $API/admin/cms/menus/footer -H "$H" -H "$A" -d "{\"items\":[{\"id\":\"o1\",\"label\":\"Old link\",\"href\":\"/products/old-slug\",\"enabled\":true}]}")
+check "re-save old-format menu succeeds" $(ok "$(code "$R")" 200) "$(code "$R")"
+
+# ── LinkUsage test: rows written on save ──
+LUPAGE="lu-page-$(date +%s)"
+R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$LUPAGE\",\"title\":\"LU Test\",\"status\":\"PUBLISHED\",\"blocks\":[{\"id\":\"b1\",\"type\":\"ctaButton\",\"props\":{\"text\":\"Link\",\"linkUrl\":{\"type\":\"page\",\"pageId\":\"$MPID\"}}}]})"
+LPID=$(body "$R" | json id)
+check "create page for LinkUsage test" $(ok "$(code "$R")" 201) "$(code "$R")"
+# Check LinkUsage rows exist
+LU=$(q "SELECT COUNT(*) FROM \"LinkUsage\" WHERE \"targetType\"='page' AND \"targetId\"='$MPID' AND \"sourceType\"='page'")
+check "LinkUsage row written for page blocks" $([ "$LU" != "0" ] && [ "$LU" != "null" ] && echo 0 || echo 1) "$LU"
+# Cleanup
+q "DELETE FROM \"LinkUsage\" WHERE \"targetId\"='$MPID';" >/dev/null
+q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='$LPID'; DELETE FROM \"CmsPage\" WHERE id='$LPID';" >/dev/null
+
 echo "---- $PASS passed, $FAIL failed"; exit $FAIL

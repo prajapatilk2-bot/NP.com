@@ -46,10 +46,12 @@ export function FooterTab({ draft, onChange, bad }: { draft: Draft; onChange: (d
         <div className="grid gap-2 md:grid-cols-2">
           {SOCIALS.map((s) => {
             const v = cfg.social[s.key];
+            const socialUrl = typeof v.url === "string" ? { type: "url", url: v.url, newTab: false } : (v.url as LinkTarget | null);
+            const onSocialLink = (nv: any) => setCfg({ social: { ...cfg.social, [s.key]: { ...v, url: nv } } });
             return (
               <div key={s.key} className="flex items-end gap-2 rounded-md border border-zinc-200 p-2">
                 <span className="pb-1.5 text-lg" aria-hidden>{SOCIAL_ICON[s.key]}</span>
-                <LinkPicker value={typeof v.url === "string" ? { type: "url", url: v.url, newTab: false } : (v.url as LinkTarget | null)} onChange={(v) => setCfg({ social: { ...cfg.social, [s.key]: { ...v, url: (v as { url: string }).url || "" } } })} disabled={!v.enabled} />
+                <LinkPicker value={socialUrl} onChange={onSocialLink} disabled={!v.enabled} />
                 <div className="pb-1.5"><Toggle label={`${s.label} enabled`} checked={v.enabled} onChange={(e) => setCfg({ social: { ...cfg.social, [s.key]: { ...v, enabled: e } } })} /></div>
               </div>
             );

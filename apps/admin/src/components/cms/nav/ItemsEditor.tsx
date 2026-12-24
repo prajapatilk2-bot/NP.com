@@ -26,7 +26,7 @@ function Row({ item, index, count, bad, opts, depth, onChange, onMove, onRemove 
           <div className="flex flex-wrap items-start gap-2">
             <TextField label="Label" value={item.label} onChange={(v) => set({ label: v })} invalid={invalid && !item.label.trim()} className="min-w-[8rem]" />
             {opts.useLinkPicker ? (
-              <LinkPicker value={typeof item.href === "string" ? { type: "url", url: item.href, newTab: false } : (item.href as LinkTarget | null)} onChange={(v) => set({ href: (v as { url: string }).url || "" })} disabled={invalid} />
+              <LinkPicker value={typeof item.href === "string" ? { type: "url", url: item.href, newTab: false } : (item.href as LinkTarget | null)} onChange={(v) => set({ href: v })} disabled={invalid} />
             ) : (
               <UrlInput value={item.href} onChange={(v) => set({ href: v })} invalid={invalid && !!opts.hrefRequired && !item.href.trim()} />
             )}

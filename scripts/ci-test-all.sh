@@ -36,7 +36,7 @@ start_web() {
 }
 
 OVERRIDES=(RATE_LIMIT_GLOBAL_PER_MIN=1000000 SSRF_DEV_ALLOWLIST=127.0.0.1:4599 GOOGLE_PLACES_BASE_URL=http://127.0.0.1:4599 PROVIDER_MOCK_BASE_URL=http://127.0.0.1:4598 API_PUBLIC_URL=http://localhost:3001 ROAS_META_BASE_URL=http://127.0.0.1:4597 ROAS_GOOGLE_OAUTH_URL=http://127.0.0.1:4597 ROAS_GOOGLE_ADS_URL=http://127.0.0.1:4597 ROAS_TIKTOK_BASE_URL=http://127.0.0.1:4597 ROAS_PINTEREST_BASE_URL=http://127.0.0.1:4597 ROAS_SCHEDULER_DISABLED=true)
-SUITES=(integration-test phase2-test phase3-test phase3b-test phase3c-test phase4a-test phase4b-test phase4c-test shipping-test marketing-test testimonials-test uploads-test admin-uploads-ui-test multi-gateway-test partial-cod-test navigation-test settings-signup-test roas-test product-sections-test media-test blocks-mobile-test storefront-responsive-media-test admin-phase-a-ui-test payments-delivery-test payments-delivery-ui-test wallet-test wallet-ui-test unit-test)
+SUITES=(integration-test phase2-test phase3-test phase3b-test phase3c-test phase4a-test phase4b-test phase4c-test shipping-test marketing-test testimonials-test uploads-test admin-uploads-ui-test multi-gateway-test partial-cod-test navigation-test settings-signup-test roas-test product-sections-test media-test blocks-mobile-test storefront-responsive-media-test admin-phase-a-ui-test payments-delivery-test payments-delivery-ui-test wallet-test wallet-ui-test unit-test cms-pages-test link-picker-test)
 
 stop_all; sleep 1
 start_web

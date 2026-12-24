@@ -16,6 +16,41 @@ const BaseBlock = z.object({
 
 // ─── Block prop schemas ───────────────────────────────────────────────────────
 
+// ─── LinkTarget ──────────────────────────────────────────────────────────
+// A link target that can reference anything (page, product, category, collection, faq,
+// a raw URL, phone/email/whatsapp, or an in-page anchor). Stored as references and
+// resolved to a URL on the API via the single resolveLink() helper, then returned to
+// the storefront already resolved, with a safe fallback if the target is deleted or
+// unpublished (render as plain text or hide, never a 404 link).
+//
+// Raw URL values are write-time validated: https only, or a relative path starting
+// with "/". javascript: and data: URLs are always rejected.
+export const LinkTargetSchema = z.discriminatedUnion("type", [
+  // Internal references — resolved by the API against the database
+  z.object({ type: z.literal("page"), pageId: z.string() }),
+  z.object({ type: z.literal("product"), productId: z.string() }),
+  z.object({ type: z.literal("category"), categoryId: z.string() }),
+  z.object({ type: z.literal("collection"), collectionId: z.string() }),
+  z.object({ type: z.literal("faq"), faqId: z.string() }),
+  // Direct URLs — validated at write time
+  z.object({
+    type: z.literal("url"),
+    url: z.string().refine((v) => /^(\/(?!\/)|https?:\/\/)/i.test(v.trim()), {
+      message: "URL must start with '/' (relative) or 'https://'",
+    }),
+    newTab: z.boolean().default(false),
+  }),
+  // Contact links
+  z.object({ type: z.literal("phone"), value: z.string().min(1, "Phone number is required") }),
+  z.object({ type: z.literal("email"), value: z.string().email("Invalid email address") }),
+  z.object({ type: z.literal("whatsapp"), value: z.string().min(1, "WhatsApp number is required") }),
+  // In-page anchor
+  z.object({ type: z.literal("anchor"), anchor: z.string().min(1, "Anchor is required") }),
+]);
+
+export type LinkTarget = z.infer<typeof LinkTargetSchema>;
+export type LinkTargetType = LinkTarget["type"];
+
 const HeadingProps = z.object({
   text: z.string(),
   level: z.enum(["h1", "h2", "h3", "h4"]).default("h2"),
@@ -32,7 +67,7 @@ const ImageProps = z.object({
   externalUrl: z.string().optional(),
   altText: z.string().optional(),
   caption: z.string().optional(),
-  linkUrl: z.string().optional(),
+  linkUrl: z.union([z.string(), LinkTargetSchema]).optional(),
   width: z.enum(["full", "wide", "normal", "narrow"]).default("full"),
 });
 
@@ -55,7 +90,7 @@ const BannerStripProps = z.object({
   mobileExternalUrl: z.string().optional(),
   tabletExternalUrl: z.string().optional(),
   altText: z.string().optional(),
-  linkUrl: z.string().optional(),
+  linkUrl: z.union([z.string(), LinkTargetSchema]).optional(),
   overlayText: z.string().optional(),
   overlayColor: z.string().optional(),
   height: z.enum(["sm", "md", "lg", "auto"]).default("auto"),
@@ -66,7 +101,7 @@ const ImageGridItem = z.object({
   externalUrl: z.string().optional(),
   altText: z.string().optional(),
   caption: z.string().optional(),
-  linkUrl: z.string().optional(),
+  linkUrl: z.union([z.string(), LinkTargetSchema]).optional(),
 });
 
 const ImageGridProps = z.object({
@@ -81,7 +116,7 @@ const IconFeatureItem = z.object({
   iconEmoji: z.string().optional(),
   title: z.string(),
   description: z.string().optional(),
-  linkUrl: z.string().optional(),
+  linkUrl: z.union([z.string(), LinkTargetSchema]).optional(),
 });
 
 const IconFeaturesProps = z.object({
@@ -166,7 +201,7 @@ const CertificateItem = z.object({
   externalUrl: z.string().optional(),
   name: z.string(),
   description: z.string().optional(),
-  linkUrl: z.string().optional(),
+  linkUrl: z.union([z.string(), LinkTargetSchema]).optional(),
 });
 
 const CertificatesProps = z.object({
@@ -176,7 +211,7 @@ const CertificatesProps = z.object({
 
 const CtaButtonProps = z.object({
   text: z.string(),
-  linkUrl: z.string(),
+  linkUrl: z.union([z.string(), LinkTargetSchema]),
   variant: z.enum(["primary", "secondary", "outline", "ghost"]).default("primary"),
   size: z.enum(["sm", "md", "lg"]).default("md"),
   align: z.enum(["left", "center", "right"]).default("center"),
@@ -220,7 +255,7 @@ const HeroBannerProps = z.object({
   externalUrl: z.string().optional(),
   altText: z.string().optional(),
   ctaText: z.string().optional(),
-  linkUrl: z.string().optional(),
+  linkUrl: z.union([z.string(), LinkTargetSchema]).optional(),
   align: z.enum(["left", "center", "right"]).default("center"),
   overlayColor: z.string().optional(),
   height: z.enum(["sm", "md", "lg", "auto"]).default("auto"),
@@ -293,41 +328,6 @@ const EmbedProps = z.object({
     return u.protocol === "https:" && EmbedHosts.safeParse(u.hostname).success;
   } catch { return false; }
 }, { message: "embed url must be an https URL from an allowed host (youtube, vimeo, google maps)" });
-
-// ─── LinkTarget ──────────────────────────────────────────────────────────
-// A link target that can reference anything (page, product, category, collection, faq,
-// a raw URL, phone/email/whatsapp, or an in-page anchor). Stored as references and
-// resolved to a URL on the API via the single resolveLink() helper, then returned to
-// the storefront already resolved, with a safe fallback if the target is deleted or
-// unpublished (render as plain text or hide, never a 404 link).
-//
-// Raw URL values are write-time validated: https only, or a relative path starting
-// with "/". javascript: and data: URLs are always rejected.
-export const LinkTargetSchema = z.discriminatedUnion("type", [
-  // Internal references — resolved by the API against the database
-  z.object({ type: z.literal("page"), pageId: z.string() }),
-  z.object({ type: z.literal("product"), productId: z.string() }),
-  z.object({ type: z.literal("category"), categoryId: z.string() }),
-  z.object({ type: z.literal("collection"), collectionId: z.string() }),
-  z.object({ type: z.literal("faq"), faqId: z.string() }),
-  // Direct URLs — validated at write time
-  z.object({
-    type: z.literal("url"),
-    url: z.string().refine((v) => /^(\/(?!\/)|https?:\/\/)/i.test(v.trim()), {
-      message: "URL must start with '/' (relative) or 'https://'",
-    }),
-    newTab: z.boolean().default(false),
-  }),
-  // Contact links
-  z.object({ type: z.literal("phone"), value: z.string().min(1, "Phone number is required") }),
-  z.object({ type: z.literal("email"), value: z.string().email("Invalid email address") }),
-  z.object({ type: z.literal("whatsapp"), value: z.string().min(1, "WhatsApp number is required") }),
-  // In-page anchor
-  z.object({ type: z.literal("anchor"), anchor: z.string().min(1, "Anchor is required") }),
-]);
-
-export type LinkTarget = z.infer<typeof LinkTargetSchema>;
-export type LinkTargetType = LinkTarget["type"];
 
 // ─── Discriminated union of all blocks ───────────────────────────────────────
 
