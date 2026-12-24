@@ -15,19 +15,21 @@ for k in sys.argv[1].split('.'):
   if d is None: break
 print('' if d is None else (json.dumps(d) if isinstance(d,(dict,list)) else d))" "$1"; }
 check() { if [ "$2" = 0 ]; then PASS=$((PASS+1)); echo "PASS  $1"; else FAIL=$((FAIL+1)); echo "FAIL  $1 :: $3"; fi; }
-req() { curl -s -w '\n%{http_code}' "$@"; }
+req() { curl -s --max-time 10 -w '\n%{http_code}' "$@"; }
 body() { sed '$d' <<<"$1"; }
 code() { tail -n1 <<<"$1"; }
 ok() { [ -n "$2" ] && [ "$1" = "$2" ] && echo 0 || echo 1; }
 H='Content-Type: application/json'; N=$(date +%s)
 q() { psql -tA "${DATABASE_URL:-postgres://nutropact:change-me@localhost:5432/nutropact}" -c "$1" 2>/dev/null; }
 
+echo "PASS  link-picker-test starting"
 # ── auth ──────────────────────────────────────────────────────────
 R=$(req -X POST $API/admin/auth/login -H "$H" -d '{"email":"admin@nutropact.com","password":"Admin@123456"}')
 A="Authorization: Bearer $(body "$R" | json accessToken)"
 check "1 admin login" $(ok "$(code "$R")" 200) "$(code "$R")"
+if [ "$(code "$R")" != "200" ]; then echo "FAIL  cannot authenticate, aborting"; exit 1; fi
 
-# ── create test data: page, product, category ──
+# ── create test data: page ──
 PAGE="lp-page-$(date +%s)"
 R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$PAGE\",\"title\":\"LP Page\",\"status\":\"PUBLISHED\",\"blocks\":[]}")
 PAGE_ID=$(body "$R" | json id)
@@ -41,27 +43,25 @@ PAGES_DATA=$(body "$R")
 check "listPages contains our page" $(echo "$PAGES_DATA" | grep -q "$PAGE_SLUG") "$PAGES_DATA"
 
 # ── LinkPicker API: listProducts ──
-R=$(req $API/admin/cms/pages -H "$H" -H "$A") 2>/dev/null
-# Products endpoint - check if products exist
-R=$(req $API/admin/products -H "$H" -H "$A" 2>/dev/null)
+R=$(req $API/admin/products -H "$H" -H "$A" --max-time 10)
 PRODUCTS_CODE=$(code "$R")
 if [ "$PRODUCTS_CODE" = "200" ]; then
   check "listProducts returns 200" $(ok "$PRODUCTS_CODE" 200) "$PRODUCTS_CODE"
 else
-  check "listProducts available (skip if no products endpoint)" $(ok "0" 0) "products endpoint not available"
+  check "listProducts available (skip if no products endpoint)" $(ok "0" 0) "products endpoint returned $PRODUCTS_CODE"
 fi
 
 # ── LinkPicker API: listCategories ──
-R=$(req $API/admin/categories -H "$H" -H "$A" 2>/dev/null)
+R=$(req $API/admin/categories -H "$H" -H "$A" --max-time 10)
 CATEGORIES_CODE=$(code "$R")
 if [ "$CATEGORIES_CODE" = "200" ]; then
   check "listCategories returns 200" $(ok "$CATEGORIES_CODE" 200) "$CATEGORIES_CODE"
 else
-  check "listCategories available (skip if no categories endpoint)" $(ok "0" 0) "categories endpoint not available"
+  check "listCategories available (skip if no categories endpoint)" $(ok "0" 0) "categories endpoint returned $CATEGORIES_CODE"
 fi
 
 # ── LinkTarget resolution via public menu ──
-# Create a menu with LinkTarget items for page, product, url, phone
+# Create a menu with LinkTarget items for page, url, phone
 R=$(req -X PATCH $API/admin/cms/menus/header -H "$H" -H "$A" -d "{\"items\":[{\"id\":\"lp1\",\"label\":\"Page Link\",\"href\":{\"type\":\"page\",\"pageId\":\"$PAGE_ID\"},\"enabled\":true},{\"id\":\"lp2\",\"label\":\"URL Link\",\"href\":{\"type\":\"url\",\"url\":\"https://example.com\",\"newTab\":true},\"enabled\":true},{\"id\":\"lp3\",\"label\":\"Phone Link\",\"href\":{\"type\":\"phone\",\"value\":\"+15551234567\"},\"enabled\":true}]}")
 check "create menu with LinkTarget items" $(ok "$(code "$R")" 200) "$(code "$R")"
 

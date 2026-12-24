@@ -156,6 +156,13 @@ export class AdminCmsController {
   }
 
   @Roles(...ADMIN_READ)
+  @Get("where-used/:targetType/:targetId")
+  @ApiDoc("Where-used: all places that link to any target (page, product, category, collection, faq)", { errors: [401, 403, 404] })
+  whereUsed(@Param() params: { targetType: string; targetId: string }) {
+    return this.cms.whereUsed(params.targetType, params.targetId);
+  }
+
+  @Roles(...ADMIN_READ)
   @Get("pages/:id/revisions")
   @ApiDoc("List revisions for a page (last 30)", { errors: [401, 403, 404] })
   listRevisions(@Param() { id }: IdParamDto) {

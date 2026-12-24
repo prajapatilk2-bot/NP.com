@@ -26,6 +26,7 @@ import { unwrap } from "@/lib/api/client";
 import { slugify } from "@/lib/format";
 import type { Category } from "@/types/api";
 import { FolderTree } from "lucide-react";
+import { WhereUsedPanel } from "@/components/cms/WhereUsedPanel";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Name is required"),
@@ -67,11 +68,14 @@ function CategoryModal({ editing, all, onClose, onSaved }: { editing: Category |
         <div className="flex justify-end gap-3 pt-2"><Button variant="outline" onClick={onClose} disabled={isSubmitting}>Cancel</Button><Button type="submit" loading={isSubmitting}>Save</Button></div>
       </form>
       {cat && (
-        <div className="mt-5 border-t border-zinc-200 pt-4">
+        <>
+          <WhereUsedPanel targetType="category" targetId={cat.id} label="category" />
+          <div className="mt-5 border-t border-zinc-200 pt-4">
           <h3 className="mb-3 text-sm font-bold text-secondary">SEO</h3>
           <SeoPanel kind="category" id={cat.id} name={cat.name} descriptionSource={cat.description ?? ""}
             initial={{ metaTitle: cat.metaTitle ?? "", metaDescription: cat.metaDescription ?? "", ogImage: cat.ogImage ?? "", faqItems: cat.faqItems }} onSaved={onSaved} />
         </div>
+        </>
       )}
     </Modal>
   );
