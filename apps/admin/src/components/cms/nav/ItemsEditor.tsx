@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ListTree, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { LinkPicker } from "@/components/cms/LinkPicker";
+import { type LinkTarget } from "@nutropact/blocks";
 import { BADGE_CLASS, BADGE_COLORS, blankItem, type Item } from "@/lib/nav";
 import { IconPicker, TextField, Toggle, UrlInput } from "./fields";
 
-export interface EditorOpts { icons?: boolean; badges?: boolean; children?: boolean; hrefRequired?: boolean; noun?: string; max?: number }
+export interface EditorOpts { icons?: boolean; badges?: boolean; children?: boolean; hrefRequired?: boolean; noun?: string; max?: number; useLinkPicker?: boolean }
 
 function Row({ item, index, count, bad, opts, depth, onChange, onMove, onRemove }: { item: Item; index: number; count: number; bad: Set<string>; opts: EditorOpts; depth: number; onChange: (n: Item) => void; onMove: (d: -1 | 1) => void; onRemove: () => void }) {
   const [open, setOpen] = useState(item.children.length > 0 && !item.label);
@@ -23,7 +25,11 @@ function Row({ item, index, count, bad, opts, depth, onChange, onMove, onRemove 
         <div className="grid min-w-0 flex-1 gap-2">
           <div className="flex flex-wrap items-start gap-2">
             <TextField label="Label" value={item.label} onChange={(v) => set({ label: v })} invalid={invalid && !item.label.trim()} className="min-w-[8rem]" />
-            <UrlInput value={item.href} onChange={(v) => set({ href: v })} invalid={invalid && !!opts.hrefRequired && !item.href.trim()} />
+            {opts.useLinkPicker ? (
+              <LinkPicker value={typeof item.href === "string" ? { type: "url", url: item.href, newTab: false } : (item.href as LinkTarget | null)} onChange={(v) => set({ href: (v as { url: string }).url || "" })} disabled={invalid} />
+            ) : (
+              <UrlInput value={item.href} onChange={(v) => set({ href: v })} invalid={invalid && !!opts.hrefRequired && !item.href.trim()} />
+            )}
           </div>
           <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
             {opts.icons && <IconPicker value={item.icon} onChange={(v) => set({ icon: v })} />}

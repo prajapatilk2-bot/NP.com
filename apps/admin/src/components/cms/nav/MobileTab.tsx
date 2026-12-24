@@ -3,6 +3,8 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { MAX_QUICK_LINKS, uid, type Draft, type MobileConfig } from "@/lib/nav";
+import { LinkPicker } from "@/components/cms/LinkPicker";
+import { type LinkTarget } from "@nutropact/blocks";
 import { IconPicker, TextField, Toggle, UrlInput } from "./fields";
 import { ItemsEditor } from "./ItemsEditor";
 
@@ -18,7 +20,7 @@ export function MobileTab({ draft, onChange, bad }: { draft: Draft; onChange: (d
         <div className="flex items-center justify-between"><h3 className="font-semibold text-secondary">Featured banner</h3><Toggle label="Enabled" checked={b.enabled} onChange={(v) => setCfg({ banner: { ...b, enabled: v } })} /></div>
         <div className="flex flex-wrap items-start gap-3">
           <TextField label="Image URL" value={b.imageUrl} onChange={(v) => setCfg({ banner: { ...b, imageUrl: v } })} placeholder="https://res.cloudinary.com/…" className="min-w-[14rem]" invalid={b.enabled && !b.imageUrl.trim()} />
-          <UrlInput label="Link URL" value={b.href} onChange={(v) => setCfg({ banner: { ...b, href: v } })} />
+          <LinkPicker value={typeof b.href === "string" ? { type: "url", url: b.href, newTab: false } : (b.href as LinkTarget | null)} onChange={(v) => setCfg({ banner: { ...b, href: (v as { url: string }).url || "" } })} disabled={!b.enabled} />
           <TextField label="Alt text" value={b.alt} onChange={(v) => setCfg({ banner: { ...b, alt: v } })} />
         </div>
         {b.imageUrl.trim() && /^(https?:\/\/|\/)/i.test(b.imageUrl.trim()) && (
@@ -29,7 +31,7 @@ export function MobileTab({ draft, onChange, bad }: { draft: Draft; onChange: (d
 
       <section className="space-y-2">
         <h3 className="font-semibold text-secondary">Mobile menu items</h3>
-        <ItemsEditor items={draft.items} onChange={(items) => onChange({ ...draft, items })} bad={bad} opts={{ icons: true, badges: true, hrefRequired: true, noun: "item" }} />
+        <ItemsEditor items={draft.items} onChange={(items) => onChange({ ...draft, items })} bad={bad} opts={{ icons: true, badges: true, hrefRequired: true, noun: "item", useLinkPicker: true }} />
       </section>
 
       <section className="card space-y-3 p-4">
@@ -41,7 +43,7 @@ export function MobileTab({ draft, onChange, bad }: { draft: Draft; onChange: (d
               <li key={l.key} className={`flex flex-wrap items-end gap-2 rounded-md border p-2 ${bad.has(l.key) ? "border-red-300" : "border-zinc-200"}`}>
                 <IconPicker value={l.icon} onChange={(v) => setQ(q.map((x, j) => (j === i ? { ...x, icon: v } : x)))} />
                 <TextField label="Label" value={l.label} onChange={(v) => setQ(q.map((x, j) => (j === i ? { ...x, label: v } : x)))} className="min-w-[7rem]" />
-                <UrlInput value={l.href} onChange={(v) => setQ(q.map((x, j) => (j === i ? { ...x, href: v } : x)))} />
+                <LinkPicker value={typeof l.href === "string" ? { type: "url", url: l.href, newTab: false } : (l.href as LinkTarget | null)} onChange={(v) => setQ(q.map((x, j) => (j === i ? { ...x, href: (v as { url: string }).url || "" } : x)))} />
                 <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
                 <button type="button" aria-label="Move down" disabled={i === q.length - 1} onClick={() => move(i, 1)} className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
                 <button type="button" aria-label="Delete quick link" onClick={() => setQ(q.filter((_, j) => j !== i))} className="rounded p-1.5 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>

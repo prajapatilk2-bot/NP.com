@@ -1,4 +1,4 @@
-import type { Block } from "@nutropact/blocks";
+import type { Block, LinkTarget } from "@nutropact/blocks";
 import { safeHtml } from "@/lib/safe-html";
 import { getProductsByIds } from "@/lib/api/products";
 import { toCardProduct } from "@/lib/product-utils";
@@ -11,6 +11,40 @@ import type { PublicSection } from "@/lib/api/product-sections";
 import type { MediaData } from "@/types/api";
 
 type MediaMap = Record<string, MediaData> | undefined;
+
+/**
+ * Resolve a LinkTarget to a URL string. If the input is already a string, return it as-is.
+ * If it's a LinkTarget object, resolve internal references (page, product, category,
+ * collection) to their public URLs. For external URLs, return as-is.
+ */
+function resolveLink(link: string | LinkTarget | null | undefined): string | undefined {
+  if (!link) return undefined;
+  if (typeof link === "string") return link;
+  switch (link.type) {
+    case "page":
+      return `/p/${link.pageId}`;
+    case "product":
+      return `/products/${link.productId}`;
+    case "category":
+      return `/shop/${link.categoryId}`;
+    case "collection":
+      return `/collections/${link.collectionId}`;
+    case "faq":
+      return `#faq-${link.faqId}`;
+    case "url":
+      return link.url;
+    case "phone":
+      return `tel:${link.value}`;
+    case "email":
+      return `mailto:${link.value}`;
+    case "whatsapp":
+      return `https://wa.me/${link.value}`;
+    case "anchor":
+      return `#${link.anchor}`;
+    default:
+      return undefined;
+  }
+}
 
 
 /**
@@ -49,7 +83,7 @@ function ImageBlock({ props, media }: { props: Extract<Block, { type: "image" }>
   if (!props.mediaId && !props.externalUrl) return null;
   const widthClass = props.width === "narrow" ? "max-w-sm mx-auto" : props.width === "normal" ? "max-w-2xl mx-auto" : props.width === "wide" ? "max-w-5xl mx-auto" : "w-full";
   const img = <BlockImage mediaId={props.mediaId} externalUrl={props.externalUrl} media={media} alt={props.altText} sizes="(max-width: 768px) 100vw, 1024px" className={`${widthClass} rounded-xl`} />;
-  if (props.linkUrl) return <a href={props.linkUrl}>{img}</a>;
+  if (props.linkUrl) return <a href={resolveLink(props.linkUrl)}>{img}</a>;
   return img;
 }
 
@@ -109,7 +143,7 @@ function BannerStripBlock({ props, media }: { props: Extract<Block, { type: "ban
       )}
     </div>
   );
-  if (props.linkUrl) return <a href={props.linkUrl} className="block">{inner}</a>;
+  if (props.linkUrl) return <a href={resolveLink(props.linkUrl)} className="block">{inner}</a>;
   return inner;
 }
 
@@ -120,7 +154,7 @@ function ImageGridBlock({ props, media }: { props: Extract<Block, { type: "image
       {props.items.map((item, i) => {
         if (!item.mediaId && !item.externalUrl) return null;
         const img = <BlockImage key={i} mediaId={item.mediaId} externalUrl={item.externalUrl} media={media} alt={item.altText} sizes={`(max-width: 640px) 50vw, ${Math.round(100 / Math.max(props.columns, 1))}vw`} className="w-full rounded-lg" />;
-        return item.linkUrl ? <a key={i} href={item.linkUrl}>{img}</a> : img;
+        return item.linkUrl ? <a key={i} href={resolveLink(item.linkUrl)}>{img}</a> : img;
       })}
     </div>
   );
@@ -316,7 +350,7 @@ function CtaButtonBlock({ props }: { props: Extract<Block, { type: "ctaButton" }
   return (
     <div className={alignClass}>
       <a
-        href={props.linkUrl}
+        href={resolveLink(props.linkUrl)}
         target={props.openInNewTab ? "_blank" : undefined}
         rel={props.openInNewTab ? "noopener noreferrer" : undefined}
         className={`inline-flex items-center justify-center rounded-lg font-semibold transition-colors ${variants[props.variant ?? "primary"]} ${sizes[props.size ?? "md"]}`}
@@ -356,7 +390,7 @@ function HeroBannerBlock({ props, media }: { props: Extract<Block, { type: "hero
       <div className="relative z-10 w-full px-6 py-4 text-center">
         {props.heading && <h1 className="mb-2 font-display text-3xl font-bold text-secondary">{props.heading}</h1>}
         {props.subheading && <p className="mb-4 text-zinc-600">{props.subheading}</p>}
-        {props.ctaText && props.linkUrl && <a href={props.linkUrl} className="inline-flex items-center rounded-lg bg-primary text-white px-6 py-2.5 font-semibold hover:bg-primary-dark">{props.ctaText}</a>}
+        {props.ctaText && props.linkUrl && <a href={resolveLink(props.linkUrl)} className="inline-flex items-center rounded-lg bg-primary text-white px-6 py-2.5 font-semibold hover:bg-primary-dark">{props.ctaText}</a>}
       </div>
     </div>
   );

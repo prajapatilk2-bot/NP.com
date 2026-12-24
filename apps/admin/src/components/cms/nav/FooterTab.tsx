@@ -3,7 +3,9 @@
 import { ArrowDown, ArrowUp, Columns3, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { blankItem, MAX_FOOTER_COLUMNS, PAYMENT_BADGES, SOCIALS, type Draft, type FooterConfig, type Item } from "@/lib/nav";
-import { TextField, Toggle, UrlInput } from "./fields";
+import { LinkPicker } from "@/components/cms/LinkPicker";
+import { type LinkTarget } from "@nutropact/blocks";
+import { ColorField, TextField, Toggle } from "./fields";
 import { ItemsEditor } from "./ItemsEditor";
 
 const SOCIAL_ICON: Record<string, string> = { instagram: "📸", facebook: "📘", twitter: "𝕏", youtube: "▶️", whatsapp: "💬", linkedin: "💼", pinterest: "📌", snapchat: "👻", tiktok: "🎵" };
@@ -32,7 +34,7 @@ export function FooterTab({ draft, onChange, bad }: { draft: Draft; onChange: (d
                   <button type="button" aria-label="Move column down" disabled={i === cols.length - 1} onClick={() => moveCol(i, 1)} className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
                   <button type="button" aria-label="Remove column" onClick={() => setCols(cols.filter((_, j) => j !== i))} className="rounded p-1.5 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
                 </div>
-                <ItemsEditor items={col.children} onChange={(children) => setCols(cols.map((c, j) => (j === i ? { ...c, children } : c)))} bad={bad} depth={2} opts={{ hrefRequired: true, noun: "link" }} />
+                <ItemsEditor items={col.children} onChange={(children) => setCols(cols.map((c, j) => (j === i ? { ...c, children } : c)))} bad={bad} depth={2} opts={{ hrefRequired: true, noun: "link", useLinkPicker: true }} />
               </div>
             ))}
           </div>
@@ -47,7 +49,7 @@ export function FooterTab({ draft, onChange, bad }: { draft: Draft; onChange: (d
             return (
               <div key={s.key} className="flex items-end gap-2 rounded-md border border-zinc-200 p-2">
                 <span className="pb-1.5 text-lg" aria-hidden>{SOCIAL_ICON[s.key]}</span>
-                <TextField label={s.label} value={v.url} onChange={(u) => setCfg({ social: { ...cfg.social, [s.key]: { ...v, url: u } } })} placeholder="https://…" invalid={v.enabled && !/^https?:\/\//i.test(v.url.trim())} />
+                <LinkPicker value={typeof v.url === "string" ? { type: "url", url: v.url, newTab: false } : (v.url as LinkTarget | null)} onChange={(v) => setCfg({ social: { ...cfg.social, [s.key]: { ...v, url: (v as { url: string }).url || "" } } })} disabled={!v.enabled} />
                 <div className="pb-1.5"><Toggle label={`${s.label} enabled`} checked={v.enabled} onChange={(e) => setCfg({ social: { ...cfg.social, [s.key]: { ...v, enabled: e } } })} /></div>
               </div>
             );

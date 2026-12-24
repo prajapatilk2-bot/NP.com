@@ -15,6 +15,8 @@ import { Input, Select } from "@/components/ui/FormField";
 import { unwrap } from "@/lib/api/client";
 import { listSegments } from "@/lib/api/segments";
 import { MediaField } from "@/components/media/MediaField";
+import { LinkPicker } from "@/components/cms/LinkPicker";
+import { type LinkTarget } from "@nutropact/blocks";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -57,7 +59,9 @@ function BannerModal({ banner, onClose, onSaved }: { banner: Banner | null; onCl
         <Controller control={control} name="imageUrl" render={({ field }) => <MediaField kind="any" label="Desktop image or video (≥1024px)" hint="JPG/PNG/WebP up to 10 MB, or MP4/WebM up to 100 MB" value={{ mediaId: watch("imageMediaId"), externalUrl: field.value || undefined }} onChange={(v) => { field.onChange(v.media?.url ?? v.externalUrl ?? ""); setValue("imageMediaId", v.mediaId); }} error={errors.imageUrl?.message} />} />
         <Controller control={control} name="tabletImageUrl" render={({ field }) => <MediaField kind="any" label="Tablet image or video (768–1023px, optional)" hint="Falls back to the desktop image when empty" value={{ mediaId: watch("tabletImageMediaId"), externalUrl: field.value || undefined }} onChange={(v) => { field.onChange(v.media?.url ?? v.externalUrl ?? ""); setValue("tabletImageMediaId", v.mediaId); }} error={errors.tabletImageUrl?.message} />} />
         <Controller control={control} name="mobileImageUrl" render={({ field }) => <MediaField kind="any" label="Mobile image or video (<768px, optional)" hint="Falls back to the tablet image, then the desktop image" value={{ mediaId: watch("mobileImageMediaId"), externalUrl: field.value || undefined }} onChange={(v) => { field.onChange(v.media?.url ?? v.externalUrl ?? ""); setValue("mobileImageMediaId", v.mediaId); }} error={errors.mobileImageUrl?.message} />} />
-        <Input label="Link URL" placeholder="/products or https://…" error={errors.linkUrl?.message} {...register("linkUrl")} />
+        <Controller control={control} name="linkUrl" render={({ field }) => (
+          <LinkPicker value={typeof field.value === "string" ? { type: "url", url: field.value, newTab: false } : (field.value as LinkTarget | null)} onChange={(v) => field.onChange((v as { url: string }).url || "")} />
+        )} />
         <Input label="Alt text" {...register("altText")} />
         <div className="grid grid-cols-2 gap-3"><Input label="Sort order" inputMode="numeric" error={errors.sortOrder?.message} {...register("sortOrder")} /><div className="flex items-end pb-2"><Controller control={control} name="isActive" render={({ field }) => <Switch label="Active" checked={field.value} onCheckedChange={field.onChange} />} /></div></div>
         <div className="grid grid-cols-2 gap-3"><Input label="Starts at" type="datetime-local" {...register("startsAt")} /><Input label="Ends at" type="datetime-local" error={errors.endsAt?.message} {...register("endsAt")} /></div>

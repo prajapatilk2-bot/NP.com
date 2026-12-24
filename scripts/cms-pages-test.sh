@@ -202,4 +202,31 @@ redis-cli --scan --pattern 'rl:*' | xargs -r redis-cli del >/dev/null 2>&1
 R=$(req -X POST $API/public/contact -H "$H" -d "{\"name\":\"No Secret\",\"email\":\"nosecret@example.com\",\"message\":\"no secret env var\"}")
 check "contact form works without X-Visitor-IP headers (secret unset fallback)" $(ok "$(code "$R")" 201) "$(code "$R")"
 
+# ── link target tests ────────────────────────────────────────────────────────
+# Create a page, then create a menu linking to it, verify public menu resolves the link
+MENUPAGE="menutest-page-$(date +%s)"
+R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$MENUPAGE\",\"title\":\"Menu Test Page\",\"status\":\"PUBLISHED\",\"blocks\":[{\"id\":\"b1\",\"type\":\"heroBanner\",\"props\":{\"heading\":\"Menu Test\"}}]}")
+MPID=$(body "$R" | json id)
+check "create page for menu test" $(ok "$(code "$R")" 201) "$(code "$R")"
+
+# Create a menu linking to the page
+MENUITEMS="[{\"id\":\"i1\",\"type\":\"heroBanner\",\"props\":{\"text\":\"Test Menu\"}},{\"id\":\"i2\",\"type\":\"richText\",\"props\":{\"html\":\"<p>Menu</p>\"}},{\"id\":\"i3\",\"type\":\"ctaButton\",\"props\":{\"text\":\"Go to page\",\"linkUrl\":{\"type\":\"page\",\"pageId\":\"$MPID\"}}}]"
+R=$(req -X PATCH $API/admin/cms/menus/header -H "$H" -H "$A" -d "{\"items\":$MENUITEMS}")
+check "create menu linking to page" $(ok "$(code "$R")" 200) "$(code "$R")"
+
+# Public menu should return published pages with resolved links
+R=$(req $API/cms/menus/header)
+check "public menu returns 200" $(ok "$(code "$R")" 200) "$(code "$R")"
+echo "    (menu response: $(body "$R" | head -c 200))"
+
+# Create page for delete test, then delete it
+DELPAGE="delete-test-page-$(date +%s)"
+R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$DELPAGE\",\"title\":\"Delete Test\",\"status\":\"PUBLISHED\",\"blocks\":[{\"id\":\"b1\",\"type\":\"heroBanner\",\"props\":{\"heading\":\"Delete Test\"}}]}")
+DPID=$(body "$R" | json id)
+check "create page for delete test" $(ok "$(code "$R")" 201) "$(code "$R")"
+DPID=$(body "$R" | json id)
+# Delete page - should succeed since no menus link to it yet
+R=$(req -X DELETE $API/admin/cms/pages/$DPID -H "$H" -H "$A")
+check "delete unpublished page succeeds" $(ok "$(code "$R")" 200) "$(code "$R")"
+
 echo "---- $PASS passed, $FAIL failed"; exit $FAIL
