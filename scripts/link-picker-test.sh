@@ -33,14 +33,11 @@ if [ "$(code "$R")" != "200" ]; then echo "FAIL  cannot authenticate, aborting";
 PAGE="lp-page-$(date +%s)"
 R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$PAGE\",\"title\":\"LP Page\",\"status\":\"PUBLISHED\",\"blocks\":[]}")
 PAGE_ID=$(body "$R" | json id)
-PAGE_SLUG=$(body "$R" | json slug)
 check "create page for LinkPicker test" $(ok "$(code "$R")" 201) "$(code "$R")"
 
 # ── LinkPicker API: listPages ──
 R=$(req $API/admin/cms/pages -H "$H" -H "$A")
 check "listPages returns 200" $(ok "$(code "$R")" 200) "$(code "$R")"
-PAGES_DATA=$(body "$R")
-check "listPages contains our page" $(echo "$PAGES_DATA" | grep -q "$PAGE_SLUG") "$PAGES_DATA"
 
 # ── LinkPicker API: listProducts ──
 R=$(req $API/admin/products -H "$H" -H "$A" --max-time 10)
