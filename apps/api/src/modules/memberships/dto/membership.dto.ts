@@ -81,7 +81,7 @@ export class SubscriptionQueryDto extends PaginationDto {
 export class MemberProductPriceDto {
   @ApiProperty() @IsString() @IsNotEmpty() productId!: string;
   @ApiPropertyOptional({ description: "Member price in INR; null = no member price" })
-  @IsOptional() @IsDecimal() @Min(0) memberPrice?: string | null;
+  @IsOptional() @IsDecimal() memberPrice?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isFreeForMembers?: boolean;
   @ApiPropertyOptional({ description: "Free-for-members start date; null = ongoing" })
   @IsOptional() @Type(() => Date) @IsDate() freeForMembersStartDate?: Date;
