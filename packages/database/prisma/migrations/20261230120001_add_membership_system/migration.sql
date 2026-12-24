@@ -36,8 +36,8 @@ CREATE TABLE "MembershipSubscription" (
   autoRenew          BOOLEAN         NOT NULL DEFAULT false,
   createdAt          TIMESTAMP       NOT NULL DEFAULT now(),
   updatedAt          TIMESTAMP       NOT NULL DEFAULT now(),
-  CONSTRAINT "MembershipSubscription_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer"(id) ON DELETE CASCADE,
-  CONSTRAINT "MembershipSubscription_planId_fkey" FOREIGN KEY ("planId") REFERENCES "MembershipPlan"(id) ON DELETE CASCADE
+  CONSTRAINT "MembershipSubscription_customerId_fkey" FOREIGN KEY (customerId) REFERENCES "Customer"(id) ON DELETE CASCADE,
+  CONSTRAINT "MembershipSubscription_planId_fkey" FOREIGN KEY (planId) REFERENCES "MembershipPlan"(id) ON DELETE CASCADE
 );
 
 CREATE INDEX "MembershipSubscription_customerId_idx" ON "MembershipSubscription"(customerId);
@@ -55,7 +55,7 @@ CREATE TABLE "MemberProductPrice" (
   freeForMembersEndDate      TIMESTAMP,
   createdAt                  TIMESTAMP       NOT NULL DEFAULT now(),
   updatedAt                  TIMESTAMP       NOT NULL DEFAULT now(),
-  CONSTRAINT "MemberProductPrice_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"(id) ON DELETE CASCADE
+  CONSTRAINT "MemberProductPrice_productId_fkey" FOREIGN KEY (productId) REFERENCES "Product"(id) ON DELETE CASCADE
 );
 
 CREATE INDEX "MemberProductPrice_productId_idx" ON "MemberProductPrice"(productId);
