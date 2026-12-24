@@ -1,10 +1,13 @@
 "use client";
 
 import type { Block, BlockType } from "@nutropact/blocks";
+import { type LinkTarget } from "@nutropact/blocks";
 import { nanoid } from "nanoid";
+import { useState } from "react";
 import { FormField, Input, Textarea } from "@/components/ui/FormField";
 import { Switch } from "@/components/ui/Switch";
 import { RichTextEditor } from "@/components/ui/RichTextEditor";
+import { LinkPicker } from "@/components/cms/LinkPicker";
 import { MediaField } from "@/components/media/MediaField";
 
 // ─── Media ────────────────────────────────────────────────────────────────────
@@ -215,10 +218,19 @@ function AccordionEditor({ props, onChange }: { props: Extract<Block, { type: "a
 }
 
 function CtaButtonEditor({ props, onChange }: { props: Extract<Block, { type: "ctaButton" }>["props"]; onChange: (p: typeof props) => void }) {
+  const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(props.linkUrl ? { type: "url", url: props.linkUrl, newTab: props.openInNewTab } : null);
+  const [newTab, setNewTab] = useState(props.openInNewTab);
+
   return (
     <div className="space-y-3">
       <FormField label="Button text"><Input value={props.text} onChange={(e) => onChange({ ...props, text: e.target.value })} /></FormField>
-      <FormField label="Link URL"><Input value={props.linkUrl} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
+      <LinkPicker value={linkTarget} onChange={(v) => {
+        if (v?.type === "url") {
+          onChange({ ...props, linkUrl: v.url, openInNewTab: (v as any).newTab ?? false });
+        }
+        setLinkTarget(v);
+        setNewTab((v as any)?.newTab ?? false);
+      }} />
       <div className="flex gap-3">
         <FormField label="Variant">
           <select className="input" value={props.variant} onChange={(e) => onChange({ ...props, variant: e.target.value as typeof props.variant })}>

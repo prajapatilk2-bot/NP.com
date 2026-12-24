@@ -15,7 +15,19 @@ function itemsOf(raw: MenuItem[] | undefined, depth: number): NavItem[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((r, i) => ({ r, i })).filter(({ r }) => r && typeof r === "object" && r.enabled !== false && typeof r.label === "string" && r.label.trim())
     .sort((a, b) => (Number(a.r.sortOrder ?? a.i) - Number(b.r.sortOrder ?? b.i)) || a.i - b.i)
-    .map(({ r }) => ({ label: r.label.trim(), href: safeHref(r.href ?? r.url) ?? "", external: r.target === "_blank", badge: r.badge?.trim() || undefined, badgeColor: r.badgeColor ?? "red", icon: r.icon || undefined, children: depth < 2 ? itemsOf(r.children, depth + 1) : [] }))
+    .map(({ r }) => {
+      const href = safeHref(r.href ?? r.url) ?? "";
+      return {
+        label: r.label.trim(),
+        href,
+        // newTab is set by LinkTarget.url items; target="_blank" is the legacy fallback
+        external: (r as any).newTab === true || r.target === "_blank",
+        badge: r.badge?.trim() || undefined,
+        badgeColor: r.badgeColor ?? "red",
+        icon: r.icon || undefined,
+        children: depth < 2 ? itemsOf(r.children, depth + 1) : [],
+      };
+    })
     .filter((it) => it.href || it.children.length > 0);
 }
 

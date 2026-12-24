@@ -671,6 +671,23 @@ model CmsPageTemplate {
   createdAt DateTime @default(now())
 }
 
+/// Tracks where a page/product/category/collection is linked, so deleting or unpublishing
+// something in use can show a warning listing the places.
+model LinkUsage {
+  id          String   @id @default(cuid())
+  /// The type of entity being linked
+  targetType  String   // "page" | "product" | "category" | "collection"
+  targetId    String   // ID of the linked entity
+  /// Where the link appears: "menu" | "banner" | "block"
+  sourceType  String
+  sourceId    String   // ID of the source (menu id, banner id, page id for blocks)
+  sourceField String?  // Field name within the source (e.g., "linkUrl", "sections[0].blocks[1].props.linkUrl")
+  createdAt   DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([sourceType, sourceId])
+}
+
 model Banner {
   id                 String           @id @default(cuid())
   name               String

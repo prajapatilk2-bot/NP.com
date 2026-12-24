@@ -294,6 +294,41 @@ const EmbedProps = z.object({
   } catch { return false; }
 }, { message: "embed url must be an https URL from an allowed host (youtube, vimeo, google maps)" });
 
+// ─── LinkTarget ──────────────────────────────────────────────────────────
+// A link target that can reference anything (page, product, category, collection, faq,
+// a raw URL, phone/email/whatsapp, or an in-page anchor). Stored as references and
+// resolved to a URL on the API via the single resolveLink() helper, then returned to
+// the storefront already resolved, with a safe fallback if the target is deleted or
+// unpublished (render as plain text or hide, never a 404 link).
+//
+// Raw URL values are write-time validated: https only, or a relative path starting
+// with "/". javascript: and data: URLs are always rejected.
+export const LinkTargetSchema = z.discriminatedUnion("type", [
+  // Internal references — resolved by the API against the database
+  z.object({ type: z.literal("page"), pageId: z.string() }),
+  z.object({ type: z.literal("product"), productId: z.string() }),
+  z.object({ type: z.literal("category"), categoryId: z.string() }),
+  z.object({ type: z.literal("collection"), collectionId: z.string() }),
+  z.object({ type: z.literal("faq"), faqId: z.string() }),
+  // Direct URLs — validated at write time
+  z.object({
+    type: z.literal("url"),
+    url: z.string().refine((v) => /^(\/(?!\/)|https?:\/\/)/i.test(v.trim()), {
+      message: "URL must start with '/' (relative) or 'https://'",
+    }),
+    newTab: z.boolean().default(false),
+  }),
+  // Contact links
+  z.object({ type: z.literal("phone"), value: z.string().min(1, "Phone number is required") }),
+  z.object({ type: z.literal("email"), value: z.string().email("Invalid email address") }),
+  z.object({ type: z.literal("whatsapp"), value: z.string().min(1, "WhatsApp number is required") }),
+  // In-page anchor
+  z.object({ type: z.literal("anchor"), anchor: z.string().min(1, "Anchor is required") }),
+]);
+
+export type LinkTarget = z.infer<typeof LinkTargetSchema>;
+export type LinkTargetType = LinkTarget["type"];
+
 // ─── Discriminated union of all blocks ───────────────────────────────────────
 
 // Known block types discriminated union

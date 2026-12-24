@@ -13,9 +13,10 @@ WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
 COPY apps/api/package.json ./apps/api/
 COPY packages/database/package.json ./packages/database/
+COPY packages/blocks/package.json ./packages/blocks/
 # @nutropact/config supplies the shared tsconfig the API extends.
 COPY packages/config/package.json ./packages/config/
-RUN pnpm install --frozen-lockfile --filter "@nutropact/api..." --filter "@nutropact/database"
+RUN pnpm install --frozen-lockfile --filter "@nutropact/api..." --filter "@nutropact/database" --filter "@nutropact/blocks"
 
 # ── Stage 2: builder — generate the Prisma client and compile the API ──
 FROM node:22-bookworm-slim AS builder
@@ -25,6 +26,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=deps /app/packages/database/node_modules ./packages/database/node_modules
+COPY --from=deps /app/packages/blocks/node_modules ./packages/blocks/node_modules
 COPY . .
 RUN pnpm --filter @nutropact/database db:generate
 # tsc emit + tsc-alias → apps/api/dist/apps/api/src/main.js (the shared @nutropact/database source is compiled alongside it)

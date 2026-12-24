@@ -5,6 +5,7 @@ import { paginated, skipTake } from "../../common/dto/pagination.dto";
 import { toJson } from "../../common/utils/json.util";
 import { sanitizeHtml } from "../../common/security/sanitize.util";
 import { validateBlocksSafe, type Block } from "@nutropact/blocks";
+import { LinkTargetSchema, type LinkTarget } from "@nutropact/blocks";
 import type { CmsListQueryDto, ContactMessageDto, ContactMessageListQueryDto, CreateBannerDto, CreatePageDto, CreatePageTemplateDto, MenuLocation, UpdateBannerDto, UpdateMenuDto, UpdatePageDto, UpdatePageTemplateDto } from "./dto/cms.dto";
 import type { AuthUser } from "../../common/types/auth-user";
 
@@ -306,10 +307,15 @@ export class CmsService {
     const page = await this.prisma.cmsPage.findUnique({ where: { id } });
     if (!page) throw new NotFoundException("Page not found");
     const pageUrl = `/p/${page.slug}`;
-    // Blocked when linked: menus referencing the page URL, or banners linking to it.
+    // Blocked when linked: menus referencing the page URL or pageId, or banners linking to it.
     const [menus, banners] = await Promise.all([
       this.prisma.navigationMenu.findMany({
-        where: { items: { path: ["$**"], string_contains: pageUrl } },
+        where: {
+          OR: [
+            { items: { path: ["$**"], string_contains: pageUrl } },
+            { items: { path: ["$**"], string_contains: `"pageId":"${page.id}"` } },
+          ],
+        },
         select: { id: true, location: true, name: true },
       }),
       this.prisma.banner.findMany({ where: { linkUrl: pageUrl }, select: { id: true, name: true } }),
@@ -430,7 +436,127 @@ export class CmsService {
   async publicMenu(location: MenuLocation) {
     const menu = await this.prisma.navigationMenu.findFirst({ where: { location, isActive: true } });
     if (!menu) throw new NotFoundException("Menu not found");
-    return menu;
+    return { ...menu, items: await this.resolveMenuItems(menu.items as unknown[]) };
+  }
+
+  /** Resolve LinkTarget items to resolved URLs for the storefront. Unresolvable targets
+   * (deleted/unpublished) resolve to null — the storefront renders them as plain text. */
+  async resolveMenuItems(items: unknown[]): Promise<unknown[]> {
+    if (!Array.isArray(items)) return items;
+    const linkTargets: { item: Record<string, unknown>; target: LinkTarget }[] = [];
+    for (const item of items) {
+      const it = item as Record<string, unknown>;
+      const linkTarget = it.href;
+      if (!linkTarget || typeof linkTarget !== "object") continue;
+      const result = LinkTargetSchema.safeParse(linkTarget);
+      if (!result.success) continue;
+      linkTargets.push({ item: it, target: result.data });
+    }
+    if (linkTargets.length === 0) return items;
+
+    // Batch-fetch all referenced entities to avoid N+1 queries
+    const pageIds = linkTargets
+      .filter((t): t is { item: Record<string, unknown>; target: Extract<LinkTarget, { type: "page" }> } => t.target.type === "page")
+      .map((t) => t.target.pageId);
+    const productIds = linkTargets
+      .filter((t): t is { item: Record<string, unknown>; target: Extract<LinkTarget, { type: "product" }> } => t.target.type === "product")
+      .map((t) => t.target.productId);
+    const categoryIds = linkTargets
+      .filter((t): t is { item: Record<string, unknown>; target: Extract<LinkTarget, { type: "category" }> } => t.target.type === "category")
+      .map((t) => t.target.categoryId);
+    const collectionIds = linkTargets
+      .filter((t): t is { item: Record<string, unknown>; target: Extract<LinkTarget, { type: "collection" }> } => t.target.type === "collection")
+      .map((t) => t.target.collectionId);
+
+    const [pages, products, categories] = await Promise.all([
+      pageIds.length
+        ? this.prisma.cmsPage.findMany({
+            where: {
+              id: { in: pageIds },
+              status: "PUBLISHED",
+              OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }],
+            },
+            select: { id: true, slug: true },
+          })
+        : [],
+      productIds.length
+        ? this.prisma.product.findMany({
+            where: { id: { in: productIds }, isActive: true },
+            select: { id: true, slug: true },
+          })
+        : [],
+      categoryIds.length
+        ? this.prisma.productCategory.findMany({
+            where: { id: { in: categoryIds }, isActive: true },
+            select: { id: true, slug: true },
+          })
+        : [],
+    ]);
+
+    const pageMap = Object.fromEntries(pages.map((p: { id: string; slug: string }) => [p.id, p]));
+    const productMap = Object.fromEntries(products.map((p: { id: string; slug: string }) => [p.id, p]));
+    const categoryMap = Object.fromEntries(categories.map((c: { id: string; slug: string }) => [c.id, c]));
+    // collectionMap is empty for now — collections are Phase 3c
+    const collectionMap: Record<string, { id: string; slug: string }> = {};
+
+    return items.map((item) => {
+      const it = item as Record<string, unknown>;
+      const linkTarget = it.href;
+      if (!linkTarget || typeof linkTarget !== "object") return it;
+      const result = LinkTargetSchema.safeParse(linkTarget);
+      if (!result.success) return it;
+      const resolved = this.resolveLink(result.data, pageMap, productMap, categoryMap, collectionMap);
+      return { ...it, href: resolved, linkResolved: resolved !== null };
+    });
+  }
+
+  /** Resolve a single LinkTarget to a URL using pre-fetched maps. Returns null if the target
+   * is deleted/unpublished — the storefront should render as plain text or hide. */
+  private resolveLink(
+    target: LinkTarget,
+    pageMap: Record<string, { id: string; slug: string }>,
+    productMap: Record<string, { id: string; slug: string }>,
+    categoryMap: Record<string, { id: string; slug: string }>,
+    collectionMap: Record<string, { id: string; slug: string }>,
+  ): string | null {
+    switch (target.type) {
+      case "page": {
+        const page = pageMap[target.pageId];
+        return page ? `/p/${page.slug}` : null;
+      }
+      case "product": {
+        const product = productMap[target.productId];
+        return product ? `/products/${product.slug}` : null;
+      }
+      case "category": {
+        const category = categoryMap[target.categoryId];
+        return category ? `/shop/${category.slug}` : null;
+      }
+      case "collection": {
+        const collection = collectionMap[target.collectionId];
+        return collection ? `/collections/${collection.slug}` : null;
+      }
+      case "faq": {
+        return `#faq-${target.faqId}`;
+      }
+      case "url": {
+        return target.url;
+      }
+      case "phone": {
+        return `tel:${target.value}`;
+      }
+      case "email": {
+        return `mailto:${target.value}`;
+      }
+      case "whatsapp": {
+        return `https://wa.me/${target.value}`;
+      }
+      case "anchor": {
+        return `#${target.anchor}`;
+      }
+      default:
+        return null;
+    }
   }
 
   async homepage(customerId?: string) {
@@ -505,11 +631,36 @@ export class CmsService {
 
   updateMenu(location: MenuLocation, dto: UpdateMenuDto) {
     this.assertSafeMenu(dto.items, dto.config);
-    return this.prisma.navigationMenu.upsert({
-      where: { location },
-      update: { items: toJson(dto.items), ...(dto.config !== undefined ? { config: toJson(dto.config) } : {}), ...(dto.name ? { name: dto.name } : {}), ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}) },
-      create: { location, name: dto.name ?? location.charAt(0).toUpperCase() + location.slice(1), items: toJson(dto.items), config: toJson(dto.config ?? {}), isActive: dto.isActive ?? true },
-    });
+    // Validate and resolve LinkTarget items
+    const items = dto.items as unknown[];
+    const linkUsages: { targetType: string; targetId: string }[] = [];
+    for (const item of items) {
+      const it = item as Record<string, unknown>;
+      const linkTarget = it.href;
+      if (!linkTarget || typeof linkTarget !== "object") continue;
+      const result = LinkTargetSchema.safeParse(linkTarget);
+      if (!result.success) continue;
+      const lt = result.data;
+      if (lt.type === "page") linkUsages.push({ targetType: "page", targetId: lt.pageId });
+      else if (lt.type === "product") linkUsages.push({ targetType: "product", targetId: lt.productId });
+      else if (lt.type === "category") linkUsages.push({ targetType: "category", targetId: lt.categoryId });
+      else if (lt.type === "collection") linkUsages.push({ targetType: "collection", targetId: lt.collectionId });
+    }
+    return this.prisma.$transaction([
+      // Delete old LinkUsage records for this menu location
+      this.prisma.linkUsage.deleteMany({ where: { sourceType: "menu", sourceId: location } }),
+      // Create new LinkUsage records
+      ...linkUsages.map((lu) =>
+        this.prisma.linkUsage.create({
+          data: { targetType: lu.targetType, targetId: lu.targetId, sourceType: "menu", sourceId: location, sourceField: "items.href" },
+        }),
+      ),
+      this.prisma.navigationMenu.upsert({
+        where: { location },
+        update: { items: toJson(dto.items), ...(dto.config !== undefined ? { config: toJson(dto.config) } : {}), ...(dto.name ? { name: dto.name } : {}), ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}) },
+        create: { location, name: dto.name ?? location.charAt(0).toUpperCase() + location.slice(1), items: toJson(dto.items), config: toJson(dto.config ?? {}), isActive: dto.isActive ?? true },
+      }),
+    ]);
   }
 
   private assertSchedule(startsAt?: Date, endsAt?: Date) {
