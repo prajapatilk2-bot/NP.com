@@ -532,19 +532,24 @@ function SingleBlock({ block, media }: { block: Block; media: MediaMap }) {
 
 // ─── Safe block wrapper ───────────────────────────────────────────────────────
 
-/** Renders a single block inside a try/catch so one malformed block can never
- * break the whole page. On error it renders a small placeholder instead. */
+/**
+ * Wraps a single block in a React error boundary so one malformed block can never
+ * break the whole page. A plain try/catch around JSX does NOT catch errors thrown
+ * during React's render phase of child components — only an error boundary
+ * (static getDerivedStateFromError / componentDidCatch) can. BlockErrorBoundary is
+ * a client component so it can catch render errors during both SSR and hydration.
+ */
+import { BlockErrorBoundary } from "./BlockErrorBoundary";
+
 function SafeBlock({ block, media }: { block: Block; media: MediaMap }) {
-  try {
-    return <SingleBlock block={block} media={media} />;
-  } catch {
-    return (
-      <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 text-center text-xs text-zinc-500">
-        [Block “{String(block.type)}” could not be rendered]
-      </div>
-    );
-  }
+  return (
+    <BlockErrorBoundary>
+      <SingleBlock block={block} media={media} />
+    </BlockErrorBoundary>
+  );
 }
+
+// ─── Single block dispatcher ──────────────────────────────────────────────────
 
 // ─── Section wrapper ──────────────────────────────────────────────────────────
 
