@@ -54,6 +54,7 @@ export function PageForm({ page }: { page?: CmsPage }) {
   const [noindex, setNoindex] = useState(page?.noindex ?? false);
   const [showHeader, setShowHeader] = useState(page?.showHeader ?? true);
   const [showFooter, setShowFooter] = useState(page?.showFooter ?? true);
+  const [isHomepage, setIsHomepage] = useState(page?.isHomepage ?? false);
   const [layout, setLayout] = useState(page?.layout ?? "contained");
   const [blocks, setBlocks] = useState<Block[]>((page?.blocks ?? []) as Block[]);
   const [saving, setSaving] = useState(false);
@@ -113,7 +114,7 @@ export function PageForm({ page }: { page?: CmsPage }) {
         seoTitle: seoTitle || undefined,
         seoDescription: seoDescription || undefined,
         ogImageMediaId,
-        noindex, showHeader, showFooter, layout,
+        noindex, showHeader, showFooter, isHomepage, layout,
         blocks,
       };
       if (status === "PUBLISHED" && !publishAt) body.publishedAt = new Date().toISOString();
@@ -207,6 +208,9 @@ export function PageForm({ page }: { page?: CmsPage }) {
             </div>
             <div className="flex-1">
               <Switch label="Show footer" checked={showFooter} onCheckedChange={setShowFooter} />
+            </div>
+            <div className="flex-1">
+              <Switch label="Is homepage" checked={isHomepage} onCheckedChange={setIsHomepage} />
             </div>
           </div>
           <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 space-y-3">

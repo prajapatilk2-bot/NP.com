@@ -67,6 +67,8 @@ export interface Product {
   minPrice: number | null;
   maxPrice: number | null;
   inStock: boolean;
+  memberPrice: number | null;
+  isFreeForMembers: boolean;
   createdAt: string;
 }
 
@@ -111,13 +113,58 @@ export interface HomepageData {
   banners: Banner[];
   featuredProducts: { id: string; slug: string; name: string; shortDescription: string | null; images: { url: string; altText: string | null }[]; price: Money | null; comparePrice: Money | null }[];
   sections: unknown[];
-  page: { title: string; metaTitle: string | null; metaDescription: string | null } | null;
+  media: Record<string, any>;
+  page: { title: string; metaTitle: string | null; metaDescription: string | null; isHomepage: boolean } | null;
 }
 
 export interface MenuItem { label: string; href?: string; url?: string; target?: string; enabled?: boolean; badge?: string; badgeColor?: string; icon?: string; sortOrder?: number; children?: MenuItem[] }
 export interface NavMenu { id: string; name: string; location: string; items: MenuItem[]; config?: Record<string, unknown> }
-export interface CmsPage { id: string; slug: string; title: string; status: string; publishAt: string | null; isPublished: boolean; sections: unknown[]; blocks: unknown[]; media: Record<string, any>; metaTitle: string | null; metaDescription: string | null; seoTitle: string | null; seoDescription: string | null; ogImageMediaId: string | null; noindex: boolean; showHeader: boolean; showFooter: boolean; layout: string; version: number; updatedAt: string }
+export interface CmsPage { id: string; slug: string; title: string; status: string; publishAt: string | null; isPublished: boolean; isHomepage: boolean; sections: unknown[]; blocks: unknown[]; media: Record<string, any>; metaTitle: string | null; metaDescription: string | null; seoTitle: string | null; seoDescription: string | null; ogImageMediaId: string | null; noindex: boolean; showHeader: boolean; showFooter: boolean; layout: string; version: number; updatedAt: string }
 export interface PublicCmsPage extends CmsPage {}
+
+// ─── Membership ──────────────────────────────────────────────────────────────
+
+export interface MembershipPlan {
+  id: string;
+  name: string;
+  slug: string;
+  price: string;
+  durationMonths: number;
+  isActive: boolean;
+  brandingColor: string | null;
+  welcomeMessage: string | null;
+  benefits: any[];
+  customBenefitDescriptions: Record<string, string>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MembershipSubscription {
+  id: string;
+  planId: string;
+  startDate: string;
+  endDate: string | null;
+  isActive: boolean;
+  autoRenew: boolean;
+  createdAt: string;
+  planName: string | null;
+}
+
+export interface MemberProductPrice {
+  productId: string;
+  memberPrice: string | null;
+  isFreeForMembers: boolean;
+  freeForMembersStartDate: string | null;
+  freeForMembersEndDate: string | null;
+}
+
+export interface CustomerMembership {
+  isMember: boolean;
+  plan: MembershipPlan | null;
+  subscription: MembershipSubscription | null;
+  daysRemaining: number | null;
+}
+
 
 export interface CartItem {
   id: string;

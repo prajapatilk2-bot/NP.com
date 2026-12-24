@@ -82,7 +82,7 @@ export interface Coupon {
 }
 export interface CouponUsage { id: string; usedAt: string; discountAmount?: Money; order: { id: string; orderNumber: string; totalAmount: Money }; customer: { id: string; email: string; firstName: string; lastName: string } | null }
 
-export interface CmsPage { id: string; slug: string; title: string; status: string; publishAt: string | null; isPublished: boolean; sections: unknown[]; blocks: unknown[]; metaTitle: string | null; metaDescription: string | null; seoTitle: string | null; seoDescription: string | null; ogImageMediaId: string | null; noindex: boolean; showHeader: boolean; showFooter: boolean; layout: string; version: number; updatedAt: string }
+export interface CmsPage { id: string; slug: string; title: string; status: string; publishAt: string | null; isPublished: boolean; isHomepage: boolean; sections: unknown[]; blocks: unknown[]; metaTitle: string | null; metaDescription: string | null; seoTitle: string | null; seoDescription: string | null; ogImageMediaId: string | null; noindex: boolean; showHeader: boolean; showFooter: boolean; layout: string; version: number; updatedAt: string }
 export interface Banner { id: string; name: string; imageUrl: string; mobileImageUrl: string | null; imageMediaId?: string | null; mobileImageMediaId?: string | null; tabletImageUrl?: string | null; tabletImageMediaId?: string | null; imageMedia?: { kind: "IMAGE" | "VIDEO"; posterUrl?: string | null } | null; linkUrl: string | null; altText: string | null; isActive: boolean; sortOrder: number; startsAt: string | null; endsAt: string | null; targetSegmentId?: string | null }
 export interface NavMenu { id: string; name: string; location: "header" | "footer" | "mobile"; items: { label?: string; href?: string; url?: string; sortOrder?: number; children?: unknown[] }[]; config?: Record<string, unknown>; isActive: boolean }
 
@@ -95,3 +95,119 @@ export interface AuditLog {
   adminUser: { id: string; email: string; firstName: string; lastName: string } | null;
 }
 export type SettingsMap = Record<string, string>;
+
+// ─── Membership ──────────────────────────────────────────────────────────────
+
+export interface MembershipPlan {
+  id: string;
+  name: string;
+  slug: string;
+  price: string;
+  durationMonths: number;
+  isActive: boolean;
+  brandingColor: string | null;
+  welcomeMessage: string | null;
+  benefits: any[];
+  customBenefitDescriptions: Record<string, string>;
+  createdAt: string;
+  updatedAt: string;
+  subscriberCount?: number;
+}
+
+export interface MembershipSubscription {
+  id: string;
+  customerId: string;
+  planId: string;
+  startDate: string;
+  endDate: string | null;
+  isActive: boolean;
+  autoRenew: boolean;
+  createdAt: string;
+  customerName: string | null;
+  customerEmail: string | null;
+  planName: string | null;
+}
+
+export interface MemberProductPrice {
+  id: string;
+  productId: string;
+  memberPrice: string | null;
+  isFreeForMembers: boolean;
+  freeForMembersStartDate: string | null;
+  freeForMembersEndDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+  productName: string | null;
+  productSlug: string | null;
+}
+
+export interface MembershipStats {
+  totalPlans: number;
+  activePlans: number;
+  totalSubscribers: number;
+  activeSubscribers: number;
+  monthlyRevenue: number;
+  expiringSoon: number;
+}
+
+export interface CreateMembershipPlanInput {
+  slug: string;
+  name: string;
+  price: string;
+  durationMonths?: number;
+  isActive?: boolean;
+  brandingColor?: string;
+  welcomeMessage?: string;
+  benefits?: any[];
+  customBenefitDescriptions?: Record<string, string>;
+}
+
+export interface UpdateMembershipPlanInput {
+  name?: string;
+  price?: string;
+  durationMonths?: number;
+  isActive?: boolean;
+  brandingColor?: string;
+  welcomeMessage?: string;
+  benefits?: any[];
+  customBenefitDescriptions?: Record<string, string>;
+}
+
+export interface CreateSubscriptionInput {
+  planId: string;
+  autoRenew?: boolean;
+}
+
+export interface CancelSubscriptionInput {
+  refund?: boolean;
+}
+
+export interface MemberProductPriceInput {
+  productId: string;
+  memberPrice?: string | null;
+  isFreeForMembers?: boolean;
+  freeForMembersStartDate?: Date | null;
+  freeForMembersEndDate?: Date | null;
+}
+
+export interface PlanQuery {
+  page?: number;
+  limit?: number;
+  search?: string;
+  isActive?: boolean;
+}
+
+export interface SubscriptionQuery {
+  page?: number;
+  limit?: number;
+  customerId?: string;
+  planId?: string;
+  isActive?: boolean;
+}
+
+export interface MemberProductPriceQuery {
+  page?: number;
+  limit?: number;
+  isFreeForMembers?: boolean;
+}
+

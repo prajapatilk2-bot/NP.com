@@ -76,21 +76,29 @@ export function validateItems(items: Item[], where: string, bad: Set<string>, ou
 
 // ── config ───────────────────────────────────────────────────────────────
 
-export interface HeaderConfig { announcement: { enabled: boolean; text: string; href: string; bgColor: string; textColor: string }; cta: { enabled: boolean; label: string; href: string; style: "primary" | "outline" | "ghost" } }
+export interface HeaderConfig { announcement: { enabled: boolean; text: string; href: string; bgColor: string; textColor: string }; cta: { enabled: boolean; label: string; href: string; style: "primary" | "outline" | "ghost" }; megaMenu: { enabled: boolean; columns: number; items: { heading: string; links: { label: string; href: string }[] }[] } }
 export interface FooterConfig {
   social: Record<SocialKey, { enabled: boolean; url: string }>;
   contact: { address: string; phone: string; email: string; showAddress: boolean; showPhone: boolean; showEmail: boolean };
   bottom: { copyright: string; showPayments: boolean; payments: string[] };
 }
-export interface MobileConfig { banner: { enabled: boolean; imageUrl: string; href: string; alt: string }; quickLinks: { key: string; icon: string; label: string; href: string }[] }
+export interface MobileConfig { banner: { enabled: boolean; imageUrl: string; href: string; alt: string }; quickLinks: { key: string; icon: string; label: string; href: string }[]; bottomBar: { enabled: boolean; items: { label: string; href: string; icon: string }[] } }
 export type NavConfig = HeaderConfig | FooterConfig | MobileConfig;
 
 const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 export function readHeaderConfig(raw: unknown): HeaderConfig {
-  const c = rec(raw), a = rec(c.announcement), b = rec(c.cta);
+  const c = rec(raw), a = rec(c.announcement), b = rec(c.cta), mm = rec(c.megaMenu);
   return {
     announcement: { enabled: bool(a.enabled, false), text: str(a.text), href: str(a.href), bgColor: str(a.bgColor) || "#FF6B00", textColor: str(a.textColor) || "#FFFFFF" },
     cta: { enabled: bool(b.enabled, false), label: str(b.label), href: str(b.href), style: (["primary", "outline", "ghost"] as const).find((s) => s === b.style) ?? "primary" },
+    megaMenu: {
+      enabled: bool(mm.enabled, false),
+      columns: Math.min(Math.max(Number(mm.columns) || 3, 1), 4),
+      items: Array.isArray(mm.items) ? mm.items.map((it: any) => ({
+        heading: str(it.heading),
+        links: Array.isArray(it.links) ? it.links.map((lk: any) => ({ label: str(lk.label), href: str(lk.href) })).filter((lk: any) => lk.label.trim()) : []
+      })).filter((it: any) => it.heading.trim()) : [],
+    },
   };
 }
 export function readFooterConfig(raw: unknown): FooterConfig {
@@ -106,6 +114,10 @@ export function readMobileConfig(raw: unknown): MobileConfig {
   return {
     banner: { enabled: bool(b.enabled, false), imageUrl: str(b.imageUrl), href: str(b.href), alt: str(b.alt) },
     quickLinks: (Array.isArray(c.quickLinks) ? c.quickLinks : []).slice(0, MAX_QUICK_LINKS).map((q) => ({ key: uid(), icon: str(rec(q).icon), label: str(rec(q).label), href: str(rec(q).href) })),
+    bottomBar: {
+      enabled: bool(rec(c.bottomBar).enabled, false),
+      items: Array.isArray((rec(c.bottomBar) as any).items) ? (rec(c.bottomBar) as any).items.map((it: any) => ({ label: str(it.label), href: str(it.href), icon: str(it.icon) })) : [],
+    },
   };
 }
 export const readConfig = (loc: NavLocation, raw: unknown): NavConfig => (loc === "header" ? readHeaderConfig(raw) : loc === "footer" ? readFooterConfig(raw) : readMobileConfig(raw));
@@ -131,6 +143,16 @@ export function validateDraft(loc: NavLocation, d: Draft): { errors: string[]; b
     if (c.announcement.href.trim() && !isValidUrl(c.announcement.href)) errors.push("Announcement bar: link must start with “/” or “https://”");
     if (!isHex(c.announcement.bgColor) || !isHex(c.announcement.textColor)) errors.push("Announcement bar: colours must be hex values like #FF6B00");
     if (c.cta.enabled && (!c.cta.label.trim() || !isValidUrl(c.cta.href))) errors.push("Header button: label and a valid URL are required when enabled");
+    if (c.megaMenu.enabled) {
+      if (c.megaMenu.items.length === 0) errors.push("Mega menu: add at least one column");
+      c.megaMenu.items.forEach((it, i) => {
+        if (!it.heading.trim()) errors.push(`Mega menu column ${i + 1}: heading is required`);
+        it.links.forEach((lk, j) => {
+          if (!lk.label.trim()) errors.push(`Mega menu column ${i + 1} link ${j + 1}: label is required`);
+          if (lk.href.trim() && !isValidUrl(lk.href)) errors.push(`Mega menu column ${i + 1} link ${j + 1}: URL must start with “/” or “https://”`);
+        });
+      });
+    }
   } else if (loc === "footer") {
     const c = d.config as FooterConfig;
     for (const s of SOCIALS) { const v = c.social[s.key]; if (v.enabled && !/^https?:\/\//i.test(v.url.trim())) errors.push(`${s.label}: enter a full https:// URL`); }
@@ -140,6 +162,12 @@ export function validateDraft(loc: NavLocation, d: Draft): { errors: string[]; b
     if (c.banner.enabled && (!c.banner.imageUrl.trim() || !/^(https?:\/\/|\/)/i.test(c.banner.imageUrl.trim()))) errors.push("Featured banner: a valid image URL is required when enabled");
     if (c.banner.href.trim() && !isValidUrl(c.banner.href)) errors.push("Featured banner: link must start with “/” or “https://”");
     c.quickLinks.forEach((q, i) => { if (!q.label.trim() || !isValidUrl(q.href)) { errors.push(`Quick link ${i + 1}: label and a valid URL are required`); bad.add(q.key); } });
+    if (c.bottomBar.enabled) {
+      c.bottomBar.items.forEach((it, i) => {
+        if (!it.label.trim()) errors.push(`Bottom bar item ${i + 1}: label is required`);
+        if (it.href.trim() && !isValidUrl(it.href)) errors.push(`Bottom bar item ${i + 1}: URL must start with “/” or “https://”`);
+      });
+    }
   }
   return { errors, bad };
 }

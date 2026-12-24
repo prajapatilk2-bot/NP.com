@@ -34,6 +34,7 @@ export function PagesList() {
     { header: "Slug", accessorKey: "slug", cell: ({ row }) => <span className="font-mono text-xs">/{row.original.slug}</span> },
     { header: "Status", accessorKey: "status", cell: ({ row }) => <StatusBadge status={row.original.status} label={row.original.status} /> },
     { header: "Published", id: "published", cell: ({ row }) => <StatusBadge status={row.original.isPublished ? "ACTIVE" : "INACTIVE"} label={row.original.isPublished ? "Published" : "Draft"} /> },
+    { header: "Homepage", id: "homepage", cell: ({ row }) => row.original.isHomepage ? <span className="text-xs font-medium bg-amber-100 text-amber-800 px-2 py-1 rounded">Homepage</span> : <span className="text-xs text-zinc-400">-</span> },
     { header: "Updated", accessorKey: "updatedAt", cell: ({ row }) => formatDateTime(row.original.updatedAt) },
     { header: "", id: "actions", enableSorting: false, cell: ({ row }) => <RequireRole role={WRITE_ROLES}><div className="flex justify-end gap-1"><Button asChild variant="ghost" size="icon"><Link href={`/cms/pages/${row.original.id}/edit`} aria-label={`Edit ${row.original.title}`}><Pencil className="h-4 w-4" /></Link></Button><Button variant="ghost" size="icon" aria-label={`Delete ${row.original.title}`} onClick={() => setToDelete(row.original)}><Trash2 className="h-4 w-4 text-error" /></Button></div></RequireRole> },
   ];
