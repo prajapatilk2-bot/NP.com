@@ -30,13 +30,13 @@ check "1 admin login" $(ok "$(code "$R")" 200) "$(code "$R")"
 
 # ── create product for pricing test ───────────────────────────────
 PROD="mem-prod-$N"
-R=$(req -X POST $API/admin/products -H "$H" -H "$A" -d "{\"slug\":\"$PROD\",\"name\":\"Membership Test Product\",\"shortDescription\":\"Test\",\"description\":\"Test product for membership pricing\",\"status\":\"PUBLISHED\",\"isActive\":true,\"variants\":[{\"name\":\"Default\",\"sku\":\"MEMPROD-$N\",\"price\":999,\"isActive\":true}]}")
+R=$(req -X POST $API/admin/products -H "$H" -H "$A" -d "{\"slug\":\"$PROD\",\"name\":\"Membership Test Product\",\"shortDescription\":\"Test\",\"description\":\"Test product for membership pricing\",\"isActive\":true,\"variants\":[{\"name\":\"Default\",\"sku\":\"MEMPROD-$N\",\"price\":999,\"isActive\":true}]}")
 PID=$(body "$R" | json id)
 check "2 create test product" $(ok "$(code "$R")" 201) "$(code "$R") $(body "$R")"
 
 # ── create membership plan ────────────────────────────────────────
 PLAN="mem-plan-$N"
-R=$(req -X POST $API/admin/memberships/plans -H "$H" -H "$A" -d "{\"slug\":\"$PLAN\",\"name\":\"Premium Annual $N\",\"price\":\"999.00\",\"durationMonths\":12,\"isActive\":true,\"brandingColor\":\"#FF6B00\",\"welcomeMessage\":\"Welcome to Premium!\",\"benefits\":[{\"type\":\"member_pricing\",\"value\":\"10% off\",\"label\":\"Member Pricing\"},{\"type\":\"free_products\",\"value\":\"1 per month\",\"label\":\"Free Product\"}],\"customBenefitDescriptions\":{\"member_pricing\":\"Exclusive member pricing\"}}")
+R=$(req -X POST $API/admin/memberships/plans -H "$H" -H "$A" -d "{\"slug\":\"$PLAN\",\"name\":\"Premium Annual $N\",\"price\":999.00,\"durationMonths\":12,\"isActive\":true,\"brandingColor\":\"#FF6B00\",\"welcomeMessage\":\"Welcome to Premium!\",\"benefits\":[{\"type\":\"member_pricing\",\"value\":\"10% off\",\"label\":\"Member Pricing\"},{\"type\":\"free_products\",\"value\":\"1 per month\",\"label\":\"Free Product\"}],\"customBenefitDescriptions\":{\"member_pricing\":\"Exclusive member pricing\"}}")
 PLAN_ID=$(body "$R" | json id)
 check "3 create membership plan" $(ok "$(code "$R")" 201) "$(code "$R") $(body "$R")"
 

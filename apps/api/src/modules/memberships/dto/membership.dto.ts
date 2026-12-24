@@ -30,7 +30,7 @@ export class BenefitItemDto {
 export class CreateMembershipPlanDto {
   @ApiProperty() @Matches(SLUG, { message: "slug must be lowercase letters, numbers and hyphens" }) @MaxLength(120) slug!: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string;
-  @ApiProperty() @IsDecimal() @Min(0) price!: string; // price in INR, passed as string to avoid float issues
+  @ApiProperty() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) price!: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) durationMonths?: number;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
   @ApiPropertyOptional({ description: "Hex branding color, e.g. #FF6B00" })
