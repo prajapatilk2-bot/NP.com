@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { ArrayMaxSize, IsArray, IsBoolean, IsDate, IsDecimal, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, IsUrl, Matches, MaxLength, Min, MinLength } from "class-validator";
+import { ArrayMaxSize, IsArray, IsBoolean, IsDate, IsDecimal, IsInt, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, IsUrl, Matches, MaxLength, Min, MinLength } from "class-validator";
 import { PaginationDto } from "../../../common/dto/pagination.dto";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
