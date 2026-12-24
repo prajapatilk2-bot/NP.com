@@ -1,10 +1,13 @@
 -- Migration: Add Membership System (Phase: membership-system)
 -- Adds MembershipPlan, MembershipSubscription, MemberProductPrice models.
 -- All tables are additive; safe on existing data.
+--
+-- Note: id columns use TEXT NOT NULL PRIMARY KEY without a default. Prisma generates
+-- cuid() values in the application layer and sends them with INSERT statements.
 
 -- ── MembershipPlan ──────────────────────────────────────────────────────────
 CREATE TABLE "MembershipPlan" (
-  id                 TEXT            NOT NULL DEFAULT (cuid()) PRIMARY KEY,
+  id                 TEXT            NOT NULL PRIMARY KEY,
   name               TEXT            NOT NULL,
   slug               TEXT            NOT NULL UNIQUE,
   price              DECIMAL(12,2)   NOT NULL,
@@ -23,7 +26,7 @@ CREATE INDEX "MembershipPlan_isActive_idx" ON "MembershipPlan"("isActive");
 
 -- ── MembershipSubscription ─────────────────────────────────────────────────
 CREATE TABLE "MembershipSubscription" (
-  id                 TEXT            NOT NULL DEFAULT (cuid()) PRIMARY KEY,
+  id                 TEXT            NOT NULL PRIMARY KEY,
   customerId         TEXT            NOT NULL,
   planId             TEXT            NOT NULL,
   startDate          TIMESTAMP       NOT NULL DEFAULT now(),
@@ -43,7 +46,7 @@ CREATE INDEX "MembershipSubscription_endDate_idx" ON "MembershipSubscription"("e
 
 -- ── MemberProductPrice ──────────────────────────────────────────────────────
 CREATE TABLE "MemberProductPrice" (
-  id                         TEXT            NOT NULL DEFAULT (cuid()) PRIMARY KEY,
+  id                         TEXT            NOT NULL PRIMARY KEY,
   productId                  TEXT            NOT NULL UNIQUE,
   memberPrice                DECIMAL(12,2),
   isFreeForMembers           BOOLEAN         NOT NULL DEFAULT false,
