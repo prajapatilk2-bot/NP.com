@@ -40,6 +40,35 @@ jobs:
       - run: pnpm --filter @nutropact/storefront exec tsc --noEmit
       - run: pnpm --filter @nutropact/admin exec tsc --noEmit
 
+  # Render builds the API from apps/api/Dockerfile, and nothing else in CI exercises that file: a workspace package missing from its
+  # `deps` stage (e.g. packages/blocks → zod) only failed on the deploy. Build the real image on every PR, then prove the
+  # workspace packages the API compiles in can resolve their dependencies inside the runner image. Independent of the other jobs
+  # (runs in parallel); layer cache via GitHub Actions cache keeps repeat runs short.
+  docker-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the API image (same Dockerfile + context as render.yaml)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          load: true
+          push: false
+          tags: nutropact-api:ci
+          cache-from: type=gha,scope=api-image
+          cache-to: type=gha,scope=api-image,mode=max
+      - name: Runner image can load the compiled workspace packages (no "Cannot find module")
+        run: |
+          docker run --rm --entrypoint node nutropact-api:ci -e "
+            const b = require('./apps/api/dist/packages/blocks/src/index.js');
+            if (Object.keys(b).length === 0) throw new Error('blocks exported nothing');
+            console.log('blocks ok:', Object.keys(b).length, 'exports; zod ->', require.resolve('zod', { paths: [require.resolve('./apps/api/dist/packages/blocks/src/blocks.js')] }));
+            require('./apps/api/dist/packages/database/src/index.js');
+            console.log('database ok');"
+
   build:
     needs: typecheck
     runs-on: ubuntu-latest
