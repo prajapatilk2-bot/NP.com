@@ -530,6 +530,22 @@ function SingleBlock({ block, media }: { block: Block; media: MediaMap }) {
   }
 }
 
+// ─── Safe block wrapper ───────────────────────────────────────────────────────
+
+/** Renders a single block inside a try/catch so one malformed block can never
+ * break the whole page. On error it renders a small placeholder instead. */
+function SafeBlock({ block, media }: { block: Block; media: MediaMap }) {
+  try {
+    return <SingleBlock block={block} media={media} />;
+  } catch {
+    return (
+      <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 text-center text-xs text-zinc-500">
+        [Block “{String(block.type)}” could not be rendered]
+      </div>
+    );
+  }
+}
+
 // ─── Section wrapper ──────────────────────────────────────────────────────────
 
 export function SectionRenderer({ section }: { section: PublicSection }) {
@@ -548,7 +564,7 @@ export function SectionRenderer({ section }: { section: PublicSection }) {
         <div className="space-y-6">
           {section.blocks.map((block) => (
             <div key={block.id} data-block={block.type} className="min-w-0 [overflow-wrap:anywhere]">
-              <SingleBlock block={block} media={section.media} />
+              <SafeBlock block={block} media={section.media} />
             </div>
           ))}
         </div>

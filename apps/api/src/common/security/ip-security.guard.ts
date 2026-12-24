@@ -1,4 +1,5 @@
 import { CanActivate, ExecutionContext, Injectable } from "@nestjs/common";
+import { createHmac, timingSafeEqual } from "crypto";
 import type { Request } from "express";
 import { AccountLockoutService } from "./account-lockout.service";
 import { RateLimitService, Tier } from "./rate-limit.service";
@@ -31,12 +32,16 @@ export class IpSecurityGuard implements CanActivate {
     const visitorIpHeader = req.headers["x-visitor-ip"];
     const visitorIpSecretHeader = req.headers["x-visitor-ip-secret"];
     const sharedSecret = process.env.X_VISITOR_IP_SECRET ?? "";
+    // Constant-time comparison so the shared secret can't be leaked via timing attacks.
+    const secretOk =
+      sharedSecret.length > 0 &&
+      typeof visitorIpSecretHeader === "string" &&
+      visitorIpSecretHeader.length === sharedSecret.length &&
+      timingSafeEqual(Buffer.from(visitorIpSecretHeader), Buffer.from(sharedSecret));
     const visitorIpTrusted =
       p === "/public/contact" &&
       typeof visitorIpHeader === "string" &&
-      typeof visitorIpSecretHeader === "string" &&
-      sharedSecret.length > 0 &&
-      visitorIpSecretHeader === sharedSecret;
+      secretOk;
     let visitorIp = ip;
     if (visitorIpTrusted) {
       visitorIp = visitorIpHeader.split(",")[0]?.trim() ?? ip;

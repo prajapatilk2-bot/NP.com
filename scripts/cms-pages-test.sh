@@ -115,9 +115,8 @@ R=$(req -X POST $API/public/contact -H "$H" -H "X-Visitor-IP: 203.0.113.40" -H "
 check "trusted secret different IP → 201 (independent limit)" $(ok "$(code "$R")" 201) "$(code "$R")"
 
 # ── contact form: honeypot + real-visitor-IP rate limit ──────────────────
-# Clear rate limits left over from spoofing tests.
-redis-cli --scan --pattern 'rl:CONTACT:*' | xargs -r redis-cli del >/dev/null 2>&1
-redis-cli --scan --pattern 'rl:GLOBAL:*' | xargs -r redis-cli del >/dev/null 2>&1
+# Clear ALL rate limit counters left over from spoofing tests.
+redis-cli --scan --pattern 'rl:*' | xargs -r redis-cli del >/dev/null 2>&1
 
 R=$(req -X POST $API/public/contact -H "$H" -d "{\"name\":\"Bot\",\"email\":\"bot@example.com\",\"message\":\"spam\",\"website\":\"http://evil.com\"}")
 check "contact honeypot filled → 400" $(ok "$(code "$R")" 400) "$(code "$R")"
@@ -125,7 +124,8 @@ R=$(req -X POST $API/public/contact -H "$H" -d "{\"name\":\"Human\",\"email\":\"
 check "contact honeypot empty → 201" $(ok "$(code "$R")" 201) "$(code "$R")"
 
 # Rate limit is per real visitor IP (X-Visitor-IP), not the server IP.
-# Use fresh IPs with no leftover counters so the test is deterministic.
+# Clear all counters first, then use fresh IPs with no leftover counters.
+redis-cli --scan --pattern 'rl:*' | xargs -r redis-cli del >/dev/null 2>&1
 # 6 requests from the SAME fresh visitor IP (limit 5/min) → 6th is 429.
 for i in 1 2 3 4 5 6; do
   R=$(req -X POST $API/public/contact -H "$H" -H "X-Visitor-IP: 198.51.100.99" -d "{\"name\":\"Visitor\",\"email\":\"v@example.com\",\"message\":\"repeat $i\"}")
@@ -133,7 +133,8 @@ for i in 1 2 3 4 5 6; do
   if [ "$i" = 6 ]; then check "contact rate limit: same visitor IP 6th → 429" $(ok "$RC" 429) "$RC"; else check "contact repeat $i (201)" $(ok "$RC" 201) "$RC"; fi
 done
 # A different visitor IP has its own independent limit → still 201 (not a shared server-IP limit).
-R=$(req -X POST $API/public/contact -H "$H" -H "X-Visitor-IP: 198.51.100.1" -d "{\"name\":\"Visitor\",\"email\":\"v@example.com\",\"message\":\"other ip\"}")
+redis-cli --scan --pattern 'rl:*' | xargs -r redis-cli del >/dev/null 2>&1
+R=$(req -X POST $API/public/contact -H "$H" -H "X-Visitor-IP: 198.51.100.200" -d "{\"name\":\"Visitor\",\"email\":\"v@example.com\",\"message\":\"other ip\"}")
 check "contact different visitor IP → 201 (independent limit)" $(ok "$(code "$R")" 201) "$(code "$R")"
 
 # ── legacy published page still renders after migration backfill ────────────
@@ -174,5 +175,31 @@ check "page with unknown block renders (200)" $(ok "$(code "$R")" 200) "$(code "
 check "unknown block skipped, valid blocks render" $([ "$(body "$R" | json blocks.0.props.heading)" = "Valid Hero" ] && [ "$(body "$R" | json blocks.2.props.html)" = "<p>Valid rich text</p>" ] && echo 0 || echo 1) "$(body "$R" | head -c 200)"
 # Cleanup
 q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='$IID'; DELETE FROM \"CmsPage\" WHERE id='$IID';" >/dev/null
+
+# ── blocks=[] with non-empty sections falls back to sections ─────────────────
+FALLBACK="fallback-page-$(date +%s)"
+q "INSERT INTO \"CmsPage\"(id,slug,title,status,\"publishAt\",\"isPublished\",\"publishedAt\",blocks,sections,\"seoTitle\",\"seoDescription\",\"ogImageMediaId\",noindex,\"showHeader\",\"showFooter\",layout,version,\"createdAt\",\"updatedAt\") VALUES ('fallback-$FALLBACK','$FALLBACK','Sections Fallback','PUBLISHED',NOW(),true,NOW(),'[]'::jsonb,'[{\"id\":\"b1\",\"type\":\"heroBanner\",\"props\":{\"heading\":\"Sections Fallback Hero\",\"align\":\"center\"}}]'::jsonb,NULL,NULL,NULL,false,true,true,'contained',1,NOW(),NOW())" >/dev/null
+R=$(req $API/public/pages/$FALLBACK)
+check "blocks empty falls back to sections (200)" $(ok "$(code "$R")" 200) "$(code "$R")"
+check "sections blocks render" $([ "$(body "$R" | json sections.0.props.heading)" = "Sections Fallback Hero" ] && echo 0 || echo 1) "$(body "$R" | head -c 200)"
+q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='fallback-$FALLBACK'; DELETE FROM \"CmsPage\" WHERE slug='$FALLBACK';" >/dev/null
+
+# ── malformed block props + richText still renders ───────────────────────────
+MALFORMED="malformed-page-$(date +%s)"
+R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$MALFORMED\",\"title\":\"Malformed Blocks Test\",\"status\":\"PUBLISHED\",\"blocks\":[{\"id\":\"b1\",\"type\":\"heroBanner\",\"props\":{}},{\"id\":\"b2\",\"type\":\"richText\",\"props\":{\"html\":\"<p>Rich text survives malformed blocks.</p>\"}}]}")
+MID=$(body "$R" | json id)
+check "create page with malformed heroBanner props" $(ok "$(code "$R")" 201) "$(code "$R")"
+R=$(req $API/public/pages/$MALFORMED)
+check "page with malformed block renders (200)" $(ok "$(code "$R")" 200) "$(code "$R")"
+check "richText still renders after malformed block" $([ "$(body "$R" | json blocks.1.props.html)" = "<p>Rich text survives malformed blocks.</p>" ] && echo 0 || echo 1) "$(body "$R" | head -c 200)"
+q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='$MID'; DELETE FROM \"CmsPage\" WHERE id='$MID';" >/dev/null
+
+# ── contact form works when X_VISITOR_IP_SECRET is unset (falls back safely) ──
+# When the secret is unset, sharedSecret.length==0, secretOk is false,
+# visitorIpTrusted is false, and visitorIp falls back to req.ip. The contact
+# form still works, just rate-limited by server IP.
+redis-cli --scan --pattern 'rl:*' | xargs -r redis-cli del >/dev/null 2>&1
+R=$(req -X POST $API/public/contact -H "$H" -d "{\"name\":\"No Secret\",\"email\":\"nosecret@example.com\",\"message\":\"no secret env var\"}")
+check "contact form works without X-Visitor-IP headers (secret unset fallback)" $(ok "$(code "$R")" 201) "$(code "$R")"
 
 echo "---- $PASS passed, $FAIL failed"; exit $FAIL

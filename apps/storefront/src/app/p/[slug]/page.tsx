@@ -57,7 +57,7 @@ export default async function Page({ params }: { params: { slug: string } }) {
   if (!page || error?.status === 404) notFound();
 
   const url = `${seo["general.storefront_url"]}/p/${page.slug}`;
-  const blocks: unknown[] = page.blocks ?? page.sections ?? [];
+  const blocks: unknown[] = (page.blocks ?? []).length > 0 ? page.blocks : (page.sections ?? []);
   const media: Record<string, any> = page.media ?? {};
   const faq = faqItemsFromBlocks(blocks);
 
