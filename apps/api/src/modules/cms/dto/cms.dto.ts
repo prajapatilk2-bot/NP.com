@@ -32,6 +32,7 @@ export class CreatePageDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() noindex?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() showHeader?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() showFooter?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isHomepage?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) @IsIn(PAGE_LAYOUTS) layout?: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) version?: number;
   @ApiPropertyOptional({ description: "Ordered list of blocks (validated against BlockSchema)", type: [Object] })
@@ -55,6 +56,7 @@ export class UpdatePageDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() noindex?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() showHeader?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() showFooter?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isHomepage?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) @IsIn(PAGE_LAYOUTS) layout?: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) version?: number;
   @ApiPropertyOptional({ type: [Object] }) @IsOptional() @IsArray() @ArrayMaxSize(200) @IsObject({ each: true }) blocks?: Record<string, unknown>[];

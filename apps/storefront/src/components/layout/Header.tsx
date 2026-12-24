@@ -67,38 +67,60 @@ export function Header({ settings, categories, menu, mobileMenu }: { settings: P
         </Link>
 
         <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Primary">
-          {cmsItems.length > 0 ? cmsItems.map((it) => (
-            <div key={it.label + it.href} className="group relative">
-              <NavLink item={it} className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary" />
-              {it.children.length > 0 && (
-                <div className="invisible absolute left-0 top-full z-10 min-w-[12rem] pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-                  <ul className="rounded-xl bg-white p-2 text-secondary shadow-xl ring-1 ring-zinc-100">
-                    {it.children.map((ch) => <li key={ch.label + ch.href}><NavLink item={ch} className="block rounded-lg px-3 py-2 text-sm hover:bg-zinc-50 hover:text-primary" /></li>)}
-                  </ul>
+          {cmsItems.length > 0 ? cmsItems.map((it) => {
+            const mm = cfg(menu)?.megaMenu;
+            const isMegaRoot = mm?.enabled && it.children.length > 0;
+            return (
+              <div key={it.label + it.href} className="group relative">
+                <NavLink item={it} className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary" />
+                {isMegaRoot && (
+                  <div className="invisible absolute left-0 top-full z-10 pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+                    <div className={`rounded-2xl bg-white p-4 text-secondary shadow-xl ring-1 ring-zinc-100 grid grid-cols-${Math.min(mm.columns, 4)} gap-6`}>
+                      {it.children.map((ch) => (
+                        <div key={ch.label + ch.href}>
+                          {ch.label && <div className="font-semibold text-zinc-800 mb-2">{ch.label}</div>}
+                          <ul className="space-y-1">
+                            {ch.children.map((gc) => (
+                              <li key={gc.label + gc.href}><NavLink item={gc} className="block rounded-lg px-2 py-1.5 text-sm hover:bg-zinc-50 hover:text-primary" /></li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {!isMegaRoot && it.children.length > 0 && (
+                  <div className="invisible absolute left-0 top-full z-10 min-w-[12rem] pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+                    <ul className="rounded-xl bg-white p-2 text-secondary shadow-xl ring-1 ring-zinc-100">
+                      {it.children.map((ch) => <li key={ch.label + ch.href}><NavLink item={ch} className="block rounded-lg px-3 py-2 text-sm hover:bg-zinc-50 hover:text-primary" /></li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            );
+          }) : (
+          <>
+            <div className="relative" onMouseEnter={() => setMega(true)} onMouseLeave={() => setMega(false)}>
+              <Link href="/products" className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary" onFocus={() => setMega(true)}>Shop <ChevronDown className="h-4 w-4" /></Link>
+              {mega && roots.length > 0 && (
+                <div className="absolute left-0 top-full w-[36rem] pt-2">
+                  <div className="grid grid-cols-2 gap-6 rounded-2xl bg-white p-6 text-secondary shadow-xl ring-1 ring-zinc-100">
+                    {roots.map((c) => (
+                      <div key={c.id}>
+                        <Link href={`/shop/${c.slug}`} className="font-display font-bold hover:text-primary">{c.name}</Link>
+                        <ul className="mt-2 space-y-1">
+                          {(c.children ?? []).map((ch) => <li key={ch.id}><Link href={`/shop/${c.slug}/${ch.slug}`} className="text-sm text-zinc-600 hover:text-primary">{ch.name}</Link></li>)}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
-          )) : (<>
-          <div className="relative" onMouseEnter={() => setMega(true)} onMouseLeave={() => setMega(false)}>
-            <Link href="/products" className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary" onFocus={() => setMega(true)}>Shop <ChevronDown className="h-4 w-4" /></Link>
-            {mega && roots.length > 0 && (
-              <div className="absolute left-0 top-full w-[36rem] pt-2">
-                <div className="grid grid-cols-2 gap-6 rounded-2xl bg-white p-6 text-secondary shadow-xl ring-1 ring-zinc-100">
-                  {roots.map((c) => (
-                    <div key={c.id}>
-                      <Link href={`/shop/${c.slug}`} className="font-display font-bold hover:text-primary">{c.name}</Link>
-                      <ul className="mt-2 space-y-1">
-                        {(c.children ?? []).map((ch) => <li key={ch.id}><Link href={`/shop/${c.slug}/${ch.slug}`} className="text-sm text-zinc-600 hover:text-primary">{ch.name}</Link></li>)}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-          <Link href="/products?sort=newest" className="rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary">New Arrivals</Link>
-          <Link href="/track-order" className="rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary">Track Order</Link>
-        </>)}
+            <Link href="/products?sort=newest" className="rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary">New Arrivals</Link>
+            <Link href="/track-order" className="rounded-lg px-3 py-2 text-sm font-semibold hover:text-primary">Track Order</Link>
+          </>
+        )}
         </nav>
 
         <form onSubmit={submit} role="search" className="ml-auto hidden max-w-xs flex-1 md:block">

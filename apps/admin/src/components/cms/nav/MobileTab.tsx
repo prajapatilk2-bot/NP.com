@@ -6,6 +6,7 @@ import { MAX_QUICK_LINKS, uid, type Draft, type MobileConfig } from "@/lib/nav";
 import { LinkPicker } from "@/components/cms/LinkPicker";
 import { type LinkTarget } from "@nutropact/blocks";
 import { IconPicker, TextField, Toggle, UrlInput } from "./fields";
+import { Input } from "@/components/ui/FormField";
 import { ItemsEditor } from "./ItemsEditor";
 
 export function MobileTab({ draft, onChange, bad }: { draft: Draft; onChange: (d: Draft) => void; bad: Set<string> }) {
@@ -52,11 +53,23 @@ export function MobileTab({ draft, onChange, bad }: { draft: Draft; onChange: (d
                 <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
                 <button type="button" aria-label="Move down" disabled={i === q.length - 1} onClick={() => move(i, 1)} className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
                 <button type="button" aria-label="Delete quick link" onClick={() => setQ(q.filter((_, j) => j !== i))} className="rounded p-1.5 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
-              </li>
-            );
-          })}
+                </li>
+              );
+            })}
           </ul>
         )}
+      </section>
+
+      <section className="card space-y-3 p-4">
+        <div className="flex items-center justify-between"><h3 className="font-semibold text-secondary">Bottom bar</h3><Toggle label="Enabled" checked={cfg.bottomBar.enabled} onChange={(v) => setCfg({ bottomBar: { ...cfg.bottomBar, enabled: v } })} /></div>
+        {cfg.bottomBar.items.map((it, i) => (
+          <div key={i} className="flex gap-2 items-center">
+            <Input label={`Item ${i + 1} label`} value={it.label} onChange={(e) => { const items = [...cfg.bottomBar.items]; const cur = items[i] ?? { label: "", href: "", icon: "" }; items[i] = { ...cur, label: e.target.value } as { label: string; href: string; icon: string }; setCfg({ bottomBar: { ...cfg.bottomBar, items } }); }} />
+            <LinkPicker value={{ type: "url", url: it.href, newTab: false }} onChange={(v) => { const items = [...cfg.bottomBar.items]; const url = (v as { url?: string })?.url ?? ""; items[i] = { ...items[i], href: url } as { label: string; href: string; icon: string }; setCfg({ bottomBar: { ...cfg.bottomBar, items } }); }} />
+            <button type="button" onClick={() => { const items = [...cfg.bottomBar.items]; items.splice(i, 1); setCfg({ bottomBar: { ...cfg.bottomBar, items } }); }} className="text-zinc-400 hover:text-red-500">Remove</button>
+          </div>
+        ))}
+        <button type="button" onClick={() => { const items = [...cfg.bottomBar.items]; items.push({ label: "", href: "", icon: "" } as { label: string; href: string; icon: string }); setCfg({ bottomBar: { ...cfg.bottomBar, items } }); }} className="text-xs text-primary hover:bg-primary/5 rounded px-2 py-1">+ Add item</button>
       </section>
     </div>
   );

@@ -1,3 +1,4 @@
+import type { Block } from "@nutropact/blocks";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AdSlot } from "@/components/ads/AdSlot";
@@ -6,6 +7,7 @@ import { PersonalHeroBanner } from "@/components/home/PersonalHeroBanner";
 import { TestimonialsCarousel } from "@/components/testimonials/TestimonialsCarousel";
 import { ProductRecommendations } from "@/components/recommendations/ProductRecommendations";
 import { ProductGrid } from "@/components/product/ProductGrid";
+import { SectionRenderer } from "@/components/blocks/BlockRenderer";
 import { getCategories } from "@/lib/api/categories";
 import { getHomepage } from "@/lib/api/cms";
 import { getProducts } from "@/lib/api/products";
@@ -40,28 +42,35 @@ export default async function HomePage() {
     }));
   }
   const categories = (cats.data ?? []).filter((c) => !c.parentId);
+  const sections = home.data?.sections ?? [];
+  const media: Record<string, any> = home.data?.media ?? {};
 
   return (
     <>
       {organizationSchema(seo)}
       {websiteSchema(seo)}
-      <PersonalHeroBanner initial={home.data?.banners[0] ?? null} />
-      <AdSlot placement="homepage" mode="inline" maxAds={2} className="mx-auto max-w-7xl px-4 pt-6 sm:px-6" />
-      <AdSlot placement="homepage" mode="popup" maxAds={1} />
-      <ProductRecommendations title="For You" endpoint="/recommendations/for-you" sourceContext="homepage" />
-      <ProductRecommendations title="Trending Now" endpoint="/recommendations/trending" sourceContext="homepage" />
-      <CategoryTiles categories={categories} />
-      <TestimonialsCarousel />
-      {products.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6" aria-labelledby="feat-h">
-          <div className="mb-6 flex items-end justify-between">
-            <h2 id="feat-h" className="font-display text-2xl font-bold text-secondary">Featured products</h2>
-            <Link href="/products" className="text-sm font-semibold text-primary hover:underline">View all →</Link>
-          </div>
-          <ProductGrid products={products} />
-        </section>
+      {sections.length > 0 ? (
+        <SectionRenderer section={{ id: "homepage", title: home.data?.page?.title ?? "Home", sortOrder: 0, visibleOn: { mobile: true, tablet: true, desktop: true }, layout: "full", blocks: sections as Block[], media }} />
+      ) : (
+        <>
+          <PersonalHeroBanner initial={home.data?.banners[0] ?? null} />
+          <AdSlot placement="homepage" mode="inline" maxAds={2} className="mx-auto max-w-7xl px-4 pt-6 sm:px-6" />
+          <AdSlot placement="homepage" mode="popup" maxAds={1} />
+          <ProductRecommendations title="For You" endpoint="/recommendations/for-you" sourceContext="homepage" />
+          <ProductRecommendations title="Trending Now" endpoint="/recommendations/trending" sourceContext="homepage" />
+          <CategoryTiles categories={categories} />
+          <TestimonialsCarousel />
+          {products.length > 0 && (
+            <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6" aria-labelledby="feat-h">
+              <div className="mb-6 flex items-end justify-between">
+                <h2 id="feat-h" className="font-display text-2xl font-bold text-secondary">Featured products</h2>
+                <Link href="/products" className="text-sm font-semibold text-primary hover:underline">View all →</Link>
+              </div>
+              <ProductGrid products={products} />
+            </section>
+          )}
+        </>
       )}
-      {/* TODO: render CMS `sections` (home.data.sections) once the admin panel defines their schema. */}
     </>
   );
 }
