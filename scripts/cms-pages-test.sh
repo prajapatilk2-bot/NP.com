@@ -209,7 +209,8 @@ MPID=$(body "$R" | json id)
 check "create page for menu test" $(ok "$(code "$R")" 201) "$(code "$R")"
 
 # Create a menu linking to the page
-MENUITEMS="[{\"id\":\"i1\",\"type\":\"heroBanner\",\"props\":{\"text\":\"Test Menu\"}},{\"id\":\"i2\",\"type\":\"richText\",\"props\":{\"html\":\"<p>Menu</p>\"}},{\"id\":\"i3\",\"type\":\"ctaButton\",\"props\":{\"text\":\"Go to page\",\"linkUrl\":{\"type\":\"page\",\"pageId\":\"$MPID\"}}}]"
+# Create a menu linking to the page
+MENUITEMS="[{\"id\":\"i1\",\"label\":\"Test Menu\",\"href\":\"/\",\"enabled\":true},{\"id\":\"i2\",\"label\":\"Menu\",\"href\":\"/\",\"enabled\":true},{\"id\":\"i3\",\"label\":\"Go to page\",\"href\":{\"type\":\"page\",\"pageId\":\"$MPID\"},\"enabled\":true}]"
 R=$(req -X PATCH $API/admin/cms/menus/header -H "$H" -H "$A" -d "{\"items\":$MENUITEMS}")
 check "create menu linking to page" $(ok "$(code "$R")" 200) "$(code "$R")"
 
@@ -258,7 +259,7 @@ check "re-save old-format menu succeeds" $(ok "$(code "$R")" 200) "$(code "$R")"
 
 # ── LinkUsage test: rows written on save ──
 LUPAGE="lu-page-$(date +%s)"
-R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$LUPAGE\",\"title\":\"LU Test\",\"status\":\"PUBLISHED\",\"blocks\":[{\"id\":\"b1\",\"type\":\"ctaButton\",\"props\":{\"text\":\"Link\",\"linkUrl\":{\"type\":\"page\",\"pageId\":\"$MPID\"}}]}}")
+R=$(req -X POST $API/admin/cms/pages -H "$H" -H "$A" -d "{\"slug\":\"$LUPAGE\",\"title\":\"LU Test\",\"status\":\"PUBLISHED\",\"blocks\":[{\"id\":\"b1\",\"type\":\"ctaButton\",\"props\":{\"text\":\"Link\",\"linkUrl\":{\"type\":\"page\",\"pageId\":\"$MPID\"}}}]}")
 LPID=$(body "$R" | json id)
 check "create page for LinkUsage test" $(ok "$(code "$R")" 201) "$(code "$R")"
 # Check LinkUsage rows exist

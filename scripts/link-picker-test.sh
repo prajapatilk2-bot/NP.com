@@ -2,7 +2,7 @@
 # LinkPicker UI test: exercises the API endpoints the LinkPicker depends on
 # (listPages, listProducts, listCategories) and verifies LinkTarget resolution.
 # Usage: DATABASE_URL=... bash scripts/link-picker-test.sh
-set -uo pipefail
+set -o pipefail
 API=${API:-http://localhost:3001/api/v1}
 PASS=0; FAIL=0
 json() { python3 -c "import sys,json
@@ -78,7 +78,7 @@ PHONE_LINK=$(echo "$MENU_BODY" | json items.2.href)
 check "phone link resolved to tel:" $(echo "$PHONE_LINK" | grep -q "tel:+15551234567") "$PHONE_LINK"
 
 # ── Cleanup ──
-q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='$PAGE_ID'; DELETE FROM \"CmsPage\" WHERE id='$PAGE_ID';" >/dev/null
-q "DELETE FROM \"LinkUsage\" WHERE \"targetId\"='$PAGE_ID';" >/dev/null
+q "DELETE FROM \"CmsPageRevision\" WHERE \"pageId\"='$PAGE_ID'; DELETE FROM \"CmsPage\" WHERE id='$PAGE_ID';" >/dev/null || true
+q "DELETE FROM \"LinkUsage\" WHERE \"targetId\"='$PAGE_ID';" >/dev/null || true
 
 echo "---- $PASS passed, $FAIL failed"; exit $FAIL
