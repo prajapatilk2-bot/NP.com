@@ -207,9 +207,97 @@ const HtmlProps = z.object({
   superAdminOnly: z.literal(true).default(true),
 });
 
+// ─── Page-level blocks ───────────────────────────────────────────────────────
+
+const EmbedHosts = z.enum(["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "vimeo.com", "player.vimeo.com", "maps.google.com", "www.google.com/maps", "goo.gl/maps"]);
+
+const HeroBannerProps = z.object({
+  heading: z.string().optional(),
+  subheading: z.string().optional(),
+  mediaId: z.string().optional(),
+  mediaMobile: z.string().optional(),
+  mediaTablet: z.string().optional(),
+  externalUrl: z.string().optional(),
+  altText: z.string().optional(),
+  ctaText: z.string().optional(),
+  linkUrl: z.string().optional(),
+  align: z.enum(["left", "center", "right"]).default("center"),
+  overlayColor: z.string().optional(),
+  height: z.enum(["sm", "md", "lg", "auto"]).default("auto"),
+});
+
+const ProductGridProps = z.object({
+  title: z.string().optional(),
+  source: z.enum(["manual", "rules"]).default("manual"),
+  productIds: z.array(z.string()).max(50).default([]),
+  category: z.string().optional(),
+  tag: z.string().optional(),
+  rule: z.enum(["best-sellers", "new-arrivals", "featured"]).optional(),
+  priceMin: z.number().nonnegative().optional(),
+  priceMax: z.number().nonnegative().optional(),
+  sort: z.enum(["featured", "price-asc", "price-desc", "name-asc"]).default("featured"),
+  limit: z.number().int().min(1).max(100).default(12),
+});
+
+const CategoryGridProps = z.object({
+  title: z.string().optional(),
+  categoryIds: z.array(z.string()).max(20).default([]),
+  columns: z.number().int().min(2).max(6).default(3),
+});
+
+const CollectionCarouselProps = z.object({
+  title: z.string().optional(),
+  collectionId: z.string().optional(),
+  // Placeholder until Phase 3c collections are wired.
+  items: z.array(z.string()).max(50).default([]),
+});
+
+const TestimonialItem = z.object({
+  name: z.string(),
+  role: z.string().optional(),
+  rating: z.number().int().min(1).max(5).optional(),
+  text: z.string(),
+  mediaId: z.string().optional(),
+});
+
+const TestimonialsProps = z.object({
+  title: z.string().optional(),
+  items: z.array(TestimonialItem).max(20).default([]),
+});
+
+const CountdownTimerProps = z.object({
+  title: z.string().optional(),
+  endsAt: z.string().datetime({ offset: true }).optional(),
+  message: z.string().optional(),
+});
+
+const NewsletterFormProps = z.object({
+  title: z.string().optional(),
+  description: z.string().optional(),
+  successMessage: z.string().optional(),
+});
+
+const ContactFormProps = z.object({
+  title: z.string().optional(),
+  description: z.string().optional(),
+  successMessage: z.string().optional(),
+});
+
+const EmbedProps = z.object({
+  url: z.string().url(),
+  aspect: z.enum(["16:9", "4:3", "21:9", "auto"]).default("16:9"),
+}).refine((v) => {
+  try {
+    const u = new URL(v.url);
+    // https only, exact allow-listed host match (no subdomain wildcards beyond the listed hosts).
+    return u.protocol === "https:" && EmbedHosts.safeParse(u.hostname).success;
+  } catch { return false; }
+}, { message: "embed url must be an https URL from an allowed host (youtube, vimeo, google maps)" });
+
 // ─── Discriminated union of all blocks ───────────────────────────────────────
 
-export const BlockSchema = z.discriminatedUnion("type", [
+// Known block types discriminated union
+export const KnownBlockSchema = z.discriminatedUnion("type", [
   BaseBlock.extend({ type: z.literal("heading"), props: HeadingProps }),
   BaseBlock.extend({ type: z.literal("richText"), props: RichTextProps }),
   BaseBlock.extend({ type: z.literal("image"), props: ImageProps }),
@@ -229,7 +317,40 @@ export const BlockSchema = z.discriminatedUnion("type", [
   BaseBlock.extend({ type: z.literal("divider"), props: DividerProps }),
   BaseBlock.extend({ type: z.literal("spacer"), props: SpacerProps }),
   BaseBlock.extend({ type: z.literal("html"), props: HtmlProps }),
+  // Page-level blocks
+  BaseBlock.extend({ type: z.literal("heroBanner"), props: HeroBannerProps }),
+  BaseBlock.extend({ type: z.literal("productGrid"), props: ProductGridProps }),
+  BaseBlock.extend({ type: z.literal("categoryGrid"), props: CategoryGridProps }),
+  BaseBlock.extend({ type: z.literal("collectionCarousel"), props: CollectionCarouselProps }),
+  BaseBlock.extend({ type: z.literal("testimonials"), props: TestimonialsProps }),
+  BaseBlock.extend({ type: z.literal("countdownTimer"), props: CountdownTimerProps }),
+  BaseBlock.extend({ type: z.literal("newsletterForm"), props: NewsletterFormProps }),
+  BaseBlock.extend({ type: z.literal("contactForm"), props: ContactFormProps }),
+  BaseBlock.extend({ type: z.literal("embed"), props: EmbedProps }),
 ]);
+
+// Known block type strings (defined first to avoid circular dependency)
+export const KNOWN_BLOCK_TYPES = [
+  "heading", "richText", "image", "video", "bannerStrip", "imageGrid",
+  "iconFeatures", "twoColumn", "nutritionTable", "comparisonTable",
+  "stepsList", "accordion", "faqList", "certificates", "ctaButton",
+  "productCarousel", "divider", "spacer", "html",
+  "heroBanner", "productGrid", "categoryGrid", "collectionCarousel",
+  "testimonials", "countdownTimer", "newsletterForm", "contactForm", "embed",
+] as const satisfies readonly string[];
+
+// Unknown/forward-compatible block types: accepted but skipped at render time.
+// Must have id, type (any string not in known types), optional visibleOn, and arbitrary props.
+const UnknownBlockSchema = BaseBlock.extend({
+  type: z.string().refine((t) => !(KNOWN_BLOCK_TYPES as readonly string[]).includes(t), {
+    message: "This block type should be handled by a specific schema",
+  }),
+  props: z.record(z.string(), z.unknown()).optional(),
+  visibleOn: VisibleOn.optional(),
+});
+
+// Known types discriminated union + unknown catch-all
+export const BlockSchema = z.union([KnownBlockSchema, UnknownBlockSchema]);
 
 export type Block = z.infer<typeof BlockSchema>;
 export type BlockType = Block["type"];
@@ -253,6 +374,14 @@ export const BLOCK_TYPES: BlockType[] = [
   "iconFeatures", "twoColumn", "nutritionTable", "comparisonTable",
   "stepsList", "accordion", "faqList", "certificates", "ctaButton",
   "productCarousel", "divider", "spacer", "html",
+  // Page-level blocks
+  "heroBanner", "productGrid", "categoryGrid", "collectionCarousel",
+  "testimonials", "countdownTimer", "newsletterForm", "contactForm", "embed",
+];
+
+export const PAGE_BLOCK_TYPES: BlockType[] = [
+  "heroBanner", "productGrid", "categoryGrid", "collectionCarousel",
+  "testimonials", "countdownTimer", "newsletterForm", "contactForm", "embed",
 ];
 
 export const SUPER_ADMIN_BLOCK_TYPES: BlockType[] = ["html"];

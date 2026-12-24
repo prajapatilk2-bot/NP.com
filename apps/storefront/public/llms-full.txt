@@ -33,6 +33,5 @@ Average ratings are displayed per product.
 ## Products
 - NutroPact Isolate Pro: Fast-absorbing whey isolate with minimal carbs and fat. (₹3,499 – ₹5,999) — https://www.nutropact.com/products/nutropact-isolate-pro
 - NutroPact Whey Protein Gold: Premium whey protein for lean muscle recovery. (₹2,499) — https://www.nutropact.com/products/nutropact-whey-protein-gold
-- Test Product: A test product (₹999) — https://www.nutropact.com/products/test-product-1797935774
 - NutroPact Multivitamin Daily: Daily multivitamin to cover everyday nutritional gaps. (₹699) — https://www.nutropact.com/products/nutropact-multivitamin-daily
 - NutroPact Pre-Workout Blast: Energy, focus and pump for harder training sessions. (₹1,799) — https://www.nutropact.com/products/nutropact-pre-workout-blast

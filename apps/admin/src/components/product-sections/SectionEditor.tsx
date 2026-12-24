@@ -27,7 +27,7 @@ import { BlockEditor, defaultBlock } from "./BlockEditor";
 function SortableBlockCard({ block, onUpdate, onDelete }: { block: Block; onUpdate: (b: Block) => void; onDelete: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id });
   const [expanded, setExpanded] = useState(true);
-  const meta = BLOCK_META[block.type];
+  const meta = BLOCK_META[block.type as keyof typeof BLOCK_META]!;
   const Icon = meta.icon;
 
   return (

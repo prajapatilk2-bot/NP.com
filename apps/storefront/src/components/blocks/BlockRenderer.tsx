@@ -343,33 +343,213 @@ function SpacerBlock({ props }: { props: Extract<Block, { type: "spacer" }>["pro
   return <div className={heights[props.height ?? "md"]} aria-hidden />;
 }
 
+// ─── Page-level block renderers ───────────────────────────────────────────────
+
+function HeroBannerBlock({ props, media }: { props: Extract<Block, { type: "heroBanner" }>["props"]; media: MediaMap }) {
+  const m = props.mediaId ? media?.[props.mediaId] : undefined;
+  const url = m?.url ?? props.externalUrl;
+  const heightClass = { sm: "h-48", md: "h-64", lg: "h-96", auto: "h-auto" }[props.height ?? "auto"];
+  const alignClass = { left: "items-start", center: "items-center", right: "items-end" }[props.align ?? "center"];
+  return (
+    <div className={`relative w-full overflow-hidden rounded-xl bg-zinc-100 ${heightClass} flex ${alignClass} justify-center`}>
+      {url && <BlockImage mediaId={props.mediaId} externalUrl={props.externalUrl} media={media} alt={props.altText} sizes="100vw" className="absolute inset-0 w-full h-full object-cover" fit="cover" />}
+      <div className="relative z-10 w-full px-6 py-4 text-center">
+        {props.heading && <h1 className="mb-2 font-display text-3xl font-bold text-secondary">{props.heading}</h1>}
+        {props.subheading && <p className="mb-4 text-zinc-600">{props.subheading}</p>}
+        {props.ctaText && props.linkUrl && <a href={props.linkUrl} className="inline-flex items-center rounded-lg bg-primary text-white px-6 py-2.5 font-semibold hover:bg-primary-dark">{props.ctaText}</a>}
+      </div>
+    </div>
+  );
+}
+
+async function ProductGridBlock({ props }: { props: Extract<Block, { type: "productGrid" }>["props"] }) {
+  let productIds: string[] = props.productIds;
+  if (props.source === "rules" && !productIds.length) {
+    // Rule-based grids are resolved by the API at render time via a public endpoint; fall back to empty until 3c wiring.
+    productIds = [];
+  }
+  if (!productIds.length) return null;
+  const r = await getProductsByIds(productIds.slice(0, props.limit));
+  const products = (r.data ?? []).map(toCardProduct);
+  if (!products.length) return null;
+  return (
+    <div>
+      {props.title && <h3 className="mb-4 font-display text-xl font-bold text-secondary">{props.title}</h3>}
+      <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0" aria-label={props.title ?? "Products"}>
+        {products.map((p) => (
+          <li key={p.id} className="w-44 shrink-0 snap-start sm:w-56"><ProductCard product={p} /></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function CategoryGridBlock({ props, media }: { props: Extract<Block, { type: "categoryGrid" }>["props"]; media: MediaMap }) {
+  if (!props.categoryIds.length) return null;
+  const cols = responsiveCols(props.columns);
+  return (
+    <div className={`grid gap-4 ${cols}`}>
+      {props.categoryIds.map((catId, i) => (
+        <div key={i} className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-center">
+          <p className="text-sm font-medium text-zinc-700">Category {catId.slice(-4)}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CollectionCarouselBlock({ props }: { props: Extract<Block, { type: "collectionCarousel" }>["props"] }) {
+  // Placeholder until Phase 3c collections are wired.
+  return props.title ? <h3 className="mb-4 font-display text-xl font-bold text-secondary">{props.title}</h3> : null;
+}
+
+function TestimonialsBlock({ props, media }: { props: Extract<Block, { type: "testimonials" }>["props"]; media: MediaMap }) {
+  if (!props.items.length) return null;
+  return (
+    <div className="space-y-6">
+      {props.title && <h3 className="mb-4 font-display text-xl font-bold text-secondary">{props.title}</h3>}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {props.items.map((t, i) => (
+          <div key={i} className="rounded-xl border border-zinc-200 bg-white p-4">
+            {(t.mediaId || t.mediaId) && <BlockImage mediaId={t.mediaId} media={media} sizes="48px" className="h-12 w-12 rounded-full object-cover mx-auto mb-3" />}
+            <p className="text-sm text-zinc-600 italic">“{t.text}”</p>
+            <p className="mt-2 text-xs font-semibold text-secondary">{t.name}</p>
+            {t.role && <p className="text-xs text-zinc-400">{t.role}</p>}
+            {t.rating && <p className="text-xs text-amber-500">{Array.from({ length: t.rating }).map(() => "★").join("")}</p>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CountdownTimerBlock({ props }: { props: Extract<Block, { type: "countdownTimer" }>["props"] }) {
+  if (!props.endsAt) return null;
+  return (
+    <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 text-center">
+      {props.title && <h3 className="mb-2 font-semibold text-secondary">{props.title}</h3>}
+      <p className="text-sm font-mono font-bold text-secondary" id="countdown-timer">--:--:--:--</p>
+      {props.message && <p className="mt-1 text-xs text-zinc-500">{props.message}</p>}
+    </div>
+  );
+}
+
+function NewsletterFormBlock({ props }: { props: Extract<Block, { type: "newsletterForm" }>["props"] }) {
+  return (
+    <div className="rounded-xl border border-zinc-200 bg-white p-6">
+      {props.title && <h3 className="mb-2 font-display text-xl font-bold text-secondary">{props.title}</h3>}
+      {props.description && <p className="mb-4 text-sm text-zinc-600">{props.description}</p>}
+      <form className="flex flex-col sm:flex-row gap-3" action="/api/newsletter" method="POST" noValidate>
+        <input name="email" type="email" placeholder="you@example.com" className="flex-1 input" required />
+        <button type="submit" className="btn-primary">Subscribe</button>
+      </form>
+      {props.successMessage && <p className="mt-3 text-xs text-green-600">{props.successMessage}</p>}
+    </div>
+  );
+}
+
+function ContactFormBlock({ props }: { props: Extract<Block, { type: "contactForm" }>["props"] }) {
+  return (
+    <div className="rounded-xl border border-zinc-200 bg-white p-6">
+      {props.title && <h3 className="mb-2 font-display text-xl font-bold text-secondary">{props.title}</h3>}
+      {props.description && <p className="mb-4 text-sm text-zinc-600">{props.description}</p>}
+      <form className="space-y-3" action="/api/contact" method="POST" noValidate>
+        {/* Honeypot: hidden from users, filled by bots → rejected by the API. */}
+        <input name="website" type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ display: "none" }} />
+        <input name="name" placeholder="Your name" className="input" required />
+        <input name="email" type="email" placeholder="you@example.com" className="input" required />
+        <textarea name="message" rows={3} placeholder="Your message" className="input" required />
+        <button type="submit" className="btn-primary">Send</button>
+      </form>
+      {props.successMessage && <p className="mt-3 text-xs text-green-600">{props.successMessage}</p>}
+    </div>
+  );
+}
+
+function EmbedBlock({ props }: { props: Extract<Block, { type: "embed" }>["props"] }) {
+  let html = "";
+  try {
+    const u = new URL(props.url);
+    if (u.hostname === "www.youtube.com" || u.hostname === "youtube.com" || u.hostname === "m.youtube.com") {
+      const id = u.searchParams.get("v") || u.pathname.split("/").pop();
+      if (id) html = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${id}" title="YouTube embed" frameborder="0" sandbox="allow-scripts allow-same-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+    } else if (u.hostname === "youtu.be") {
+      const id = u.pathname.slice(1);
+      if (id) html = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${id}" title="YouTube embed" frameborder="0" allowfullscreen></iframe>`;
+    } else if (u.hostname === "vimeo.com" || u.hostname === "player.vimeo.com") {
+      const id = u.pathname.slice(1);
+      if (id) html = `<iframe width="100%" height="100%" src="https://player.vimeo.com/video/${id}" title="Vimeo embed" frameborder="0" allowfullscreen></iframe>`;
+    } else if (u.hostname === "maps.google.com" || u.hostname === "www.google.com") {
+      html = `<iframe width="100%" height="100%" style="border:0" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" src="${u.toString()}"></iframe>`;
+    }
+  } catch { /* invalid url -> render nothing */ }
+  if (!html) return null;
+  const ratio = { "16:9": "56.25%", "4:3": "75%", "21:9": "42.86%", auto: "100%" }[props.aspect ?? "16:9"];
+  return (
+    <div className="relative w-full overflow-hidden rounded-xl bg-zinc-100" style={{ paddingBottom: ratio }}>
+      <div className="absolute inset-0 w-full h-full">{/* eslint-disable-next-line react/no-danger */}<div dangerouslySetInnerHTML={{ __html: html }} /></div>
+    </div>
+  );
+}
+
 // ─── Single block dispatcher ──────────────────────────────────────────────────
 
 function SingleBlock({ block, media }: { block: Block; media: MediaMap }) {
   switch (block.type) {
-    case "heading":         return <HeadingBlock props={block.props} />;
-    case "richText":        return <RichTextBlock props={block.props} />;
-    case "image":           return <ImageBlock props={block.props} media={media} />;
-    case "video":           return <VideoBlock props={block.props} media={media} />;
-    case "bannerStrip":     return <BannerStripBlock props={block.props} media={media} />;
-    case "imageGrid":       return <ImageGridBlock props={block.props} media={media} />;
-    case "iconFeatures":    return <IconFeaturesBlock props={block.props} media={media} />;
-    case "twoColumn":       return <TwoColumnBlock props={block.props} media={media} />;
-    case "nutritionTable":  return <NutritionTableBlock props={block.props} />;
-    case "comparisonTable": return <ComparisonTableBlock props={block.props} />;
-    case "stepsList":       return <StepsListBlock props={block.props} media={media} />;
+    case "heading":         return <HeadingBlock props={block.props as Extract<Block, { type: "heading" }>["props"]} />;
+    case "richText":        return <RichTextBlock props={block.props as Extract<Block, { type: "richText" }>["props"]} />;
+    case "image":           return <ImageBlock props={block.props as Extract<Block, { type: "image" }>["props"]} media={media} />;
+    case "video":           return <VideoBlock props={block.props as Extract<Block, { type: "video" }>["props"]} media={media} />;
+    case "bannerStrip":     return <BannerStripBlock props={block.props as Extract<Block, { type: "bannerStrip" }>["props"]} media={media} />;
+    case "imageGrid":       return <ImageGridBlock props={block.props as Extract<Block, { type: "imageGrid" }>["props"]} media={media} />;
+    case "iconFeatures":    return <IconFeaturesBlock props={block.props as Extract<Block, { type: "iconFeatures" }>["props"]} media={media} />;
+    case "twoColumn":       return <TwoColumnBlock props={block.props as Extract<Block, { type: "twoColumn" }>["props"]} media={media} />;
+    case "nutritionTable":  return <NutritionTableBlock props={block.props as Extract<Block, { type: "nutritionTable" }>["props"]} />;
+    case "comparisonTable": return <ComparisonTableBlock props={block.props as Extract<Block, { type: "comparisonTable" }>["props"]} />;
+    case "stepsList":       return <StepsListBlock props={block.props as Extract<Block, { type: "stepsList" }>["props"]} media={media} />;
     case "accordion":
-    case "faqList":         return <AccordionBlock props={block.props} />;
-    case "certificates":    return <CertificatesBlock props={block.props} media={media} />;
-    case "ctaButton":       return <CtaButtonBlock props={block.props} />;
-    case "divider":         return <DividerBlock props={block.props} />;
-    case "spacer":          return <SpacerBlock props={block.props} />;
+    case "faqList":         return <AccordionBlock props={block.props as Extract<Block, { type: "accordion" }>["props"]} />;
+    case "certificates":    return <CertificatesBlock props={block.props as Extract<Block, { type: "certificates" }>["props"]} media={media} />;
+    case "ctaButton":       return <CtaButtonBlock props={block.props as Extract<Block, { type: "ctaButton" }>["props"]} />;
+    case "divider":         return <DividerBlock props={block.props as Extract<Block, { type: "divider" }>["props"]} />;
+    case "spacer":          return <SpacerBlock props={block.props as Extract<Block, { type: "spacer" }>["props"]} />;
     // productCarousel and html rendered as placeholder (need client component for carousel)
-    case "productCarousel": return <ProductCarouselBlock props={block.props} />;
-    case "html":            return <div dangerouslySetInnerHTML={{ __html: safeHtml(block.props.html) }} />;
+    case "productCarousel": return <ProductCarouselBlock props={block.props as Extract<Block, { type: "productCarousel" }>["props"]} />;
+    case "html":            return <div dangerouslySetInnerHTML={{ __html: safeHtml((block.props as { html: string }).html) }} />;
+    // Page-level blocks
+    case "heroBanner":      return <HeroBannerBlock props={block.props as Extract<Block, { type: "heroBanner" }>["props"]} media={media} />;
+    case "productGrid":     return <ProductGridBlock props={block.props as Extract<Block, { type: "productGrid" }>["props"]} />;
+    case "categoryGrid":    return <CategoryGridBlock props={block.props as Extract<Block, { type: "categoryGrid" }>["props"]} media={media} />;
+    case "collectionCarousel": return <CollectionCarouselBlock props={block.props as Extract<Block, { type: "collectionCarousel" }>["props"]} />;
+    case "testimonials":    return <TestimonialsBlock props={block.props as Extract<Block, { type: "testimonials" }>["props"]} media={media} />;
+    case "countdownTimer":  return <CountdownTimerBlock props={block.props as Extract<Block, { type: "countdownTimer" }>["props"]} />;
+    case "newsletterForm":  return <NewsletterFormBlock props={block.props as Extract<Block, { type: "newsletterForm" }>["props"]} />;
+    case "contactForm":     return <ContactFormBlock props={block.props as Extract<Block, { type: "contactForm" }>["props"]} />;
+    case "embed":           return <EmbedBlock props={block.props as Extract<Block, { type: "embed" }>["props"]} />;
     default:                return null;
   }
 }
+
+// ─── Safe block wrapper ───────────────────────────────────────────────────────
+
+/**
+ * Wraps a single block in a React error boundary so one malformed block can never
+ * break the whole page. A plain try/catch around JSX does NOT catch errors thrown
+ * during React's render phase of child components — only an error boundary
+ * (static getDerivedStateFromError / componentDidCatch) can. BlockErrorBoundary is
+ * a client component so it can catch render errors during both SSR and hydration.
+ */
+import { BlockErrorBoundary } from "./BlockErrorBoundary";
+
+function SafeBlock({ block, media }: { block: Block; media: MediaMap }) {
+  return (
+    <BlockErrorBoundary>
+      <SingleBlock block={block} media={media} />
+    </BlockErrorBoundary>
+  );
+}
+
+// ─── Single block dispatcher ──────────────────────────────────────────────────
 
 // ─── Section wrapper ──────────────────────────────────────────────────────────
 
@@ -389,7 +569,7 @@ export function SectionRenderer({ section }: { section: PublicSection }) {
         <div className="space-y-6">
           {section.blocks.map((block) => (
             <div key={block.id} data-block={block.type} className="min-w-0 [overflow-wrap:anywhere]">
-              <SingleBlock block={block} media={section.media} />
+              <SafeBlock block={block} media={section.media} />
             </div>
           ))}
         </div>

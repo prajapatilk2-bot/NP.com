@@ -259,8 +259,11 @@ describe("validateBlocks", () => {
     expect(blocks[0]?.type).toBe("heading");
   });
 
-  it("throws for invalid block", () => {
-    expect(() => validateBlocks([{ id: "x", type: "unknown" }])).toThrow();
+  it("accepts unknown block types (forward compatibility)", () => {
+    const blocks = validateBlocks([{ id: "x", type: "unknown", props: { foo: "bar" } }]);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].type).toBe("unknown");
+    expect(blocks[0].props).toEqual({ foo: "bar" });
   });
 });
 
@@ -271,9 +274,13 @@ describe("validateBlocksSafe", () => {
     if (result.success) expect(result.data[0]?.type).toBe("richText");
   });
 
-  it("returns success:false for invalid blocks", () => {
-    const result = validateBlocksSafe([{ id: "x", type: "badtype" }]);
-    expect(result.success).toBe(false);
+  it("returns success:true for unknown block types (forward compatibility)", () => {
+    const result = validateBlocksSafe([{ id: "x", type: "badtype", props: { foo: "bar" } }]);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data[0]?.type).toBe("badtype");
+      expect(result.data[0]?.props).toEqual({ foo: "bar" });
+    }
   });
 });
 
@@ -342,12 +349,135 @@ describe("BlocksArraySchema", () => {
     expect(blocks).toHaveLength(6);
   });
 
-  it("rejects array with one invalid block", () => {
-    expect(() =>
-      BlocksArraySchema.parse([
-        { id: "1", type: "heading", props: { text: "Good" } },
-        { id: "2", type: "nope", props: {} },
-      ]),
-    ).toThrow();
+  it("accepts unknown block types (forward compatibility)", () => {
+    const blocks = BlocksArraySchema.parse([
+      { id: "1", type: "heading", props: { text: "Good" } },
+      { id: "2", type: "nope", props: { foo: "bar" } },
+    ]);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[1].type).toBe("nope");
+    expect(blocks[1].props).toEqual({ foo: "bar" });
+  });
+});
+
+// ─── Page-level blocks ───────────────────────────────────────────────────────
+
+describe("heroBanner block", () => {
+  it("parses minimal props", () => {
+    const b = parse({ type: "heroBanner", props: {} });
+    expect(b.type).toBe("heroBanner");
+    expect(b.props.align).toBe("center");
+    expect(b.props.height).toBe("auto");
+  });
+
+  it("parses full props", () => {
+    const b = parse({ type: "heroBanner", props: { heading: "Black Friday", subheading: "Up to 50% off", ctaText: "Shop now", linkUrl: "/shop", align: "left", height: "lg" } });
+    expect(b.props.heading).toBe("Black Friday");
+    expect(b.props.align).toBe("left");
+  });
+});
+
+describe("productGrid block", () => {
+  it("parses manual source with product ids", () => {
+    const b = parse({ type: "productGrid", props: { source: "manual", productIds: ["p1", "p2"], limit: 6 } });
+    expect(b.props.source).toBe("manual");
+    expect(b.props.limit).toBe(6);
+  });
+
+  it("parses rules source", () => {
+    const b = parse({ type: "productGrid", props: { source: "rules", rule: "best-sellers", category: "protein", priceMin: 500, priceMax: 2000, sort: "price-asc" } });
+    expect(b.props.source).toBe("rules");
+    expect(b.props.rule).toBe("best-sellers");
+  });
+
+  it("rejects limit above 100", () => {
+    rejects({ type: "productGrid", props: { limit: 101 } });
+  });
+
+  it("rejects invalid sort", () => {
+    rejects({ type: "productGrid", props: { sort: "random" as any } });
+  });
+});
+
+describe("categoryGrid block", () => {
+  it("parses category ids", () => {
+    const b = parse({ type: "categoryGrid", props: { categoryIds: ["c1", "c2"], columns: 4 } });
+    expect(b.props.columns).toBe(4);
+  });
+
+  it("rejects more than 20 category ids", () => {
+    rejects({ type: "categoryGrid", props: { categoryIds: Array.from({ length: 21 }, (_, i) => `c${i}`) } });
+  });
+});
+
+describe("collectionCarousel block", () => {
+  it("parses as placeholder", () => {
+    const b = parse({ type: "collectionCarousel", props: {} });
+    expect(b.type).toBe("collectionCarousel");
+    expect(b.props.items).toEqual([]);
+  });
+});
+
+describe("testimonials block", () => {
+  it("parses testimonial items", () => {
+    const b = parse({ type: "testimonials", props: { items: [{ name: "Ravi K.", rating: 5, text: "Great protein." }] } });
+    expect(b.props.items[0]?.rating).toBe(5);
+  });
+
+  it("rejects rating out of range", () => {
+    rejects({ type: "testimonials", props: { items: [{ name: "Ravi", rating: 6, text: "x" }] } });
+  });
+
+  it("rejects more than 20 items", () => {
+    rejects({ type: "testimonials", props: { items: Array.from({ length: 21 }, (_, i) => ({ name: `P${i}`, text: "t" })) } });
+  });
+});
+
+describe("countdownTimer block", () => {
+  it("parses endsAt", () => {
+    const b = parse({ type: "countdownTimer", props: { endsAt: "2026-12-31T23:59:59+05:30", message: "Sale ends soon" } });
+    expect(b.props.message).toBe("Sale ends soon");
+  });
+});
+
+describe("newsletterForm block", () => {
+  it("parses with defaults", () => {
+    const b = parse({ type: "newsletterForm", props: {} });
+    expect(b.type).toBe("newsletterForm");
+  });
+});
+
+describe("contactForm block", () => {
+  it("parses with defaults", () => {
+    const b = parse({ type: "contactForm", props: {} });
+    expect(b.type).toBe("contactForm");
+  });
+});
+
+describe("embed block", () => {
+  it("accepts allow-listed hosts over https", () => {
+    const b = parse({ type: "embed", props: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", aspect: "16:9" } });
+    expect(b.props.aspect).toBe("16:9");
+  });
+
+  it("accepts https vimeo and google maps", () => {
+    const b = parse({ type: "embed", props: { url: "https://player.vimeo.com/video/123456789" } });
+    expect(b.props.url).toBe("https://player.vimeo.com/video/123456789");
+  });
+
+  it("rejects http (https only)", () => {
+    rejects({ type: "embed", props: { url: "http://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
+  });
+
+  it("rejects non-allow-listed host even over https", () => {
+    rejects({ type: "embed", props: { url: "https://evil.example.com/x" } });
+  });
+
+  it("rejects non-URL", () => {
+    rejects({ type: "embed", props: { url: "not-a-url" } });
+  });
+
+  it("rejects javascript URL", () => {
+    rejects({ type: "embed", props: { url: "javascript:alert(1)" } });
   });
 });

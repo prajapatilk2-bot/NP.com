@@ -41,6 +41,17 @@ function defaultBlock(type: BlockType): Block {
     case "divider":         return { id, type, props: { style: "solid", thickness: 1, margin: "md" } };
     case "spacer":          return { id, type, props: { height: "md" } };
     case "html":            return { id, type, props: { html: "<!-- your HTML here -->", superAdminOnly: true } };
+    // Page-level blocks
+    case "heroBanner":      return { id, type, props: { heading: "New heading", align: "center", height: "auto" } };
+    case "productGrid":     return { id, type, props: { source: "manual", productIds: [] as string[], limit: 12 } } as Block;
+    case "categoryGrid":    return { id, type, props: { categoryIds: [] as string[], columns: 3 } };
+    case "collectionCarousel": return { id, type, props: { items: [] as string[] } };
+    case "testimonials":    return { id, type, props: { items: [{ name: "Customer", text: "Great product." }] } };
+    case "countdownTimer":  return { id, type, props: { message: "Offer ends soon" } };
+    case "newsletterForm":  return { id, type, props: {} };
+    case "contactForm":     return { id, type, props: {} };
+    case "embed":           return { id, type, props: { url: "", aspect: "16:9" } };
+    default:                return { id, type, props: {} as Record<string, unknown> } as Block;
   }
 }
 
@@ -349,27 +360,166 @@ export function BlockEditor({ block, onChange }: { block: Block; onChange: (b: B
   const wrap = (props: unknown) => onChange({ ...block, props } as Block);
 
   switch (block.type) {
-    case "heading":         return <HeadingEditor props={block.props} onChange={wrap} />;
-    case "richText":        return <RichTextEditorBlock props={block.props} onChange={wrap} />;
-    case "image":           return <ImageEditor props={block.props} onChange={wrap} />;
-    case "video":           return <VideoEditor props={block.props} onChange={wrap} />;
-    case "bannerStrip":     return <BannerStripEditor props={block.props} onChange={wrap} />;
-    case "imageGrid":       return <ImageGridEditor props={block.props} onChange={wrap} />;
-    case "iconFeatures":    return <IconFeaturesEditor props={block.props} onChange={wrap} />;
-    case "twoColumn":       return <TwoColumnEditor props={block.props} onChange={wrap} />;
-    case "nutritionTable":  return <NutritionTableEditor props={block.props} onChange={wrap} />;
-    case "comparisonTable": return <ComparisonTableEditor props={block.props} onChange={wrap} />;
-    case "stepsList":       return <StepsListEditor props={block.props} onChange={wrap} />;
-    case "accordion":       return <AccordionEditor props={block.props} onChange={wrap} />;
-    case "faqList":         return <AccordionEditor props={block.props} onChange={wrap} />;
-    case "certificates":    return <CertificatesEditor props={block.props} onChange={wrap} />;
-    case "ctaButton":       return <CtaButtonEditor props={block.props} onChange={wrap} />;
-    case "productCarousel": return <ProductCarouselEditor props={block.props} onChange={wrap} />;
-    case "divider":         return <DividerEditor props={block.props} onChange={wrap} />;
-    case "spacer":          return <SpacerEditor props={block.props} onChange={wrap} />;
-    case "html":            return <HtmlEditor props={block.props} onChange={wrap} />;
+    case "heading":	return <HeadingEditor props={block.props as Extract<Block, { type: "heading" }>["props"]} onChange={wrap} />;
+    case "richText":        return <RichTextEditorBlock props={block.props as Extract<Block, { type: "richText" }>["props"]} onChange={wrap} />;
+    case "image":	return <ImageEditor props={block.props as Extract<Block, { type: "image" }>["props"]} onChange={wrap} />;
+    case "video":	return <VideoEditor props={block.props as Extract<Block, { type: "video" }>["props"]} onChange={wrap} />;
+    case "bannerStrip":	return <BannerStripEditor props={block.props as Extract<Block, { type: "bannerStrip" }>["props"]} onChange={wrap} />;
+    case "imageGrid":	return <ImageGridEditor props={block.props as Extract<Block, { type: "imageGrid" }>["props"]} onChange={wrap} />;
+    case "iconFeatures":	return <IconFeaturesEditor props={block.props as Extract<Block, { type: "iconFeatures" }>["props"]} onChange={wrap} />;
+    case "twoColumn":	return <TwoColumnEditor props={block.props as Extract<Block, { type: "twoColumn" }>["props"]} onChange={wrap} />;
+    case "nutritionTable":	return <NutritionTableEditor props={block.props as Extract<Block, { type: "nutritionTable" }>["props"]} onChange={wrap} />;
+    case "comparisonTable":	return <ComparisonTableEditor props={block.props as Extract<Block, { type: "comparisonTable" }>["props"]} onChange={wrap} />;
+    case "stepsList":	return <StepsListEditor props={block.props as Extract<Block, { type: "stepsList" }>["props"]} onChange={wrap} />;
+    case "accordion":	return <AccordionEditor props={block.props as Extract<Block, { type: "accordion" }>["props"]} onChange={wrap} />;
+    case "faqList":	return <AccordionEditor props={block.props as Extract<Block, { type: "faqList" }>["props"]} onChange={wrap} />;
+    case "certificates":	return <CertificatesEditor props={block.props as Extract<Block, { type: "certificates" }>["props"]} onChange={wrap} />;
+    case "ctaButton":	return <CtaButtonEditor props={block.props as Extract<Block, { type: "ctaButton" }>["props"]} onChange={wrap} />;
+    case "productCarousel":	return <ProductCarouselEditor props={block.props as Extract<Block, { type: "productCarousel" }>["props"]} onChange={wrap} />;
+    case "divider":	return <DividerEditor props={block.props as Extract<Block, { type: "divider" }>["props"]} onChange={wrap} />;
+    case "spacer":	return <SpacerEditor props={block.props as Extract<Block, { type: "spacer" }>["props"]} onChange={wrap} />;
+    case "html":	return <HtmlEditor props={block.props as Extract<Block, { type: "html" }>["props"]} onChange={wrap} />;
+    // Page-level blocks
+    case "heroBanner":	return <HeroBannerEditor props={block.props as Extract<Block, { type: "heroBanner" }>["props"]} onChange={wrap} />;
+    case "productGrid":	return <ProductGridEditor props={block.props as Extract<Block, { type: "productGrid" }>["props"]} onChange={wrap} />;
+    case "categoryGrid":	return <CategoryGridEditor props={block.props as Extract<Block, { type: "categoryGrid" }>["props"]} onChange={wrap} />;
+    case "collectionCarousel":	return <CollectionCarouselEditor props={block.props as Extract<Block, { type: "collectionCarousel" }>["props"]} onChange={wrap} />;
+    case "testimonials":	return <TestimonialsEditor props={block.props as Extract<Block, { type: "testimonials" }>["props"]} onChange={wrap} />;
+    case "countdownTimer":	return <CountdownTimerEditor props={block.props as Extract<Block, { type: "countdownTimer" }>["props"]} onChange={wrap} />;
+    case "newsletterForm":	return <NewsletterFormEditor props={block.props as Extract<Block, { type: "newsletterForm" }>["props"]} onChange={wrap} />;
+    case "contactForm":	return <ContactFormEditor props={block.props as Extract<Block, { type: "contactForm" }>["props"]} onChange={wrap} />;
+    case "embed":	return <EmbedEditor props={block.props as Extract<Block, { type: "embed" }>["props"]} onChange={wrap} />;
     default:                return <p className="text-sm text-zinc-400">No editor for this block type.</p>;
   }
 }
 
 export { defaultBlock };
+
+// ─── Page-level block editors ─────────────────────────────────────────────────
+
+function HeroBannerEditor({ props, onChange }: { props: Extract<Block, { type: "heroBanner" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Heading"><Input value={props.heading ?? ""} onChange={(e) => onChange({ ...props, heading: e.target.value })} /></FormField>
+      <FormField label="Subheading"><Input value={props.subheading ?? ""} onChange={(e) => onChange({ ...props, subheading: e.target.value })} /></FormField>
+      <BlockMedia label="Desktop image" value={{ mediaId: props.mediaId, externalUrl: props.externalUrl }} onChange={(v) => onChange({ ...props, mediaId: v.mediaId, externalUrl: v.externalUrl })} />
+      <BlockMedia label="Mobile image" value={{ mediaId: props.mediaMobile, externalUrl: undefined }} onChange={(v) => onChange({ ...props, mediaMobile: v.mediaId })} />
+      <BlockMedia label="Tablet image" value={{ mediaId: props.mediaTablet, externalUrl: undefined }} onChange={(v) => onChange({ ...props, mediaTablet: v.mediaId })} />
+      <FormField label="CTA text"><Input value={props.ctaText ?? ""} onChange={(e) => onChange({ ...props, ctaText: e.target.value })} /></FormField>
+      <FormField label="Link URL"><Input value={props.linkUrl ?? ""} onChange={(e) => onChange({ ...props, linkUrl: e.target.value })} /></FormField>
+      <div className="flex gap-3">
+        <FormField label="Align"><select className="input" value={props.align} onChange={(e) => onChange({ ...props, align: e.target.value as typeof props.align })}>{["left","center","right"].map((a) => <option key={a}>{a}</option>)}</select></FormField>
+        <FormField label="Height"><select className="input" value={props.height} onChange={(e) => onChange({ ...props, height: e.target.value as typeof props.height })}>{["sm","md","lg","auto"].map((h) => <option key={h}>{h}</option>)}</select></FormField>
+      </div>
+      <FormField label="Overlay color"><Input value={props.overlayColor ?? ""} onChange={(e) => onChange({ ...props, overlayColor: e.target.value })} /></FormField>
+    </div>
+  );
+}
+
+function ProductGridEditor({ props, onChange }: { props: Extract<Block, { type: "productGrid" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Title"><Input value={props.title ?? ""} onChange={(e) => onChange({ ...props, title: e.target.value })} /></FormField>
+      <div className="flex gap-3">
+        <FormField label="Source"><select className="input" value={props.source} onChange={(e) => onChange({ ...props, source: e.target.value as typeof props.source })}><option value="manual">Manual picks</option><option value="rules">Rules</option></select></FormField>
+        <FormField label="Limit"><Input type="number" min={1} max={100} value={props.limit} onChange={(e) => onChange({ ...props, limit: Number(e.target.value) })} /></FormField>
+      </div>
+      {props.source === "manual" && (
+        <FormField label="Product IDs (comma separated)"><Textarea value={props.productIds.join(", ")} onChange={(e) => onChange({ ...props, productIds: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} rows={2} /></FormField>
+      )}
+      {props.source === "rules" && (
+        <div className="space-y-2">
+          <FormField label="Rule"><select className="input" value={props.rule ?? "best-sellers"} onChange={(e) => onChange({ ...props, rule: e.target.value as typeof props.rule })}><option value="best-sellers">Best sellers</option><option value="new-arrivals">New arrivals</option><option value="featured">Featured</option></select></FormField>
+          <FormField label="Category"><Input value={props.category ?? ""} onChange={(e) => onChange({ ...props, category: e.target.value })} /></FormField>
+          <FormField label="Tag"><Input value={props.tag ?? ""} onChange={(e) => onChange({ ...props, tag: e.target.value })} /></FormField>
+          <div className="flex gap-3">
+            <FormField label="Min price (paise)"><Input type="number" min={0} value={props.priceMin ?? ""} onChange={(e) => onChange({ ...props, priceMin: e.target.value ? Number(e.target.value) : undefined })} /></FormField>
+            <FormField label="Max price (paise)"><Input type="number" min={0} value={props.priceMax ?? ""} onChange={(e) => onChange({ ...props, priceMax: e.target.value ? Number(e.target.value) : undefined })} /></FormField>
+          </div>
+          <FormField label="Sort"><select className="input" value={props.sort} onChange={(e) => onChange({ ...props, sort: e.target.value as typeof props.sort })}><option value="featured">Featured</option><option value="price-asc">Price low→high</option><option value="price-desc">Price high→low</option><option value="name-asc">Name A→Z</option></select></FormField>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CategoryGridEditor({ props, onChange }: { props: Extract<Block, { type: "categoryGrid" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Title"><Input value={props.title ?? ""} onChange={(e) => onChange({ ...props, title: e.target.value })} /></FormField>
+      <FormField label="Category IDs (comma separated)"><Textarea value={props.categoryIds.join(", ")} onChange={(e) => onChange({ ...props, categoryIds: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} rows={2} /></FormField>
+      <FormField label="Columns"><Input type="number" min={2} max={6} value={props.columns} onChange={(e) => onChange({ ...props, columns: Number(e.target.value) })} /></FormField>
+    </div>
+  );
+}
+
+function CollectionCarouselEditor({ props, onChange }: { props: Extract<Block, { type: "collectionCarousel" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Title"><Input value={props.title ?? ""} onChange={(e) => onChange({ ...props, title: e.target.value })} /></FormField>
+      <FormField label="Collection ID"><Input value={props.collectionId ?? ""} onChange={(e) => onChange({ ...props, collectionId: e.target.value })} placeholder="Set in Phase 3c" /></FormField>
+      <p className="text-xs text-zinc-400">Collection carousel is a placeholder until Phase 3c (collections).</p>
+    </div>
+  );
+}
+
+function TestimonialsEditor({ props, onChange }: { props: Extract<Block, { type: "testimonials" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Title"><Input value={props.title ?? ""} onChange={(e) => onChange({ ...props, title: e.target.value })} /></FormField>
+      {props.items.map((item, i) => (
+        <div key={i} className="rounded-lg border border-zinc-200 p-3 space-y-2">
+          <FormField label={`Item ${i + 1} name`}><Input value={item.name} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, name: e.target.value }; onChange({ ...props, items }); }} /></FormField>
+          <FormField label="Role"><Input value={item.role ?? ""} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, role: e.target.value || undefined }; onChange({ ...props, items }); }} /></FormField>
+          <FormField label="Rating (1-5)"><Input type="number" min={1} max={5} value={item.rating ?? ""} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, rating: e.target.value ? Number(e.target.value) : undefined }; onChange({ ...props, items }); }} /></FormField>
+          <FormField label="Text"><Textarea value={item.text} onChange={(e) => { const items = [...props.items]; items[i] = { ...item, text: e.target.value }; onChange({ ...props, items }); }} rows={2} /></FormField>
+          <BlockMedia label="Photo" value={{ mediaId: item.mediaId, externalUrl: undefined }} onChange={(v) => { const items = [...props.items]; items[i] = { ...item, mediaId: v.mediaId }; onChange({ ...props, items }); }} />
+          <button type="button" className="text-xs text-red-500" onClick={() => onChange({ ...props, items: props.items.filter((_, idx) => idx !== i) })}>Remove</button>
+        </div>
+      ))}
+      <button type="button" className="btn-secondary text-sm" onClick={() => onChange({ ...props, items: [...props.items, { name: "", text: "" }] })}>+ Add testimonial</button>
+    </div>
+  );
+}
+
+function CountdownTimerEditor({ props, onChange }: { props: Extract<Block, { type: "countdownTimer" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Title"><Input value={props.title ?? ""} onChange={(e) => onChange({ ...props, title: e.target.value })} /></FormField>
+      <FormField label="Ends at (ISO)"><Input type="datetime-local" value={props.endsAt ?? ""} onChange={(e) => onChange({ ...props, endsAt: e.target.value || undefined })} /></FormField>
+      <FormField label="Message"><Input value={props.message ?? ""} onChange={(e) => onChange({ ...props, message: e.target.value })} /></FormField>
+    </div>
+  );
+}
+
+function NewsletterFormEditor({ props, onChange }: { props: Extract<Block, { type: "newsletterForm" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Title"><Input value={props.title ?? ""} onChange={(e) => onChange({ ...props, title: e.target.value })} /></FormField>
+      <FormField label="Description"><Input value={props.description ?? ""} onChange={(e) => onChange({ ...props, description: e.target.value })} /></FormField>
+      <FormField label="Success message"><Input value={props.successMessage ?? ""} onChange={(e) => onChange({ ...props, successMessage: e.target.value })} /></FormField>
+      <p className="text-xs text-zinc-400">Posts to the public newsletter endpoint (rate-limited).</p>
+    </div>
+  );
+}
+
+function ContactFormEditor({ props, onChange }: { props: Extract<Block, { type: "contactForm" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="Title"><Input value={props.title ?? ""} onChange={(e) => onChange({ ...props, title: e.target.value })} /></FormField>
+      <FormField label="Description"><Input value={props.description ?? ""} onChange={(e) => onChange({ ...props, description: e.target.value })} /></FormField>
+      <FormField label="Success message"><Input value={props.successMessage ?? ""} onChange={(e) => onChange({ ...props, successMessage: e.target.value })} /></FormField>
+      <p className="text-xs text-zinc-400">Posts to the public contact endpoint (rate-limited, stored and visible in admin).</p>
+    </div>
+  );
+}
+
+function EmbedEditor({ props, onChange }: { props: Extract<Block, { type: "embed" }>["props"]; onChange: (p: typeof props) => void }) {
+  return (
+    <div className="space-y-3">
+      <FormField label="URL (YouTube, Vimeo, Google Maps)"><Input value={props.url ?? ""} onChange={(e) => onChange({ ...props, url: e.target.value })} /></FormField>
+      <FormField label="Aspect ratio"><select className="input" value={props.aspect} onChange={(e) => onChange({ ...props, aspect: e.target.value as typeof props.aspect })}><option value="16:9">16:9</option><option value="4:3">4:3</option><option value="21:9">21:9</option><option value="auto">Auto</option></select></FormField>
+      <p className="text-xs text-zinc-400">Only youtube.com, vimeo.com and maps.google.com hosts are allowed.</p>
+    </div>
+  );
+}

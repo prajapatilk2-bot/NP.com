@@ -6,7 +6,8 @@ import { SecurityAuditService } from "./security-audit.service";
 
 export type Tier =
   | "GLOBAL" | "AUTH_LOGIN_IP" | "AUTH_LOGIN_EMAIL" | "AUTH_OTP" | "REGISTRATION" | "PASSWORD_RESET"
-  | "REVIEW_SUBMIT" | "BLOG_IMPORT" | "SETTINGS_WRITE" | "API_FEEDS" | "ADMIN_GLOBAL" | "TOTP_VERIFY";
+  | "REVIEW_SUBMIT" | "BLOG_IMPORT" | "SETTINGS_WRITE" | "API_FEEDS" | "ADMIN_GLOBAL" | "TOTP_VERIFY"
+  | "CONTACT";
 
 const MIN = 60, HOUR = 3600;
 const DEFS: Record<Tier, { points: number; duration: number }> = {
@@ -22,6 +23,7 @@ const DEFS: Record<Tier, { points: number; duration: number }> = {
   API_FEEDS: { points: 60, duration: HOUR },
   ADMIN_GLOBAL: { points: 500, duration: MIN },
   TOTP_VERIFY: { points: 5, duration: 5 * MIN },
+  CONTACT: { points: 5, duration: MIN }, // 5 contact form submissions per minute per IP
 };
 
 export const TOO_MANY = "Too many requests. Please try again later.";

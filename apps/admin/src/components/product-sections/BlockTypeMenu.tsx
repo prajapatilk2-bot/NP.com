@@ -1,15 +1,15 @@
 "use client";
 
-import { type BlockType, BLOCK_TYPES } from "@nutropact/blocks";
+import { type BlockType, BLOCK_TYPES, KNOWN_BLOCK_TYPES } from "@nutropact/blocks";
 import {
   AlignLeft, ChevronDown, Columns2, FileCode, FileQuestion, GripVertical,
-  Heading2, Image, ImageIcon, LayoutList, List, MessageSquare, Minus,
-  Package, ShieldCheck, Sparkles, Space, Star, Table, Trophy, Video,
+  Grid, Gauge, Heading2, Image, ImageIcon, LayoutList, List, Mail, MessageSquare,
+  MessageSquareQuote, Minus, Package, ShieldCheck, Sparkles, Space, Star, Table, Trophy, Video, FileText,
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 
-const BLOCK_META: Record<BlockType, { label: string; icon: React.ElementType; group: string }> = {
+const BLOCK_META: Record<string, { label: string; icon: React.ElementType; group: string }> = {
   heading:         { label: "Heading",           icon: Heading2,     group: "Text" },
   richText:        { label: "Rich Text",          icon: AlignLeft,    group: "Text" },
   image:           { label: "Image",              icon: Image,        group: "Media" },
@@ -26,6 +26,15 @@ const BLOCK_META: Record<BlockType, { label: string; icon: React.ElementType; gr
   certificates:    { label: "Certificates",       icon: ShieldCheck,  group: "Content" },
   ctaButton:       { label: "CTA Button",         icon: Sparkles,     group: "Actions" },
   productCarousel: { label: "Product Carousel",   icon: Package,      group: "Actions" },
+  heroBanner:      { label: "Hero Banner",        icon: LayoutList,   group: "Content" },
+  productGrid:     { label: "Product Grid",       icon: Package,      group: "Content" },
+  categoryGrid:    { label: "Category Grid",      icon: Grid,         group: "Content" },
+  collectionCarousel: { label: "Collection Carousel", icon: LayoutList, group: "Content" },
+  testimonials:    { label: "Testimonials",       icon: MessageSquareQuote, group: "Content" },
+  countdownTimer:  { label: "Countdown Timer",    icon: Gauge,        group: "Content" },
+  newsletterForm:  { label: "Newsletter Signup",  icon: Mail,         group: "Actions" },
+  contactForm:     { label: "Contact Form",       icon: FileText,     group: "Actions" },
+  embed:           { label: "Embed (Video/Map)",  icon: Video,        group: "Media" },
   divider:         { label: "Divider",            icon: Minus,        group: "Layout" },
   spacer:          { label: "Spacer",             icon: Space,        group: "Layout" },
   html:            { label: "HTML (super-admin)", icon: FileCode,     group: "Advanced" },
@@ -48,13 +57,13 @@ export function BlockTypeMenu({ onSelect }: { onSelect: (type: BlockType) => voi
       {open && (
         <div className="absolute left-0 top-full z-50 mt-2 w-72 rounded-xl border border-zinc-200 bg-white p-2 shadow-xl">
           {GROUPS.map((group) => {
-            const types = BLOCK_TYPES.filter((t) => BLOCK_META[t].group === group);
+            const types = BLOCK_TYPES.filter((t) => (KNOWN_BLOCK_TYPES as readonly string[]).includes(t) && BLOCK_META[t as keyof typeof BLOCK_META]!.group === group);
             if (!types.length) return null;
             return (
               <div key={group} className="mb-2">
                 <p className="mb-1 px-2 text-xs font-semibold uppercase tracking-widest text-zinc-400">{group}</p>
                 {types.map((type) => {
-                  const { label, icon: Icon } = BLOCK_META[type];
+                  const { label, icon: Icon } = BLOCK_META[type as keyof typeof BLOCK_META]!;
                   return (
                     <button
                       key={type}

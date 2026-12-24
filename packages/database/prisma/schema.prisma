@@ -613,20 +613,62 @@ model CouponUsage {
 
 // ─── DOMAIN: CMS ─────────────────────────────────────────────────────────────
 
+/// Status of a CMS page. `isPublished`/`publishedAt` are kept for backward compatibility
+/// with the existing homepage composite and are kept in sync with `status`.
+enum CmsPageStatus {
+  DRAFT
+  PUBLISHED
+  SCHEDULED
+  ARCHIVED
+}
+
 model CmsPage {
-  id              String    @id @default(cuid())
-  slug            String    @unique
+  id              String       @id @default(cuid())
+  slug            String       @unique
   title           String
+  status          CmsPageStatus @default(DRAFT)
+  publishAt       DateTime?
+  isPublished     Boolean      @default(false)
+  publishedAt     DateTime?
   metaTitle       String?
   metaDescription String?
-  isPublished     Boolean   @default(false)
-  publishedAt     DateTime?
-  sections        Json      @default("[]")
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  seoTitle        String?
+  seoDescription  String?
+  blocks          Json         @default("[]")
+  sections        Json         @default("[]")
+  ogImageMediaId  String?
+  ogImage         Media?       @relation("CmsPageOgImage", fields: [ogImageMediaId], references: [id], onDelete: SetNull)
+  noindex         Boolean      @default(false)
+  showHeader      Boolean      @default(true)
+  showFooter      Boolean      @default(true)
+  layout          String       @default("contained")
+  version         Int          @default(1)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  revisions CmsPageRevision[]
 
   @@index([slug])
+  @@index([status])
   @@index([isPublished])
+}
+
+model CmsPageRevision {
+  id        String   @id @default(cuid())
+  pageId    String
+  page      CmsPage  @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  blocks    Json
+  createdAt DateTime @default(now())
+  createdBy String?
+
+  @@index([pageId, createdAt])
+}
+
+model CmsPageTemplate {
+  id        String   @id @default(cuid())
+  name      String
+  blocks    Json     @default("[]")
+  createdAt DateTime @default(now())
 }
 
 model Banner {
@@ -2109,10 +2151,24 @@ model Media {
   paymentMethodIcons PaymentMethodConfig[] @relation("PaymentMethodIcon")
   categoryImages     ProductCategory[]     @relation("ProductCategoryMedia")
   productImages      ProductImage[]        @relation("ProductImageMedia")
+  cmsPageOgImages    CmsPage[]            @relation("CmsPageOgImage")
 
   @@index([kind])
   @@index([source])
   @@index([createdAt])
+}
+
+/// A contact-form submission from a contactForm CMS block. Stored and visible in the admin.
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([isRead])
 }
 
 // ─── BLOCK ENGINE ─────────────────────────────────────────────────────────────

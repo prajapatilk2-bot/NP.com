@@ -82,7 +82,7 @@ export interface Coupon {
 }
 export interface CouponUsage { id: string; usedAt: string; discountAmount?: Money; order: { id: string; orderNumber: string; totalAmount: Money }; customer: { id: string; email: string; firstName: string; lastName: string } | null }
 
-export interface CmsPage { id: string; slug: string; title: string; metaTitle: string | null; metaDescription: string | null; isPublished: boolean; sections: unknown[]; updatedAt: string }
+export interface CmsPage { id: string; slug: string; title: string; status: string; publishAt: string | null; isPublished: boolean; sections: unknown[]; blocks: unknown[]; metaTitle: string | null; metaDescription: string | null; seoTitle: string | null; seoDescription: string | null; ogImageMediaId: string | null; noindex: boolean; showHeader: boolean; showFooter: boolean; layout: string; version: number; updatedAt: string }
 export interface Banner { id: string; name: string; imageUrl: string; mobileImageUrl: string | null; imageMediaId?: string | null; mobileImageMediaId?: string | null; tabletImageUrl?: string | null; tabletImageMediaId?: string | null; imageMedia?: { kind: "IMAGE" | "VIDEO"; posterUrl?: string | null } | null; linkUrl: string | null; altText: string | null; isActive: boolean; sortOrder: number; startsAt: string | null; endsAt: string | null; targetSegmentId?: string | null }
 export interface NavMenu { id: string; name: string; location: "header" | "footer" | "mobile"; items: { label?: string; href?: string; url?: string; sortOrder?: number; children?: unknown[] }[]; config?: Record<string, unknown>; isActive: boolean }
 
